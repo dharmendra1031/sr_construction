@@ -21,6 +21,10 @@
     salesHistory: "/api/sales-history",
     salesReturns: "/api/sales-credit-notes",
     customerLedger: "/api/customer-ledger",
+    customerReceipts: "/api/customer-receipts",
+    supplierPaymentAllocations: "/api/supplier-payment-allocations",
+    supplierLedger: "/api/supplier-ledger",
+    dayBook: "/api/day-book",
     cash: "/api/money-accounts",
     bank: "/api/money-accounts",
     moneyTransfers: "/api/money-transfers"
@@ -198,6 +202,28 @@
       amount: item.amount,
       status: "Posted"
     }),
+    supplierLedger: item => ({
+      id: item.id,
+      date: item.date,
+      number: item.number,
+      supplier: item.supplierName,
+      project: item.invoiceNumber,
+      description: item.type + ": " + item.description,
+      debit: item.debit,
+      credit: item.credit,
+      balance: item.balance
+    }),
+    dayBook: item => ({
+      id: item.id,
+      date: item.date,
+      number: item.number,
+      type: item.type,
+      party: item.party + " / " + item.accountName,
+      project: item.accountType,
+      description: item.description,
+      debit: item.debit,
+      credit: item.credit
+    }),
     customerLedger: item => ({
       id: item.type + "-" + item.id,
       date: item.date,
@@ -233,7 +259,9 @@
       reference: item.invoiceNumber,
       mode: item.method,
       amount: item.amount,
-      status: "Recorded"
+      moneyAccountId: item.moneyAccountId ?? null,
+      referenceNumber: item.reference,
+      status: item.moneyAccountId ? "Funded" : "Unallocated"
     }),
     supplierOutstanding: item => ({
       id: item.supplierId,
@@ -322,6 +350,18 @@
       transferDate: fields.transferDate,
       amount: Number(fields.amount),
       notes: (fields.notes || "").trim()
+    }),
+    customerReceipts: fields => ({
+      raBillId: Number(fields.raBillId),
+      moneyAccountId: Number(fields.moneyAccountId),
+      reference: fields.reference.trim(),
+      receiptDate: fields.receiptDate,
+      amount: Number(fields.amount),
+      notes: (fields.notes || "").trim()
+    }),
+    supplierPaymentAllocations: fields => ({
+      purchasePaymentId: Number(fields.purchasePaymentId),
+      moneyAccountId: Number(fields.moneyAccountId)
     }),
     salesReturns: fields => ({
       raBillId: Number(fields.raBillId),
