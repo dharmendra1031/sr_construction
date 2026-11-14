@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SRConstruction.Api.Data;
@@ -22,6 +23,7 @@ public sealed class ConstructionApiFactory : WebApplicationFactory<Program>
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<ConstructionDbContext>>();
+            services.RemoveAll<IDbContextOptionsConfiguration<ConstructionDbContext>>();
             services.AddDbContext<ConstructionDbContext>(options =>
                 options.UseSqlite(_connection));
         });
