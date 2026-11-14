@@ -38,3 +38,29 @@ jobs:
         run: node --test tests/*.test.js
       - name: Test
         run: dotnet test SRConstruction.slnx --configuration Release --no-build --verbosity normal
+
+  sqlserver-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: 'SRConstructionCiOnly#2026'
+        ports:
+          - 1433:1433
+    env:
+      SR_SQL_TEST_CONNECTION: 'Server=localhost,1433;Database=SRConstructionCi;User Id=sa;Password=SRConstructionCiOnly#2026;Encrypt=True;TrustServerCertificate=True'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore SRConstruction.slnx
+      - name: Build
+        run: dotnet build SRConstruction.slnx --configuration Release --no-restore
+      - name: SQL Server migrations and transactional API test
+        run: dotnet test SRConstruction.slnx --configuration Release --no-build --filter FullyQualifiedName~SqlServerIntegrationTests --verbosity normal
