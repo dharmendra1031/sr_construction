@@ -1,0 +1,271 @@
+using System.Net;
+using System.Net.Http.Json;
+using SRConstruction.Api.Contracts;
+using SRConstruction.Api.Entities;
+using Xunit;
+
+namespace SRConstruction.Api.Tests;
+
+public sealed class StockMovementsApiTests : IClassFixture<ConstructionApiFactory>
+{
+    private static int _sequence;
+    private readonly ConstructionApiFactory _factory;
+
+    public StockMovementsApiTests(ConstructionApiFactory factory)
+    {
+        _factory = factory;
+        factory.Initialize();
+    }
+
+    [Fact]
+    public async Task SiteIssueAndAdjustmentUpdateBalanceWithoutChangingOpening()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(client);
+        await PostOpening(client, siteId, materialId, 100);
+
+        var issue = await client.PostAsJsonAsync("/api/site-material-issues",
+            new SiteMaterialIssueRequest
+            {
+                SiteId = siteId, MaterialId = materialId, Quantity = 30,
+                WorkFront = "Tower A - Floor 1", IssuedTo = "Foreman"
+            });
+        Assert.Equal(HttpStatusCode.Created, issue.StatusCode);
+        var issued = await issue.Content.ReadFromJsonAsync<SiteMaterialIssueResponse>();
+        Assert.NotNull(issued);
+        Assert.True(issued.Id > 0);
+        Assert.Equal(70m, issued.BalanceAfter);
+
+        var adjustment = await client.PostAsJsonAsync("/api/stock-adjustments",
+            new StockAdjustmentRequest
+            {
+                SiteId = siteId, MaterialId = materialId, PhysicalQuantity = 60,
+                Reason = "Verified damaged material"
+            });
+        Assert.Equal(HttpStatusCode.Created, adjustment.StatusCode);
+        var adjusted = await adjustment.Content.ReadFromJsonAsync<StockAdjustmentResponse>();
+        Assert.NotNull(adjusted);
+        Assert.Equal(70m, adjusted.BookQuantity);
+        Assert.Equal(60m, adjusted.PhysicalQuantity);
+        Assert.Equal(-10m, adjusted.Difference);
+
+        var opening = await client.GetFromJsonAsync<PagedResult<OpeningStockResponse>>(
+            $"/api/opening-stock?siteId={siteId}");
+        Assert.NotNull(opening);
+        Assert.Equal(100m, Assert.Single(opening.Items).Quantity);
+
+        var balance = await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}");
+        Assert.NotNull(balance);
+        Assert.Equal(60m, Assert.Single(balance.Items).Quantity);
+        Assert.Equal(6000m, balance.Items[0].Value);
+
+        var issues = await client.GetFromJsonAsync<PagedResult<SiteMaterialIssueResponse>>(
+            $"/api/site-material-issues?siteId={siteId}");
+        Assert.NotNull(issues);
+        Assert.Equal(issued.Id, Assert.Single(issues.Items).Id);
+
+        var adjustments = await client.GetFromJsonAsync<PagedResult<StockAdjustmentResponse>>(
+            $"/api/stock-adjustments?siteId={siteId}");
+        Assert.NotNull(adjustments);
+        Assert.Equal(adjusted.Id, Assert.Single(adjustments.Items).Id);
+    }
+
+    [Fact]
+    public async Task IssueCannotUseMoreThanAvailableStock()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(client);
+        await PostOpening(client, siteId, materialId, 10);
+
+        var request = new SiteMaterialIssueRequest
+        {
+            SiteId = siteId, MaterialId = materialId, Quantity = 11,
+            WorkFront = "Site Office", IssuedTo = "Supervisor"
+        };
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/site-material-issues", request)).StatusCode);
+
+        request.Quantity = 10;
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/site-material-issues", request)).StatusCode);
+
+        request.Quantity = 1;
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/site-material-issues", request)).StatusCode);
+    }
+
+    [Fact]
+    public async Task MissingOpeningAndInvalidQuantitiesAreRejected()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(client);
+
+        var issue = new SiteMaterialIssueRequest
+        {
+            SiteId = siteId, MaterialId = materialId, Quantity = 1,
+            WorkFront = "Floor 1", IssuedTo = "Store Receiver"
+        };
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/site-material-issues", issue)).StatusCode);
+
+        var adjustment = new StockAdjustmentRequest
+        {
+            SiteId = siteId, MaterialId = materialId,
+            PhysicalQuantity = 15, Reason = "Count correction"
+        };
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/stock-adjustments", adjustment)).StatusCode);
+
+        await PostOpening(client, siteId, materialId, 10);
+        issue.Quantity = -1;
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PostAsJsonAsync("/api/site-material-issues", issue)).StatusCode);
+
+        adjustment.PhysicalQuantity = -5;
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PostAsJsonAsync("/api/stock-adjustments", adjustment)).StatusCode);
+
+        adjustment.PhysicalQuantity = 10;
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/stock-adjustments", adjustment)).StatusCode);
+
+        adjustment.PhysicalQuantity = 0;
+        adjustment.Reason = "   ";
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PostAsJsonAsync("/api/stock-adjustments", adjustment)).StatusCode);
+    }
+
+    [Fact]
+    public async Task AdjustmentCanIncreaseStockAndIssueCanConsumeIncrease()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(client);
+        await PostOpening(client, siteId, materialId, 5);
+        var adjustment = await client.PostAsJsonAsync("/api/stock-adjustments",
+            new StockAdjustmentRequest
+            {
+                SiteId = siteId, MaterialId = materialId,
+                PhysicalQuantity = 8, Reason = "Count verified"
+            });
+        Assert.Equal(HttpStatusCode.Created, adjustment.StatusCode);
+        var created = await adjustment.Content.ReadFromJsonAsync<StockAdjustmentResponse>();
+        Assert.NotNull(created);
+        Assert.Equal(3m, created.Difference);
+
+        var issue = await client.PostAsJsonAsync("/api/site-material-issues",
+            new SiteMaterialIssueRequest
+            {
+                SiteId = siteId, MaterialId = materialId,
+                Quantity = 8, WorkFront = "North Block", IssuedTo = "Foreman"
+            });
+        Assert.Equal(HttpStatusCode.Created, issue.StatusCode);
+
+        var position = await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}");
+        Assert.NotNull(position);
+        Assert.Equal(0m, Assert.Single(position.Items).Quantity);
+        Assert.Equal(0m, position.Items[0].Value);
+    }
+
+    [Fact]
+    public async Task ViewerCannotPostButStoreKeeperCan()
+    {
+        using var admin = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(admin);
+        await PostOpening(admin, siteId, materialId, 10);
+
+        var issue = new SiteMaterialIssueRequest
+        {
+            SiteId = siteId, MaterialId = materialId,
+            Quantity = 2, WorkFront = "Tower", IssuedTo = "Foreman"
+        };
+        using var viewer = _factory.CreateAuthenticatedClient(UserRoles.Viewer);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await viewer.PostAsJsonAsync("/api/site-material-issues", issue)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await viewer.PostAsJsonAsync("/api/stock-adjustments",
+                new StockAdjustmentRequest
+                {
+                    SiteId = siteId, MaterialId = materialId,
+                    PhysicalQuantity = 9, Reason = "Verified"
+                })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,
+            (await viewer.GetAsync("/api/site-material-issues")).StatusCode);
+
+        using var store = _factory.CreateAuthenticatedClient(UserRoles.StoreKeeper);
+        Assert.Equal(HttpStatusCode.Created,
+            (await store.PostAsJsonAsync("/api/site-material-issues", issue)).StatusCode);
+
+        using var anonymous = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await anonymous.GetAsync("/api/stock-adjustments")).StatusCode);
+    }
+
+    [Fact]
+    public async Task InactiveMaterialAndSiteBlockNewPosting()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(client);
+        await PostOpening(client, siteId, materialId, 10);
+        var request = new StockAdjustmentRequest
+        {
+            SiteId = siteId, MaterialId = materialId,
+            PhysicalQuantity = 5, Reason = "Recount"
+        };
+
+        await client.PatchAsJsonAsync($"/api/materials/{materialId}/status",
+            new StatusRequest { IsActive = false });
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/stock-adjustments", request)).StatusCode);
+
+        await client.PatchAsJsonAsync($"/api/materials/{materialId}/status",
+            new StatusRequest { IsActive = true });
+        await client.PatchAsJsonAsync($"/api/sites/{siteId}/status",
+            new StatusRequest { IsActive = false });
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/stock-adjustments", request)).StatusCode);
+    }
+
+    private static async Task<(int SiteId, int MaterialId)> CreateMasters(HttpClient client)
+    {
+        var id = Interlocked.Increment(ref _sequence);
+        var projectResponse = await client.PostAsJsonAsync("/api/projects", new ProjectRequest
+        {
+            Code = $"MOV-PRJ-{id}", Name = "Construction Project",
+            ClientName = "Construction Client", Location = "Kanpur",
+            ManagerName = "Project Manager", ContractValue = 10000,
+            ProgressPercentage = 0
+        });
+        projectResponse.EnsureSuccessStatusCode();
+        var project = (await projectResponse.Content.ReadFromJsonAsync<ProjectResponse>())!;
+        var siteResponse = await client.PostAsJsonAsync("/api/sites", new SiteRequest
+        {
+            ProjectId = project.Id, Code = $"MOV-SIT-{id}", Name = "Tower Site",
+            Location = "Kanpur", SupervisorName = "Store Manager", WorkStage = "Foundation"
+        });
+        siteResponse.EnsureSuccessStatusCode();
+        var site = (await siteResponse.Content.ReadFromJsonAsync<SiteResponse>())!;
+
+        var materialResponse = await client.PostAsJsonAsync("/api/materials", new MaterialRequest
+        {
+            Code = $"MOV-MAT-{id}", Name = "Cement", Category = "Civil",
+            Unit = "Bag", StandardRate = 100, ReorderLevel = 10
+        });
+        materialResponse.EnsureSuccessStatusCode();
+        var material = (await materialResponse.Content.ReadFromJsonAsync<MaterialResponse>())!;
+        return (site.Id, material.Id);
+    }
+
+    private static async Task PostOpening(HttpClient client, int siteId, int materialId,
+        decimal quantity)
+    {
+        var response = await client.PostAsJsonAsync("/api/opening-stock",
+            new OpeningStockRequest
+            {
+                SiteId = siteId, MaterialId = materialId,
+                Quantity = quantity, UnitCost = 100
+            });
+        response.EnsureSuccessStatusCode();
+    }
+}
