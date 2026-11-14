@@ -17,6 +17,7 @@
     purchaseReturns: "/api/purchase-returns",
     purchasePayments: "/api/purchase-payments",
     supplierOutstanding: "/api/supplier-outstanding",
+    outstanding: "/api/outstanding-report",
     sales: "/api/ra-bills",
     salesHistory: "/api/sales-history",
     salesReturns: "/api/sales-credit-notes",
@@ -262,6 +263,22 @@
       moneyAccountId: item.moneyAccountId ?? null,
       referenceNumber: item.reference,
       status: item.moneyAccountId ? "Funded" : "Unallocated"
+    }),
+    outstanding: item => ({
+      id: item.partyId,
+      partyId: item.partyId,
+      party: item.partyName,
+      code: item.partyCode,
+      type: item.type,
+      invoices: item.openDocuments,
+      lastDate: item.lastActivity,
+      billed: item.billed,
+      adjustments: item.adjustments,
+      paid: item.paid,
+      amount: item.outstanding,
+      status: item.outstanding > 0 ? "Outstanding"
+        : item.outstanding < 0 ? "Credit"
+        : item.billed > 0 ? "Settled" : "No activity"
     }),
     supplierOutstanding: item => ({
       id: item.supplierId,

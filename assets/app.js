@@ -8,7 +8,7 @@ const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maxim
 const number=new Intl.NumberFormat("en-IN",{maximumFractionDigits:2});
 const api=window.SR_API, contract=window.SR_API_CONTRACT;
 const liveScreens=new Set(Object.keys(contract.routes));
-const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:""};
+const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",outstandingType:"All"};
 let requestVersion=0, searchTimer;
 Object.values(screens).forEach(screen=>{screen.rows=[]});
 const labels=new Map(data.groups.flatMap(g=>g.items.map(item=>[item[0],{group:g.label,label:item[1]}])));
@@ -44,15 +44,18 @@ function table() {
 }
 function list() {
   const s=screens[state.page], report=["opening","valuation","adjustment","siteIssues","purchaseReturns","purchasePayments","supplierOutstanding","customerLedger","moneyTransfers","supplierLedger","dayBook"].includes(state.page);
-  const filters=["purchase","supplierOutstanding","sales","salesHistory","purchaseHistory","salesReturns"].includes(state.page)
-    ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="purchase"?"Invoice no. or supplier":["sales","salesHistory"].includes(state.page)?"RA bill no. or project or customer":state.page==="purchaseHistory"?"Invoice, supplier or material":state.page==="salesReturns"?"Credit or RA bill":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="purchase"?"Draft and received invoices":state.page==="sales"?"Draft/issued RA bills and receipts — pre-tax":state.page==="salesHistory"?"Issued RA bills with allocated receipts; tax posting pending":state.page==="purchaseHistory"?"Received material lines only · returns netted":state.page==="salesReturns"?"Pre-tax credit adjustments only":"Received invoices less recorded payments"}</span>`
+  const filters=["purchase","supplierOutstanding","sales","salesHistory","purchaseHistory","salesReturns","outstanding"].includes(state.page)
+    ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="purchase"?"Invoice no. or supplier":["sales","salesHistory"].includes(state.page)?"RA bill no. or project or customer":state.page==="purchaseHistory"?"Invoice, supplier or material":state.page==="salesReturns"?"Credit or RA bill":state.page==="outstanding"?"Party name or code":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="purchase"?"Draft and received invoices":state.page==="sales"?"Draft/issued RA bills and receipts — pre-tax":state.page==="salesHistory"?"Issued RA bills with allocated receipts; tax posting pending":state.page==="purchaseHistory"?"Received material lines only · returns netted":state.page==="salesReturns"?"Pre-tax credit adjustments only":state.page==="outstanding"?"Consolidated party balances · pre-tax/recorded":"Received invoices less recorded payments"}</span>`
     : report
     ? `<span class="text-secondary small">${({opening:"Posted opening entries — one per site and material",valuation:"Current stock after adjustments and issues — opening unit cost",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",customerLedger:"Customer: "+state.ledgerCustomerName+" · bills less credits and collected receipts",supplierLedger:"Supplier: "+state.ledgerSupplierName+" · received purchases, returns and recorded payments",dayBook:"Only funded Cash/Bank movements; not full GL or bank reconciliation",purchasePayments:"Supplier payments — Unallocated records have no Cash/Bank funding",moneyTransfers:"Only internal account transfers — no external reconciliation",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
     : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="Inactive" ${state.status==="Inactive"?"selected":""}>Inactive</option></select>`;
+  const outstandingFilter=state.page==="outstanding"
+    ? `<label class="small text-secondary">Party type <select class="form-select form-select-sm" id="outstandingType"><option value="All" ${state.outstandingType==="All"?"selected":""}>All</option><option value="Customer" ${state.outstandingType==="Customer"?"selected":""}>Customers</option><option value="Supplier" ${state.outstandingType==="Supplier"?"selected":""}>Suppliers</option></select></label>`
+    : "";
   const dateFilters=["purchaseHistory","salesHistory","dayBook"].includes(state.page)
     ? `<label class="small text-secondary">From <input type="date" class="form-control form-control-sm" id="historyFrom" value="${e(state.historyFrom)}"></label><label class="small text-secondary">To <input type="date" class="form-control form-control-sm" id="historyTo" value="${e(state.historyTo)}"></label>`
     : "";
-  content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar">${filters}${dateFilters}<div class="toolbar-spacer"></div><span class="toolbar-info">Live database records</span></div><div id="results"></div></section>`;
+  content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar">${filters}${outstandingFilter}${dateFilters}<div class="toolbar-spacer"></div><span class="toolbar-info">Live database records</span></div><div id="results"></div></section>`;
   document.getElementById("tableSearch")?.addEventListener("input",event=>{
     state.query=event.target.value;state.current=1;
     clearTimeout(searchTimer);searchTimer=setTimeout(loadMaster,300);
@@ -64,6 +67,11 @@ function list() {
       loadMaster();
     });
   }
+  document.getElementById("outstandingType")?.addEventListener("change",event=>{
+    state.outstandingType=event.target.value;
+    state.current=1;
+    loadMaster();
+  });
   document.getElementById("statusFilter")?.addEventListener("change",event=>{
     state.status=event.target.value;state.current=1;loadMaster();
   });
@@ -138,6 +146,20 @@ function details(r,s) {
       state.ledgerSupplierId=r.id;state.ledgerSupplierName=r.name;
       modal.hide();location.hash="#supplierLedger";
       if(state.page==="supplierLedger")render();
+    });
+  }
+  if(state.page==="outstanding"){
+    footer.insertAdjacentHTML("beforeend",
+      '<button type="button" class="btn btn-outline-primary master-action" id="partyStatement">View party statement</button>');
+    footer.querySelector("#partyStatement").addEventListener("click",()=>{
+      if(r.type==="Customer"){
+        state.ledgerCustomerId=r.partyId;state.ledgerCustomerName=r.party;
+      }else{
+        state.ledgerSupplierId=r.partyId;state.ledgerSupplierName=r.party;
+      }
+      const target=r.type==="Customer"?"customerLedger":"supplierLedger";
+      modal.hide();location.hash="#"+target;
+      if(state.page===target)render();
     });
   }
   if(state.page==="customers"){
@@ -340,6 +362,7 @@ async function loadMaster() {
   if(state.status)params.active=state.status==="Active";
   if(["purchaseHistory","salesHistory","dayBook"].includes(page)&&state.historyFrom)params.fromDate=state.historyFrom;
   if(["purchaseHistory","salesHistory","dayBook"].includes(page)&&state.historyTo)params.toDate=state.historyTo;
+  if(page==="outstanding")params.type=state.outstandingType;
   if(page==="customerLedger")params.customerId=state.ledgerCustomerId;
   if(page==="supplierLedger")params.supplierId=state.ledgerSupplierId;
   if(page==="cash"||page==="bank")params.type=page==="cash"?"Cash":"Bank";

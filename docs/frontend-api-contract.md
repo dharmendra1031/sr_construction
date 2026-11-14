@@ -153,3 +153,7 @@ The existing `#cash` and `#bank` screens now show real accounts from `/api/money
 - `#sales`: Admin/Accountant can open an issued RA Bill with positive outstanding and choose **Record receipt**. Active Cash/Bank accounts are loaded, with mandatory receipt reference, date and amount. API validates all limits and posts the receipt atomically; the billed amount remains immutable and open amount is reduced.
 - `#purchasePayments`: recorded payments show **Unallocated** or **Funded** based on a persisted funding allocation. Admin/Accountant can open Unallocated entries, choose an active matching account with sufficient balance and post an immutable allocation. The original supplier payable is **not** subtracted twice.
 - Supplier details open `#supplierLedger` for the selected numeric supplier ID; customer details still open `#customerLedger`. `#dayBook` reads real posted Cash/Bank movements and provides date filters. These are read-only derived registers, not GST registers or real bank statements.
+
+### Outstanding Report
+
+The `#outstanding` screen queries `/api/outstanding-report` using server pagination, party name/code search and All/Customers/Suppliers filter. It shows issued/received value, credits/returns, recorded payments, count of open documents, latest posting date and current balance; fully settled and no-activity parties remain visible. A row's **View party statement** opens Customer or Supplier Ledger by numeric master ID. The report is consolidated across all projects and is not a GST/bank-reconciled report.

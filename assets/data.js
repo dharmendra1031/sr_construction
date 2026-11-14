@@ -46,8 +46,8 @@
       columns:columns(["date","Date"],["number","Document"],["supplier","Supplier"],["project","Project"],["description","Narration"],["debit","Debit","money"],["credit","Credit","money"],["balance","Balance","money"]),rows:[]},
     dayBook:{title:"Cash/Bank Day Book",subtitle:"Internal transfers and funded customer/supplier movements; not a general ledger.",action:null,
       columns:columns(["date","Date"],["number","Voucher no."],["type","Voucher type"],["party","Party / account"],["project","Account type"],["description","Description"],["debit","Money in","money"],["credit","Money out","money"]),rows:[]},
-    outstanding:{title:"Outstanding Report",subtitle:"Project-wise customer receivables and supplier payables overview.",action:null,
-      columns:columns(["party","Party"],["type","Account type"],["project","Related project"],["invoices","Open invoices","number"],["lastDate","Last activity"],["amount","Outstanding","money"],["status","Status","status"]),rows:[]},
+    outstanding:{title:"Outstanding Report",subtitle:"Pre-tax customer receivables and supplier payables across all projects, including settled parties.",action:null,
+      columns:columns(["party","Party"],["type","Type"],["invoices","Open bills","number"],["billed","Issued / received","money"],["adjustments","Credits / returns","money"],["paid","Payments","money"],["amount","Outstanding","money"],["lastDate","Last activity"],["status","Status","status"]),rows:[]},
     siteIssues:{title:"Site Material Issues",subtitle:"Materials dispatched or consumed against work fronts.",action:"New material issue",
       columns:columns(["number","Issue voucher"],["date","Date"],["project","Project / site"],["workFront","Work front"],["material","Material"],["qty","Issued qty","number"],["unit","UOM"],["issuedTo","Received by"],["status","Status","status"]),rows:[]}
   };
