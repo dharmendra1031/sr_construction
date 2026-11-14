@@ -13,7 +13,7 @@ public sealed class MastersApiTests : IClassFixture<ConstructionApiFactory>
     public MastersApiTests(ConstructionApiFactory factory)
     {
         factory.Initialize();
-        _client = factory.CreateClient();
+        _client = factory.CreateAuthenticatedClient();
     }
 
     [Fact]

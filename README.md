@@ -81,3 +81,43 @@ Tests use an in-memory SQLite database; **SQL Server integration has not yet bee
 ### Current limitations
 
 This is the first backend increment, **not production-ready**. Authentication, authorization, audit logging, deployment hardening, stock movements, valuation posting, purchase/RA-bill posting and ledger transaction balancing are not yet implemented. Do not expose its write endpoints publicly. The frontend's existing illustrative records are independent of the API.
+
+## Staff authentication — Phase 2
+
+The existing master APIs now require a valid access token. Authentication uses ASP.NET Core Identity password hashing, numeric user IDs, and a short-lived signed bearer token. Access is checked by user role; logout, role changes and account deactivation revoke existing tokens through the Identity security stamp.
+
+Roles: `Admin`, `ProjectManager`, `StoreKeeper`, `Accountant`, `Viewer`. Every authenticated user can read masters. Projects and sites can be edited by Admin/ProjectManager. Materials can be edited by Admin/ProjectManager/StoreKeeper. Only Admin can create or change staff accounts.
+
+### Set up locally
+
+After pulling the latest code, apply the database migration:
+
+```powershell
+dotnet restore SRConstruction.slnx
+dotnet ef database update --project backend/SRConstruction.Api
+```
+
+Create the first administrator **once**, with values supplied locally (not in Git):
+
+```powershell
+$env:SR_ADMIN_EMAIL="your-admin-email@example.com"
+$env:SR_ADMIN_NAME="Administrator"
+$env:SR_ADMIN_PASSWORD="<choose-a-strong-password>"
+dotnet run --project backend/SRConstruction.Api -- --init-admin
+Remove-Item Env:SR_ADMIN_PASSWORD
+```
+
+Use a unique 32+ byte signing secret in your local environment and keep it outside version control:
+
+```powershell
+$env:Auth__SigningKey="<random-secret-at-least-32-bytes>"
+dotnet run --project backend/SRConstruction.Api
+```
+
+POST `/api/auth/login` with `email` and `password` to receive `accessToken`. Use `Authorization: Bearer <token>` for other API requests. `GET /api/auth/me` shows the active user, and `POST /api/auth/logout` revokes their sessions. Admin-only `/api/users` creates and manages staff.
+
+The Bootstrap frontend **has not been wired** to authentication or the SQL database yet. Token storage and browser login UI will be designed when frontend integration starts. Do not deploy over plain HTTP; enable HTTPS for production. No registration or default administrator password is included in the application.
+
+### Backend status
+
+The CI suite tests access control and master data with SQLite, not a live SQL Server instance. The first phase's master APIs and UI remain otherwise unchanged.
