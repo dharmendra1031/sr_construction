@@ -12,6 +12,7 @@ public sealed class RaBill
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
     public int CreatedByUserId { get; set; }
 
+    public RaBillIssue? Issue { get; set; }
     public Project Project { get; set; } = null!;
     public List<RaBillLine> Lines { get; set; } = [];
 }

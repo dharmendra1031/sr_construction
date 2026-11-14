@@ -21,6 +21,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<PurchaseReturn> PurchaseReturns => Set<PurchaseReturn>();
     public DbSet<RaBill> RaBills => Set<RaBill>();
     public DbSet<RaBillLine> RaBillLines => Set<RaBillLine>();
+    public DbSet<RaBillIssue> RaBillIssues => Set<RaBillIssue>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -283,6 +284,28 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<AppUser>().WithMany()
                 .HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<RaBillIssue>(entity =>
+        {
+            entity.ToTable("RaBillIssues", table =>
+                table.HasCheckConstraint("CK_RaBillIssues_Amount", "[Amount] > 0"));
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => x.RaBillId).IsUnique();
+            entity.HasIndex(x => x.CustomerId);
+            entity.Property(x => x.CustomerName).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.IssuedUtc).HasColumnType("datetime2");
+            entity.HasOne(x => x.RaBill).WithOne(x => x.Issue)
+                .HasForeignKey<RaBillIssue>(x => x.RaBillId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Customer).WithMany()
+                .HasForeignKey(x => x.CustomerId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.IssuedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<RaBillLine>(entity =>

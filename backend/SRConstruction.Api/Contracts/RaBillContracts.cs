@@ -44,4 +44,17 @@ public sealed record RaBillResponse(
     int Id, int ProjectId, string ProjectName, string ClientName,
     string BillNumber, DateOnly BillDate, DateOnly PeriodStart,
     DateOnly PeriodEnd, string Notes, string Status, decimal Amount,
-    DateTime CreatedUtc, IReadOnlyList<RaBillLineResponse> Lines);
+    DateTime CreatedUtc, IReadOnlyList<RaBillLineResponse> Lines,
+    int? CustomerId, string? IssuedCustomerName, DateTime? IssuedUtc);
+
+public sealed class RaBillIssueRequest
+{
+    [Range(1, int.MaxValue)]
+    public int CustomerId { get; set; }
+
+    public bool MeasurementVerified { get; set; }
+}
+
+public sealed record RaBillIssueResponse(
+    int Id, int RaBillId, int CustomerId, string CustomerName,
+    decimal Amount, DateTime IssuedUtc);
