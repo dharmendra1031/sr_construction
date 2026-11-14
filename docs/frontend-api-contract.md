@@ -16,7 +16,7 @@
 | `#opening` | Opening Stock | `number`, `date`, `project`, `material`, `qty`, `unit`, `rate`, `value`, `status` | `/api/opening-stock` | Planned |
 | `#adjustment` | Stock Adjustment | `number`, `date`, `project`, `material`, `system`, `physical`, `difference`, `reason`, `status` | `/api/stock-adjustments` | Planned |
 | `#valuation` | Stock Valuation | `code`, `name`, `project`, `qty`, `unit`, `rate`, `value` | `GET /api/reports/stock-valuation?siteId=` | Planned |
-| `#suppliers` | Supplier Management | `code`, `name`, `contact`, `phone`, `city`, `balance`, `status` | `/api/suppliers` | Planned |
+| `#suppliers` | Supplier Management | `code`, `name`, `contact`, `phone`, `city`, `balance`, `status` | `/api/suppliers` | Backend available |
 | `#purchase` | Purchase Invoices | `number`, `date`, `supplier`, `project`, `material`, `amount`, `balance`, `status` | `/api/purchase-invoices` | Planned |
 | `#purchaseReturns` | Purchase Returns | `number`, `date`, `supplier`, `project`, `reference`, `material`, `qty`, `amount`, `status` | `/api/purchase-returns` | Planned |
 | `#purchasePayments` | Purchase Payments | `number`, `date`, `supplier`, `reference`, `account`, `mode`, `amount`, `status` | `/api/supplier-payments` | Planned |
@@ -44,6 +44,8 @@ These mappings **do not change the approved UI markup**. Use a thin mapper in th
 | Sites | `GET /api/sites` | `site=name`, `project=projectName`, `supervisor=supervisorName`, `stage=workStage`, `status=isActive ? "Active" : "Inactive"` | `{projectId:int,code,name,location,supervisorName,workStage}` |
 | Material Master | `GET /api/materials` | `rate=standardRate`, `min=reorderLevel`, `status=isActive ? "Active" : "Inactive"` | `{code,name,category,unit,standardRate,reorderLevel}` |
 
+| Supplier Management | `GET /api/suppliers` | `contact=contactName`, `balance=outstandingBalance` (nullable until the supplier ledger is implemented), `status=isActive ? "Active" : "Inactive"` | `{code,name,contactName,phone,city}` |
+
 All API list endpoints currently return `{items,total,page,pageSize}`, not an array. IDs must remain **numeric**. Do not use project names or material names as foreign keys. The topbar project list must come from `GET /api/projects` and use numeric project IDs. Material stock quantity belongs to **site-wise inventory**, not the item master.
 
 ## Current frontend gaps found by review
@@ -53,7 +55,7 @@ All API list endpoints currently return `{items,total,page,pageSize}`, not an ar
 3. The frontend project selector uses hardcoded project names; it must resolve server numeric IDs. Supplier/customer/material selectors must resolve their own master IDs.
 4. Current backend is protected by bearer authentication, but the frontend has no login/session flow yet.
 5. Dashboard and account totals are static examples. They must be read from posted documents/ledger queries, not from summed arbitrary preview rows.
-6. Most 24 screens have no live API. The three master modules are backend-only pending frontend integration.
+6. Most 24 screens have no live API. The four master modules are backend-only pending frontend integration.
 
 ## Non-negotiable integrity requirements
 

@@ -48,6 +48,6 @@ Project → Site → Material master → Opening stock or material receipt → S
 
 ## Current build status
 
-Project, Site, and Material Master backends exist. Staff authentication and role authorization exist in backend code and are being CI-verified. No stock/purchase/RA/account posting APIs are complete. Current frontend displays preview data and is not yet wired to authenticated live APIs.
+Project, Site, Material and Supplier Master backends exist. Staff authentication and role authorization exist in backend code and are being CI-verified. No stock/purchase/RA/account posting APIs are complete. Current frontend displays preview data and is not yet wired to authenticated live APIs.
 
 Requirements should be updated **with user approval** if scope or rules change, and implementation should be feature-by-feature with contract tests.

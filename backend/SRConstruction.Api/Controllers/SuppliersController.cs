@@ -1,0 +1,161 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using SRConstruction.Api.Contracts;
+using SRConstruction.Api.Data;
+using SRConstruction.Api.Entities;
+
+namespace SRConstruction.Api.Controllers;
+
+[Authorize]
+[ApiController]
+[Route("api/suppliers")]
+public sealed class SuppliersController(ConstructionDbContext db) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<PagedResult<SupplierResponse>>> List(
+        [FromQuery] string? search, [FromQuery] bool? active,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default)
+    {
+        if (page < 1 || pageSize is < 1 or > 100)
+            return BadRequest("Page must be positive and pageSize must be between 1 and 100.");
+
+        var query = db.Suppliers.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x => x.Code.Contains(term) ||
+                                     x.Name.Contains(term) ||
+                                     x.City.Contains(term));
+        }
+
+        if (active.HasValue)
+            query = query.Where(x => x.IsActive == active.Value);
+
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query.OrderBy(x => x.Name)
+            .ThenBy(x => x.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(x => new SupplierResponse(x.Id, x.Code, x.Name,
+                x.ContactName, x.Phone, x.City, x.IsActive, null))
+            .ToListAsync(cancellationToken);
+
+        return Ok(new PagedResult<SupplierResponse>(items, total, page, pageSize));
+    }
+
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<SupplierResponse>> Get(
+        int id, CancellationToken cancellationToken)
+    {
+        var supplier = await db.Suppliers.AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => new SupplierResponse(x.Id, x.Code, x.Name,
+                x.ContactName, x.Phone, x.City, x.IsActive, null))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return supplier is null ? NotFound() : Ok(supplier);
+    }
+
+    [Authorize(Roles = UserRoles.SupplierEditors)]
+    [HttpPost]
+    public async Task<ActionResult<SupplierResponse>> Create(
+        SupplierRequest request, CancellationToken cancellationToken)
+    {
+        if (!ValidateText(request))
+            return ValidationProblem(ModelState);
+
+        var code = request.Code.Trim().ToUpperInvariant();
+        if (await db.Suppliers.AnyAsync(x => x.Code == code, cancellationToken))
+            return Conflict("Supplier code already exists.");
+
+        var supplier = new Supplier();
+        Apply(supplier, request);
+        db.Suppliers.Add(supplier);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (IsDuplicateKey(ex))
+        {
+            return Conflict("Supplier code already exists.");
+        }
+
+        return CreatedAtAction(nameof(Get),
+            new { id = supplier.Id }, Map(supplier));
+    }
+
+    [Authorize(Roles = UserRoles.SupplierEditors)]
+    [HttpPut("{id:int}")]
+    public async Task<ActionResult<SupplierResponse>> Update(
+        int id, SupplierRequest request, CancellationToken cancellationToken)
+    {
+        if (!ValidateText(request))
+            return ValidationProblem(ModelState);
+
+        var supplier = await db.Suppliers.FindAsync([id], cancellationToken);
+        if (supplier is null)
+            return NotFound();
+
+        var code = request.Code.Trim().ToUpperInvariant();
+        if (await db.Suppliers.AnyAsync(
+            x => x.Id != id && x.Code == code, cancellationToken))
+            return Conflict("Supplier code already exists.");
+
+        Apply(supplier, request);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (IsDuplicateKey(ex))
+        {
+            return Conflict("Supplier code already exists.");
+        }
+
+        return Ok(Map(supplier));
+    }
+
+    [Authorize(Roles = UserRoles.SupplierEditors)]
+    [HttpPatch("{id:int}/status")]
+    public async Task<IActionResult> ChangeStatus(
+        int id, StatusRequest request, CancellationToken cancellationToken)
+    {
+        var supplier = await db.Suppliers.FindAsync([id], cancellationToken);
+        if (supplier is null)
+            return NotFound();
+
+        supplier.IsActive = request.IsActive;
+        await db.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    private bool ValidateText(SupplierRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Code))
+            ModelState.AddModelError(nameof(request.Code), "Supplier code is required.");
+        if (string.IsNullOrWhiteSpace(request.Name))
+            ModelState.AddModelError(nameof(request.Name), "Supplier name is required.");
+        return ModelState.IsValid;
+    }
+
+    private static void Apply(Supplier supplier, SupplierRequest request)
+    {
+        supplier.Code = request.Code.Trim().ToUpperInvariant();
+        supplier.Name = request.Name.Trim();
+        supplier.ContactName = request.ContactName?.Trim() ?? "";
+        supplier.Phone = request.Phone?.Trim() ?? "";
+        supplier.City = request.City?.Trim() ?? "";
+    }
+
+    private static SupplierResponse Map(Supplier supplier) =>
+        new(supplier.Id, supplier.Code, supplier.Name, supplier.ContactName,
+            supplier.Phone, supplier.City, supplier.IsActive, null);
+
+    private static bool IsDuplicateKey(DbUpdateException exception) =>
+        exception.InnerException is SqlException { Number: 2601 or 2627 };
+}

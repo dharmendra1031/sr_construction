@@ -5,7 +5,8 @@
   const routes = Object.freeze({
     projects: "/api/projects",
     sites: "/api/sites",
-    items: "/api/materials"
+    items: "/api/materials",
+    suppliers: "/api/suppliers"
   });
 
   const status = active => active ? "Active" : "Inactive";
@@ -31,6 +32,16 @@
       location: item.location,
       supervisor: item.supervisorName,
       stage: item.workStage,
+      status: status(item.isActive)
+    }),
+    suppliers: item => ({
+      id: item.id,
+      code: item.code,
+      name: item.name,
+      contact: item.contactName,
+      phone: item.phone,
+      city: item.city,
+      balance: item.outstandingBalance,
       status: status(item.isActive)
     }),
     items: item => ({
@@ -62,6 +73,13 @@
       location: fields.location,
       supervisorName: fields.supervisor,
       workStage: fields.stage
+    }),
+    suppliers: fields => ({
+      code: fields.code,
+      name: fields.name,
+      contactName: fields.contact || "",
+      phone: fields.phone || "",
+      city: fields.city || ""
     }),
     items: fields => ({
       code: fields.code,

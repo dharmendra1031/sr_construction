@@ -11,7 +11,7 @@ vm.runInContext(fs.readFileSync(path.join(root, "assets/api-contract.js"), "utf8
 
 const screens = context.window.SR_DATA.screens;
 const contract = context.window.SR_API_CONTRACT;
-const keys = ["projects", "sites", "items"];
+const keys = ["projects", "sites", "items", "suppliers"];
 
 for (const screen of keys) {
   test(`${screen}: mapped API data has every frontend table column`, () => {
@@ -32,6 +32,10 @@ for (const screen of keys) {
       unit: "Bag",
       standardRate: 410,
       reorderLevel: 50,
+      contactName: "Vendor Contact",
+      phone: "9999999999",
+      city: "Kanpur",
+      outstandingBalance: null,
       isActive: true
     };
 
@@ -82,6 +86,23 @@ test("items: rate and reorder level map to backend fields", () => {
   assert.equal(request.standardRate, 415.5);
   assert.equal(request.reorderLevel, 40);
   assert.ok(!Object.hasOwn(request, "qty"));
+});
+
+test("suppliers: writable master excludes computed financial balances", () => {
+  const request = contract.createRequest("suppliers", {
+    code: "SUP-1", name: "Steel Trader", contact: "Mr. Kumar",
+    phone: "9999999999", city: "Kanpur", balance: 999999
+  });
+  assert.equal(request.contactName, "Mr. Kumar");
+  assert.ok(!Object.hasOwn(request, "balance"));
+  const mapped = contract.mapList("suppliers", {
+    items: [{
+      id: 1, code: "SUP-1", name: "Steel Trader",
+      contactName: "Mr. Kumar", phone: "", city: "Kanpur",
+      isActive: true, outstandingBalance: null
+    }], total: 1, page: 1, pageSize: 20
+  });
+  assert.equal(mapped.items[0].balance, null);
 });
 
 test("incomplete API response fails instead of showing fake records", () => {
