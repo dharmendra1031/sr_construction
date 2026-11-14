@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="backend/SRConstruction.Api/SRConstruction.Api.csproj" />
+  <Project Path="tests/SRConstruction.Api.Tests/SRConstruction.Api.Tests.csproj" />
+</Solution>

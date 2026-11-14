@@ -28,4 +28,4 @@ app.MapGet("/api/health", () => Results.Ok(new { Status = "Running" }));
 
 app.Run();
 
-public partial class Program;
+public partial class Program { }

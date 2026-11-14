@@ -1,0 +1,34 @@
+@ApiHost = http://localhost:5055
+
+GET {{ApiHost}}/api/health
+Accept: application/json
+
+###
+
+GET {{ApiHost}}/api/projects?page=1&pageSize=20
+Accept: application/json
+
+###
+
+POST {{ApiHost}}/api/projects
+Content-Type: application/json
+
+{
+  "code": "PRJ-001",
+  "name": "Residential Tower A",
+  "clientName": "Construction Client",
+  "location": "Kanpur",
+  "managerName": "Project Manager",
+  "contractValue": 35000000,
+  "progressPercentage": 0
+}
+
+###
+
+GET {{ApiHost}}/api/sites?projectId=1
+Accept: application/json
+
+###
+
+GET {{ApiHost}}/api/materials?search=cement
+Accept: application/json

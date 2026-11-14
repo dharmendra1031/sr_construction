@@ -1,0 +1,192 @@
+using System.Net;
+using System.Net.Http.Json;
+using SRConstruction.Api.Contracts;
+using Xunit;
+
+namespace SRConstruction.Api.Tests;
+
+public sealed class MastersApiTests : IClassFixture<ConstructionApiFactory>
+{
+    private static int _sequence;
+    private readonly HttpClient _client;
+
+    public MastersApiTests(ConstructionApiFactory factory)
+    {
+        factory.Initialize();
+        _client = factory.CreateClient();
+    }
+
+    [Fact]
+    public async Task CreateProject_AssignsNumericId()
+    {
+        var response = await _client.PostAsJsonAsync("/api/projects", NewProject());
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var project = await response.Content.ReadFromJsonAsync<ProjectResponse>();
+        Assert.NotNull(project);
+        Assert.True(project.Id > 0);
+
+        var get = await _client.GetAsync($"/api/projects/{project.Id}");
+        Assert.Equal(HttpStatusCode.OK, get.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateProject_DuplicateCode_ReturnsConflict()
+    {
+        var request = NewProject();
+        var first = await _client.PostAsJsonAsync("/api/projects", request);
+        var second = await _client.PostAsJsonAsync("/api/projects", request);
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+    }
+
+    [Fact]
+    public async Task ProjectList_SearchMatchesProjectCode()
+    {
+        var request = NewProject();
+        await _client.PostAsJsonAsync("/api/projects", request);
+
+        var result = await _client.GetFromJsonAsync<PagedResult<ProjectResponse>>(
+            $"/api/projects?search={request.Code}");
+
+        Assert.NotNull(result);
+        Assert.Contains(result.Items, item => item.Code == request.Code);
+    }
+
+    [Fact]
+    public async Task Site_RequiresExistingActiveProject()
+    {
+        var missing = NewSite(9999999);
+        var invalid = await _client.PostAsJsonAsync("/api/sites", missing);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+
+        var project = await CreateProjectAsync();
+        var status = await _client.PatchAsJsonAsync(
+            $"/api/projects/{project.Id}/status", new StatusRequest { IsActive = false });
+        Assert.Equal(HttpStatusCode.NoContent, status.StatusCode);
+
+        var inactive = await _client.PostAsJsonAsync("/api/sites", NewSite(project.Id));
+        Assert.Equal(HttpStatusCode.Conflict, inactive.StatusCode);
+    }
+
+    [Fact]
+    public async Task SiteCode_IsUniqueInsideEachProject()
+    {
+        var project = await CreateProjectAsync();
+        var otherProject = await CreateProjectAsync();
+        var site = NewSite(project.Id);
+
+        var first = await _client.PostAsJsonAsync("/api/sites", site);
+        var duplicate = await _client.PostAsJsonAsync("/api/sites", site);
+        var other = await _client.PostAsJsonAsync("/api/sites", NewSite(otherProject.Id, site.Code));
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, other.StatusCode);
+    }
+
+    [Fact]
+    public async Task ProjectWithActiveSite_CannotBeDeactivated()
+    {
+        var project = await CreateProjectAsync();
+        var site = await _client.PostAsJsonAsync("/api/sites", NewSite(project.Id));
+        Assert.Equal(HttpStatusCode.Created, site.StatusCode);
+
+        var response = await _client.PatchAsJsonAsync(
+            $"/api/projects/{project.Id}/status", new StatusRequest { IsActive = false });
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Material_RejectsNegativeStandardRate()
+    {
+        var invalid = NewMaterial();
+        invalid.StandardRate = -5;
+
+        var response = await _client.PostAsJsonAsync("/api/materials", invalid);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Material_DuplicateCodeIsRejected()
+    {
+        var material = NewMaterial();
+        var created = await _client.PostAsJsonAsync("/api/materials", material);
+        var duplicate = await _client.PostAsJsonAsync("/api/materials", material);
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+    }
+
+    [Fact]
+    public async Task Material_UpdateAndStatusWork()
+    {
+        var created = await _client.PostAsJsonAsync("/api/materials", NewMaterial());
+        var material = await created.Content.ReadFromJsonAsync<MaterialResponse>();
+        Assert.NotNull(material);
+
+        var update = new MaterialRequest
+        {
+            Code = material.Code,
+            Name = "OPC Cement 53 Grade",
+            Category = "Cement",
+            Unit = "Bag",
+            StandardRate = 425,
+            ReorderLevel = 500
+        };
+
+        var saved = await _client.PutAsJsonAsync($"/api/materials/{material.Id}", update);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+
+        var status = await _client.PatchAsJsonAsync(
+            $"/api/materials/{material.Id}/status", new StatusRequest { IsActive = false });
+        Assert.Equal(HttpStatusCode.NoContent, status.StatusCode);
+
+        var updated = await _client.GetFromJsonAsync<MaterialResponse>($"/api/materials/{material.Id}");
+        Assert.NotNull(updated);
+        Assert.False(updated.IsActive);
+        Assert.Equal(425m, updated.StandardRate);
+    }
+
+    private async Task<ProjectResponse> CreateProjectAsync()
+    {
+        var response = await _client.PostAsJsonAsync("/api/projects", NewProject());
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<ProjectResponse>())!;
+    }
+
+    private static ProjectRequest NewProject() => new()
+    {
+        Code = NextCode("PRJ"),
+        Name = "Tower Construction",
+        ClientName = "Northline Projects",
+        Location = "Kanpur",
+        ManagerName = "Project Manager",
+        ContractValue = 35000000,
+        ProgressPercentage = 10
+    };
+
+    private static SiteRequest NewSite(int projectId, string? code = null) => new()
+    {
+        ProjectId = projectId,
+        Code = code ?? NextCode("SIT"),
+        Name = "Tower 1 Site",
+        Location = "Civil Lines, Kanpur",
+        SupervisorName = "Site Supervisor",
+        WorkStage = "Foundation"
+    };
+
+    private static MaterialRequest NewMaterial() => new()
+    {
+        Code = NextCode("MAT"),
+        Name = "TMT Steel 12 mm",
+        Category = "Steel",
+        Unit = "MT",
+        StandardRate = 59000,
+        ReorderLevel = 10
+    };
+
+    private static string NextCode(string prefix) =>
+        $"{prefix}-{Interlocked.Increment(ref _sequence):D6}";
+}

@@ -41,3 +41,43 @@ The forms intentionally **do not save** records. Real posting, invoice numbering
 - `assets/app.js` — routing, rendering and frontend interactions
 
 Keep future work minimal: introduce backend services only when required and use numeric auto-increment IDs. Avoid UUID/GUID IDs and duplicate models.
+
+## ASP.NET Core backend — foundation
+
+The initial backend is in `backend/SRConstruction.Api`. It uses **ASP.NET Core 10**, EF Core 10, and **SQL Server** with integer `IDENTITY(1,1)` primary keys.
+
+Current backend scope:
+
+- `/api/projects` — project list, detail, create, update and activate/deactivate
+- `/api/sites` — sites linked to a project, including project-state validation
+- `/api/materials` — construction material master; rate, unit, category and reorder level
+- `/api/health` — process availability only, not a database-health probe
+
+For each master: `GET` list and `GET /{id}`, `POST`, `PUT /{id}` and `PATCH /{id}/status`. Lists support pagination and relevant search filters. Duplicate codes and invalid data are rejected.
+
+No sample rows are inserted into SQL Server. The existing frontend is **not yet connected** to these APIs, and its markup and appearance remain unchanged.
+
+### Local setup (Windows)
+
+Requirements: .NET 10 SDK and SQL Server LocalDB or SQL Server Express. The default connection string targets `(localdb)\\MSSQLLocalDB`. For another instance, set the `ConnectionStrings__DefaultConnection` environment variable (do not commit credentials).
+
+```powershell
+dotnet restore SRConstruction.slnx
+dotnet tool install --global dotnet-ef --version 10.0.15
+dotnet ef database update --project backend/SRConstruction.Api
+dotnet run --project backend/SRConstruction.Api
+```
+
+API: `http://localhost:5055/api/health`. Example requests are in `backend/SRConstruction.Api/SRConstruction.Api.http`.
+
+To run the automated API tests:
+
+```powershell
+dotnet test SRConstruction.slnx
+```
+
+Tests use an in-memory SQLite database; **SQL Server integration has not yet been verified**. The `Migrations` folder contains the initial SQL Server schema migration.
+
+### Current limitations
+
+This is the first backend increment, **not production-ready**. Authentication, authorization, audit logging, deployment hardening, stock movements, valuation posting, purchase/RA-bill posting and ledger transaction balancing are not yet implemented. Do not expose its write endpoints publicly. The frontend's existing illustrative records are independent of the API.
