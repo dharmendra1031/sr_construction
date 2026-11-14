@@ -11,6 +11,7 @@ public sealed class PurchaseInvoice
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
     public int CreatedByUserId { get; set; }
 
+    public PurchaseReceipt? Receipt { get; set; }
     public Supplier Supplier { get; set; } = null!;
     public Site Site { get; set; } = null!;
     public List<PurchaseInvoiceLine> Lines { get; set; } = [];

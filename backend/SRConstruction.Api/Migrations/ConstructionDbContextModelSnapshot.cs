@@ -214,6 +214,19 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.ToTable("PurchaseInvoices");
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseReceipt", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
+                .UseIdentityColumn();
+            entity.Property<int>("PurchaseInvoiceId").HasColumnType("int");
+            entity.Property<int>("ReceivedByUserId").HasColumnType("int");
+            entity.Property<DateTime>("ReceivedUtc").HasColumnType("datetime2");
+            entity.HasKey("Id");
+            entity.HasIndex("PurchaseInvoiceId").IsUnique();
+            entity.HasIndex("ReceivedByUserId");
+            entity.ToTable("PurchaseReceipts");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseInvoiceLine", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
@@ -286,6 +299,17 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Navigation("Supplier");
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseReceipt", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("ReceivedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.PurchaseInvoice", "Invoice")
+                .WithOne("Receipt").HasForeignKey("SRConstruction.Api.Entities.PurchaseReceipt", "PurchaseInvoiceId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Invoice");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseInvoiceLine", entity =>
         {
             entity.HasOne("SRConstruction.Api.Entities.Material", "Material")
@@ -315,6 +339,7 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseInvoice", entity =>
         {
+            entity.Navigation("Receipt");
             entity.Navigation("Lines");
         });
 

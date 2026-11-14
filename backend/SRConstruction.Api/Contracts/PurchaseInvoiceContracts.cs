@@ -44,3 +44,7 @@ public sealed record PurchaseInvoiceResponse(
     string InvoiceNumber, DateOnly InvoiceDate, string Notes,
     string Status, decimal Amount, DateTime CreatedUtc,
     IReadOnlyList<PurchaseInvoiceLineResponse> Lines);
+
+public sealed record PurchaseReceiptResponse(
+    int Id, int PurchaseInvoiceId, int SiteId, string InvoiceNumber,
+    DateTime ReceivedUtc, decimal Amount);

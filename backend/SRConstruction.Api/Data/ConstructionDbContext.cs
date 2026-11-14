@@ -15,6 +15,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<PurchaseInvoice> PurchaseInvoices => Set<PurchaseInvoice>();
     public DbSet<PurchaseInvoiceLine> PurchaseInvoiceLines => Set<PurchaseInvoiceLine>();
+    public DbSet<PurchaseReceipt> PurchaseReceipts => Set<PurchaseReceipt>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -161,6 +162,21 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<AppUser>().WithMany()
                 .HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PurchaseReceipt>(entity =>
+        {
+            entity.ToTable("PurchaseReceipts");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.Property(x => x.ReceivedUtc).HasColumnType("datetime2");
+            entity.HasIndex(x => x.PurchaseInvoiceId).IsUnique();
+            entity.HasOne(x => x.Invoice).WithOne(x => x.Receipt)
+                .HasForeignKey<PurchaseReceipt>(x => x.PurchaseInvoiceId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.ReceivedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<PurchaseInvoiceLine>(entity =>
