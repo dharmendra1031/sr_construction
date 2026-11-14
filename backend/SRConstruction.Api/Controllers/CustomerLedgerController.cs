@@ -25,13 +25,19 @@ public sealed class CustomerLedgerController(ConstructionDbContext db) : Control
         if (customer is null)
             return NotFound("Customer does not exist.");
 
-        // This statement is derived from immutable issued bills and credits.
-        // No customer receipts are supported yet; it is not a full GL ledger.
+        // Derived from issued bills, credit notes and allocated customer receipts.
+        // This is a pre-tax customer billing statement, not a statutory general ledger.
         var issues = await db.RaBillIssues.AsNoTracking()
             .Where(x => x.CustomerId == customerId)
             .Include(x => x.RaBill).ThenInclude(x => x.Project)
             .ToListAsync(cancellationToken);
         var credits = await db.SalesCreditNotes.AsNoTracking()
+            .Where(x => x.Issue.CustomerId == customerId)
+            .Include(x => x.Issue).ThenInclude(x => x.RaBill)
+                .ThenInclude(x => x.Project)
+            .ToListAsync(cancellationToken);
+
+        var receipts = await db.CustomerReceipts.AsNoTracking()
             .Where(x => x.Issue.CustomerId == customerId)
             .Include(x => x.Issue).ThenInclude(x => x.RaBill)
                 .ThenInclude(x => x.Project)
@@ -47,6 +53,13 @@ public sealed class CustomerLedgerController(ConstructionDbContext db) : Control
                 x.Issue.RaBill.ProjectId, x.Issue.RaBill.Project.Name,
                 x.CreditNumber, x.CreditDate, x.PostedUtc,
                 x.Reason, 0m, x.Amount)))
+            .Concat(receipts.Select(x => new Entry(
+                x.Id, "Customer Receipt", x.Issue.RaBillId,
+                x.Issue.RaBill.BillNumber,
+                x.Issue.RaBill.ProjectId, x.Issue.RaBill.Project.Name,
+                x.Reference, x.ReceiptDate, x.PostedUtc,
+                "Received into money account #" + x.MoneyAccountId,
+                0m, x.Amount)))
             .OrderBy(x => x.PostedUtc)
             .ThenBy(x => x.Type)
             .ThenBy(x => x.Id)

@@ -45,6 +45,7 @@ public sealed class SalesHistoryController(ConstructionDbContext db) : Controlle
         var bills = await query.Include(x => x.Project)
             .Include(x => x.Lines)
             .Include(x => x.Issue).ThenInclude(x => x!.CreditNotes)
+            .Include(x => x.Issue).ThenInclude(x => x!.Receipts)
             .AsSplitQuery()
             .OrderByDescending(x => x.Issue!.IssuedUtc)
             .ThenByDescending(x => x.Id)

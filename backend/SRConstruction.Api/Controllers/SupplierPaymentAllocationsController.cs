@@ -61,6 +61,7 @@ public sealed class SupplierPaymentAllocationsController(
 
         await using var transaction = await db.Database.BeginTransactionAsync(
             IsolationLevel.Serializable, cancellationToken);
+        await posting.LockAsync($"SRPayment:{request.PurchasePaymentId}", cancellationToken);
         await posting.LockAsync($"SRMoney:{request.MoneyAccountId}", cancellationToken);
 
         var payment = await db.PurchasePayments

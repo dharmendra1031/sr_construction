@@ -167,6 +167,23 @@ internal static class MoneyAccountBalance
             if (balances.ContainsKey(transfer.ToAccountId))
                 balances[transfer.ToAccountId] += transfer.Amount;
         }
+        var receipts = await db.CustomerReceipts.AsNoTracking()
+            .Where(x => ids.Contains(x.MoneyAccountId))
+            .GroupBy(x => x.MoneyAccountId)
+            .Select(x => new { AccountId = x.Key, Amount = x.Sum(y => y.Amount) })
+            .ToListAsync(cancellationToken);
+        foreach (var receipt in receipts)
+            balances[receipt.AccountId] += receipt.Amount;
+
+        var payments = await db.SupplierPaymentAllocations.AsNoTracking()
+            .Where(x => ids.Contains(x.MoneyAccountId))
+            .GroupBy(x => x.MoneyAccountId)
+            .Select(x => new { AccountId = x.Key,
+                Amount = x.Sum(y => y.Payment.Amount) })
+            .ToListAsync(cancellationToken);
+        foreach (var payment in payments)
+            balances[payment.AccountId] -= payment.Amount;
+
         return balances;
     }
 }
