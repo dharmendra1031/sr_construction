@@ -123,6 +123,11 @@ public sealed class SitesController(ConstructionDbContext db) : ControllerBase
             cancellationToken))
             return Conflict("Site code already exists for this project.");
 
+        if (site.ProjectId != request.ProjectId &&
+            await db.OpeningStockEntries.AnyAsync(
+                x => x.SiteId == id, cancellationToken))
+            return Conflict("Cannot change project after site opening stock is posted.");
+
         Apply(site, request);
 
         try

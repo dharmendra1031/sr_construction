@@ -180,6 +180,57 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         Assert.Empty(wrong.Items);
     }
 
+
+    [Fact]
+    public async Task PostedOpeningLocksMaterialUnitAndSiteProject()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(client);
+        var posted = await client.PostAsJsonAsync("/api/opening-stock",
+            new OpeningStockRequest
+            {
+                SiteId = siteId, MaterialId = materialId,
+                Quantity = 10, UnitCost = 100
+            });
+        Assert.Equal(HttpStatusCode.Created, posted.StatusCode);
+
+        var material = await client.GetFromJsonAsync<MaterialResponse>(
+            $"/api/materials/{materialId}");
+        Assert.NotNull(material);
+        var changeUnit = await client.PutAsJsonAsync($"/api/materials/{materialId}",
+            new MaterialRequest
+            {
+                Code = material.Code, Name = material.Name,
+                Category = material.Category, Unit = "MT",
+                StandardRate = material.StandardRate,
+                ReorderLevel = material.ReorderLevel
+            });
+        Assert.Equal(HttpStatusCode.Conflict, changeUnit.StatusCode);
+
+        var site = await client.GetFromJsonAsync<SiteResponse>($"/api/sites/{siteId}");
+        Assert.NotNull(site);
+
+        var newProject = await client.PostAsJsonAsync("/api/projects", new ProjectRequest
+        {
+            Code = $"MOVE-PRJ-{Interlocked.Increment(ref _sequence)}",
+            Name = "New Project", ClientName = "Client",
+            Location = "Kanpur", ManagerName = "Manager",
+            ContractValue = 1000, ProgressPercentage = 0
+        });
+        newProject.EnsureSuccessStatusCode();
+        var project = await newProject.Content.ReadFromJsonAsync<ProjectResponse>();
+        Assert.NotNull(project);
+
+        var changeProject = await client.PutAsJsonAsync($"/api/sites/{siteId}",
+            new SiteRequest
+            {
+                ProjectId = project.Id, Code = site.Code,
+                Name = site.Name, Location = site.Location,
+                SupervisorName = site.SupervisorName, WorkStage = site.WorkStage
+            });
+        Assert.Equal(HttpStatusCode.Conflict, changeProject.StatusCode);
+    }
+
     private static async Task<(int SiteId, int MaterialId)> CreateMasters(HttpClient client)
     {
         var id = Interlocked.Increment(ref _sequence);

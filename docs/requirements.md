@@ -59,3 +59,5 @@ Requirements should be updated **with user approval** if scope or rules change, 
 - `GET /api/stock/balances`: paginated, opening-only quantity/value per site and material. No stock deduction, transfer or adjustment is included yet.
 - All quantities and costs are checked server-side; inactive project/site/material and missing references are blocked. Value is derived on the server, not taken from the client.
 - SQLite-backed API integration tests cover initial posting, duplicate rejection, invalid references, access roles, and site scopes. SQL Server runtime validation remains pending.
+
+Inventory integrity: once opening stock is posted, the corresponding material's unit cannot change, and its site cannot be moved to another project. Historical quantities must stay attributable to the same unit and project.

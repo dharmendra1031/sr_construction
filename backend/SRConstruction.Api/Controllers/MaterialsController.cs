@@ -106,6 +106,12 @@ public sealed class MaterialsController(ConstructionDbContext db) : ControllerBa
         if (await db.Materials.AnyAsync(x => x.Id != id && x.Code == code, cancellationToken))
             return Conflict("Material code already exists.");
 
+        if (!string.Equals(material.Unit, request.Unit.Trim(),
+                StringComparison.OrdinalIgnoreCase) &&
+            await db.OpeningStockEntries.AnyAsync(
+                x => x.MaterialId == id, cancellationToken))
+            return Conflict("Cannot change unit after opening stock is posted.");
+
         Apply(material, request);
 
         try
