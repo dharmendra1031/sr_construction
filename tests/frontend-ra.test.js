@@ -101,3 +101,73 @@ test("RA issue UI requires verified customer selection and uses authenticated AP
   assert.match(app,/\["purchaseHistory","salesHistory"\]\.includes\(page\)/);
   assert.equal(contract.routes.salesHistory,"/api/sales-history");
 });
+
+test("sales credit note request uses numeric bill ID and exact user fields",()=>{
+  const request=contract.createRequest("salesReturns",{
+    raBillId:"12",creditNumber:" CN-001 ",creditDate:"2026-11-14",
+    amount:"175.50",reason:" Work correction ",balance:5000
+  });
+  assert.equal(request.raBillId,12);
+  assert.equal(request.creditNumber,"CN-001");
+  assert.equal(request.amount,175.5);
+  assert.equal(request.reason,"Work correction");
+  assert.ok(!Object.hasOwn(request,"balance"));
+
+  const credit=contract.mapList("salesReturns",{
+    items:[{
+      id:3,raBillId:12,raBillNumber:"RA-12",
+      customerId:2,customerName:"Owner",
+      projectId:5,projectName:"Tower",creditNumber:"CN-001",
+      creditDate:"2026-11-14",amount:175.5,
+      reason:"Work correction",postedUtc:"2026-11-14T08:00:00Z"
+    }],total:1,page:1,pageSize:20
+  }).items[0];
+  assert.equal(credit.reference,"RA-12");
+  assert.equal(credit.amount,175.5);
+  assert.equal(credit.status,"Posted");
+  for(const column of context.window.SR_DATA.screens.salesReturns.columns)
+    assert.ok(Object.hasOwn(credit,column.key),column.key);
+  assert.equal(contract.routes.salesReturns,"/api/sales-credit-notes");
+});
+
+test("customer ledger is a receipt-free statement with real running balances",()=>{
+  const result=contract.mapList("customerLedger",{
+    items:[
+      {id:5,type:"RA Bill",date:"2026-11-14",number:"RA-12",
+       customerName:"Owner",projectName:"Tower",description:"Measured work",
+       debit:1000,credit:0,balance:1000},
+      {id:8,type:"Credit Note",date:"2026-11-14",number:"CN-001",
+       customerName:"Owner",projectName:"Tower",description:"Correction",
+       debit:0,credit:175.5,balance:824.5}
+    ],total:2,page:1,pageSize:20
+  }).items;
+  assert.equal(result[0].id,"RA Bill-5");
+  assert.equal(result[1].balance,824.5);
+  assert.equal(result[1].credit,175.5);
+  for(const column of context.window.SR_DATA.screens.customerLedger.columns)
+    assert.ok(Object.hasOwn(result[1],column.key),column.key);
+  assert.equal(contract.routes.customerLedger,"/api/customer-ledger");
+});
+
+test("issued RA bills expose open amount and credit history",()=>{
+  const row=contract.mapList("sales",{
+    items:[{
+      id:12,projectName:"Tower",clientName:"Owner",issuedCustomerName:"Owner",
+      billNumber:"RA-12",billDate:"2026-11-14",periodStart:"2026-11-01",
+      periodEnd:"2026-11-14",amount:1000,status:"Issued",
+      creditedAmount:175.5,openAmount:824.5,lines:[],notes:""
+    }],page:1,pageSize:20,total:1
+  }).items[0];
+  assert.equal(row.balance,824.5);
+  assert.equal(row.creditedAmount,175.5);
+  assert.equal(row.status,"Issued");
+});
+
+test("Bootstrap UI links credit entry and customer billing statement",()=>{
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  assert.doesNotThrow(()=>new vm.Script(app));
+  assert.match(app,/showSalesCreditForm/);
+  assert.match(app,/api\.save\("salesReturns",payload\)/);
+  assert.match(app,/customerStatement/);
+  assert.match(app,/params\.customerId=state\.ledgerCustomerId/);
+});

@@ -54,6 +54,7 @@ public sealed class SqlServerIntegrationTests
             Assert.Contains("20261114001000_AddRaBillDrafts", applied);
             Assert.Contains("20261114001100_AddCustomerMaster", applied);
             Assert.Contains("20261114001200_AddRaBillIssues", applied);
+            Assert.Contains("20261114001300_AddSalesCreditNotes", applied);
 
             var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
             const string email = "sqladmin@srconstruction.test";
@@ -222,6 +223,35 @@ public sealed class SqlServerIntegrationTests
         var issuedLine = Assert.Single(salesHistory.Items);
         Assert.Equal("Issued", issuedLine.Status);
         Assert.Equal(1000m, issuedLine.Amount);
+
+        var credit = await Create<SalesCreditNoteResponse>(client,
+            "/api/sales-credit-notes", new SalesCreditNoteRequest
+            {
+                RaBillId = raBill.Id, CreditNumber = "SQL-CREDIT-001",
+                CreditDate = new DateOnly(2026, 11, 14),
+                Amount = 150, Reason = "Verified measurement reduction"
+            });
+        Assert.True(credit.Id > 0);
+        Assert.Equal(150m, credit.Amount);
+        var billAfterCredit = await client.GetFromJsonAsync<RaBillResponse>(
+            $"/api/ra-bills/{raBill.Id}");
+        Assert.NotNull(billAfterCredit);
+        Assert.Equal(150m, billAfterCredit.CreditedAmount);
+        Assert.Equal(850m, billAfterCredit.OpenAmount);
+
+        var customerLedger = await client.GetFromJsonAsync<PagedResult<CustomerLedgerEntryResponse>>(
+            $"/api/customer-ledger?customerId={customer.Id}");
+        Assert.NotNull(customerLedger);
+        Assert.Equal(2, customerLedger.Total);
+        Assert.Equal(850m, customerLedger.Items.Last().Balance);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/sales-credit-notes",
+                new SalesCreditNoteRequest
+                {
+                    RaBillId = raBill.Id, CreditNumber = "SQL-CREDIT-002",
+                    CreditDate = new DateOnly(2026, 11, 14),
+                    Amount = 900, Reason = "Over credit"
+                })).StatusCode);
 
         // Both calls see 13 before posting; transactional locks must allow only one.
         var issue = new SiteMaterialIssueRequest
