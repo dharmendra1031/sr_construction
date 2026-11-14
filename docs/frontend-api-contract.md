@@ -34,7 +34,7 @@
 | `#outstanding` | Outstanding Report | `party`, `type`, `project`, `invoices`, `lastDate`, `amount`, `status` | `GET /api/reports/outstanding` | Planned |
 | `#siteIssues` | Site Material Issues | `number`, `date`, `project`, `workFront`, `material`, `qty`, `unit`, `issuedTo`, `status` | `/api/material-issues` | Planned |
 
-## First three API ⇄ frontend adapters
+## First four API ⇄ frontend adapters
 
 These mappings **do not change the approved UI markup**. Use a thin mapper in the frontend API layer. Do not rename canonical backend entities to presentation-specific keys.
 
@@ -43,7 +43,6 @@ These mappings **do not change the approved UI markup**. Use a thin mapper in th
 | Projects | `GET /api/projects` | `client=clientName`, `manager=managerName`, `budget=contractValue`, `progress=progressPercentage`, `status=isActive ? "Active" : "Inactive"` | `{code,name,clientName,location,managerName,contractValue,progressPercentage}` |
 | Sites | `GET /api/sites` | `site=name`, `project=projectName`, `supervisor=supervisorName`, `stage=workStage`, `status=isActive ? "Active" : "Inactive"` | `{projectId:int,code,name,location,supervisorName,workStage}` |
 | Material Master | `GET /api/materials` | `rate=standardRate`, `min=reorderLevel`, `status=isActive ? "Active" : "Inactive"` | `{code,name,category,unit,standardRate,reorderLevel}` |
-
 | Supplier Management | `GET /api/suppliers` | `contact=contactName`, `balance=outstandingBalance` (nullable until the supplier ledger is implemented), `status=isActive ? "Active" : "Inactive"` | `{code,name,contactName,phone,city}` |
 
 All API list endpoints currently return `{items,total,page,pageSize}`, not an array. IDs must remain **numeric**. Do not use project names or material names as foreign keys. The topbar project list must come from `GET /api/projects` and use numeric project IDs. Material stock quantity belongs to **site-wise inventory**, not the item master.
