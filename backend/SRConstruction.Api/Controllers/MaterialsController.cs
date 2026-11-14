@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +8,7 @@ using SRConstruction.Api.Entities;
 
 namespace SRConstruction.Api.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/materials")]
 public sealed class MaterialsController(ConstructionDbContext db) : ControllerBase
@@ -60,7 +62,8 @@ public sealed class MaterialsController(ConstructionDbContext db) : ControllerBa
         return material is null ? NotFound() : Ok(material);
     }
 
-    [HttpPost]
+    [Authorize(Roles = UserRoles.MaterialEditors)]
+[HttpPost]
     public async Task<ActionResult<MaterialResponse>> Create(
         MaterialRequest request, CancellationToken cancellationToken)
     {
@@ -87,7 +90,8 @@ public sealed class MaterialsController(ConstructionDbContext db) : ControllerBa
         return CreatedAtAction(nameof(Get), new { id = material.Id }, Map(material));
     }
 
-    [HttpPut("{id:int}")]
+    [Authorize(Roles = UserRoles.MaterialEditors)]
+[HttpPut("{id:int}")]
     public async Task<ActionResult<MaterialResponse>> Update(
         int id, MaterialRequest request, CancellationToken cancellationToken)
     {
@@ -116,7 +120,8 @@ public sealed class MaterialsController(ConstructionDbContext db) : ControllerBa
         return Ok(Map(material));
     }
 
-    [HttpPatch("{id:int}/status")]
+    [Authorize(Roles = UserRoles.MaterialEditors)]
+[HttpPatch("{id:int}/status")]
     public async Task<IActionResult> ChangeStatus(
         int id, StatusRequest request, CancellationToken cancellationToken)
     {

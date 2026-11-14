@@ -1,5 +1,13 @@
+using System.Security.Claims;
+using System.Text;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using SRConstruction.Api.Data;
+using SRConstruction.Api.Entities;
+using SRConstruction.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -9,6 +17,79 @@ builder.Services.AddProblemDetails();
 builder.Services.AddDbContext<ConstructionDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
+builder.Services.AddIdentityCore<AppUser>(options =>
+{
+    options.User.RequireUniqueEmail = true;
+    options.Password.RequiredLength = 10;
+    options.Password.RequireDigit = true;
+    options.Password.RequireUppercase = true;
+    options.Password.RequireLowercase = true;
+    options.Password.RequireNonAlphanumeric = true;
+    options.Lockout.MaxFailedAccessAttempts = 5;
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+})
+.AddEntityFrameworkStores<ConstructionDbContext>()
+.AddSignInManager();
+
+builder.Services.AddScoped<AccessTokenService>();
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = "SRConstruction.Api",
+            ValidateAudience = true,
+            ValidAudience = "SRConstruction.Web",
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = AccessTokenService.GetSigningKey(builder.Configuration),
+            NameClaimType = ClaimTypes.Name,
+            RoleClaimType = ClaimTypes.Role
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var stamp = context.Principal?.FindFirstValue("session_stamp");
+                if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(stamp))
+                {
+                    context.Fail("Invalid session.");
+                    return;
+                }
+
+                var users = context.HttpContext.RequestServices
+                    .GetRequiredService<UserManager<AppUser>>();
+                var user = await users.FindByIdAsync(userId);
+                if (user is null || !user.IsActive ||
+                    !string.Equals(user.SecurityStamp, stamp, StringComparison.Ordinal) ||
+                    !string.Equals(user.Role, context.Principal?.FindFirstValue(ClaimTypes.Role),
+                        StringComparison.Ordinal))
+                    context.Fail("Session expired or account disabled.");
+            }
+        };
+    });
+
+builder.Services.AddAuthorization();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("login", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 8,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
+
 builder.Services.AddCors(options =>
     options.AddPolicy("LocalFrontend", policy => policy
         .WithOrigins("http://localhost:5500", "http://127.0.0.1:5500")
@@ -17,12 +98,24 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+if (args.Contains("--init-admin", StringComparer.Ordinal))
+{
+    await InitialAdminSetup.RunAsync(app.Services);
+    return;
+}
+
+// Fail closed if the signing secret is not configured.
+AccessTokenService.GetSigningKey(app.Configuration);
+
 if (app.Environment.IsDevelopment())
 {
     app.UseCors("LocalFrontend");
 }
 
 app.UseHttpsRedirection();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
 app.MapGet("/api/health", () => Results.Ok(new { Status = "Running" }));
 

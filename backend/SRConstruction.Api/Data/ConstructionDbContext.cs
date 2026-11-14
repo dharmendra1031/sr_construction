@@ -1,10 +1,11 @@
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using SRConstruction.Api.Entities;
 
 namespace SRConstruction.Api.Data;
 
 public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext> options)
-    : DbContext(options)
+    : IdentityUserContext<AppUser, int>(options)
 {
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<Site> Sites => Set<Site>();
@@ -12,6 +13,18 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<AppUser>(entity =>
+        {
+            entity.Property(x => x.FullName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Role).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.CreatedUtc).HasColumnType("datetime2");
+            entity.ToTable("AspNetUsers", table => table.HasCheckConstraint(
+                "CK_AspNetUsers_Role", "[Role] IN ('Admin','ProjectManager','StoreKeeper','Accountant','Viewer')"));
+        });
+
         modelBuilder.Entity<Project>(entity =>
         {
             entity.ToTable("Projects", table =>

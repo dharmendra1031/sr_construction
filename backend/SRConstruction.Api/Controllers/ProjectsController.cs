@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +8,7 @@ using SRConstruction.Api.Entities;
 
 namespace SRConstruction.Api.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/projects")]
 public sealed class ProjectsController(ConstructionDbContext db) : ControllerBase
@@ -57,7 +59,8 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
         return project is null ? NotFound() : Ok(project);
     }
 
-    [HttpPost]
+    [Authorize(Roles = UserRoles.ProjectEditors)]
+[HttpPost]
     public async Task<ActionResult<ProjectResponse>> Create(
         ProjectRequest request, CancellationToken cancellationToken)
     {
@@ -84,7 +87,8 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
         return CreatedAtAction(nameof(Get), new { id = project.Id }, Map(project));
     }
 
-    [HttpPut("{id:int}")]
+    [Authorize(Roles = UserRoles.ProjectEditors)]
+[HttpPut("{id:int}")]
     public async Task<ActionResult<ProjectResponse>> Update(
         int id, ProjectRequest request, CancellationToken cancellationToken)
     {
@@ -113,7 +117,8 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
         return Ok(Map(project));
     }
 
-    [HttpPatch("{id:int}/status")]
+    [Authorize(Roles = UserRoles.ProjectEditors)]
+[HttpPatch("{id:int}/status")]
     public async Task<IActionResult> ChangeStatus(
         int id, StatusRequest request, CancellationToken cancellationToken)
     {

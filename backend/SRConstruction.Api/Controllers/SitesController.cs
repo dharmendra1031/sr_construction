@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +8,7 @@ using SRConstruction.Api.Entities;
 
 namespace SRConstruction.Api.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/sites")]
 public sealed class SitesController(ConstructionDbContext db) : ControllerBase
@@ -59,7 +61,8 @@ public sealed class SitesController(ConstructionDbContext db) : ControllerBase
         return site is null ? NotFound() : Ok(site);
     }
 
-    [HttpPost]
+    [Authorize(Roles = UserRoles.ProjectEditors)]
+[HttpPost]
     public async Task<ActionResult<SiteResponse>> Create(
         SiteRequest request, CancellationToken cancellationToken)
     {
@@ -94,7 +97,8 @@ public sealed class SitesController(ConstructionDbContext db) : ControllerBase
         return CreatedAtAction(nameof(Get), new { id = site.Id }, Map(site, project.Name));
     }
 
-    [HttpPut("{id:int}")]
+    [Authorize(Roles = UserRoles.ProjectEditors)]
+[HttpPut("{id:int}")]
     public async Task<ActionResult<SiteResponse>> Update(
         int id, SiteRequest request, CancellationToken cancellationToken)
     {
@@ -133,7 +137,8 @@ public sealed class SitesController(ConstructionDbContext db) : ControllerBase
         return Ok(Map(site, project.Name));
     }
 
-    [HttpPatch("{id:int}/status")]
+    [Authorize(Roles = UserRoles.ProjectEditors)]
+[HttpPatch("{id:int}/status")]
     public async Task<IActionResult> ChangeStatus(
         int id, StatusRequest request, CancellationToken cancellationToken)
     {
