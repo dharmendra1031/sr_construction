@@ -75,6 +75,15 @@ public sealed class StockBalancesController(ConstructionDbContext db) : Controll
                 x.Quantity, x.UnitPrice
             })
             .ToListAsync(cancellationToken);
+        var returnRows = await db.PurchaseReturns.AsNoTracking()
+            .Where(x => siteIds.Contains(x.Line.PurchaseInvoice.SiteId) &&
+                        materialIds.Contains(x.Line.MaterialId))
+            .Select(x => new
+            {
+                SiteId = x.Line.PurchaseInvoice.SiteId,
+                x.Line.MaterialId, x.Quantity, x.Amount
+            })
+            .ToListAsync(cancellationToken);
         var movements = await db.StockMovements.AsNoTracking()
             .Where(x => siteIds.Contains(x.SiteId) &&
                         materialIds.Contains(x.MaterialId))
@@ -90,6 +99,12 @@ public sealed class StockBalancesController(ConstructionDbContext db) : Controll
         var openingMap = openings.ToDictionary(x => (x.SiteId, x.MaterialId));
         var receiptMap = receipts.GroupBy(x => (x.SiteId, x.MaterialId))
             .ToDictionary(x => x.Key, x => x.ToList());
+        var returnMap = returnRows.GroupBy(x => (x.SiteId, x.MaterialId))
+            .ToDictionary(x => x.Key, x => new
+            {
+                Quantity = x.Sum(y => y.Quantity),
+                Amount = x.Sum(y => y.Amount)
+            });
         var movementMap = movements.GroupBy(x => (x.SiteId, x.MaterialId))
             .ToDictionary(x => x.Key, x => x.Sum(m => m.QuantityChange));
 
@@ -99,12 +114,14 @@ public sealed class StockBalancesController(ConstructionDbContext db) : Controll
             openingMap.TryGetValue(stockKey, out var opening);
             receiptMap.TryGetValue(stockKey, out var received);
             movementMap.TryGetValue(stockKey, out var movement);
+            returnMap.TryGetValue(stockKey, out var returned);
             var openingQty = opening?.Quantity ?? 0;
             var receiptsQty = received?.Sum(x => x.Quantity) ?? 0;
             var receivedCost = received?.Sum(x => x.Quantity * x.UnitPrice) ?? 0;
-            var acquired = openingQty + receiptsQty;
+            var acquired = openingQty + receiptsQty - (returned?.Quantity ?? 0);
             var average = acquired == 0 ? 0 :
-                (openingQty * (opening?.UnitCost ?? 0) + receivedCost) / acquired;
+                (openingQty * (opening?.UnitCost ?? 0) + receivedCost -
+                 (returned?.Amount ?? 0)) / acquired;
             var qty = acquired + movement;
             var site = sites[key.SiteId];
             var material = materials[key.MaterialId];
