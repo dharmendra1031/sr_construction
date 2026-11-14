@@ -374,6 +374,28 @@ public sealed class SqlServerIntegrationTests
         Assert.Equal(3, supplierLedger.Total);
         Assert.Equal(400m, supplierLedger.Items.Last().Balance);
 
+        var customerOutstanding = await client.GetFromJsonAsync<
+            PagedResult<OutstandingReportResponse>>(
+            $"/api/outstanding-report?type=Customer&search={customer.Code}");
+        Assert.NotNull(customerOutstanding);
+        var customerBalance = Assert.Single(customerOutstanding.Items);
+        Assert.Equal(customer.Id, customerBalance.PartyId);
+        Assert.Equal("Customer", customerBalance.Type);
+        Assert.Equal(550m, customerBalance.Outstanding);
+        Assert.Equal(1, customerBalance.OpenDocuments);
+        Assert.NotNull(customerBalance.LastActivity);
+
+        var supplierOutstanding = await client.GetFromJsonAsync<
+            PagedResult<OutstandingReportResponse>>(
+            $"/api/outstanding-report?type=Supplier&search={supplier.Code}");
+        Assert.NotNull(supplierOutstanding);
+        var supplierBalance = Assert.Single(supplierOutstanding.Items);
+        Assert.Equal(supplier.Id, supplierBalance.PartyId);
+        Assert.Equal("Supplier", supplierBalance.Type);
+        Assert.Equal(400m, supplierBalance.Outstanding);
+        Assert.Equal(1, supplierBalance.OpenDocuments);
+        Assert.Equal(supplierLedger.Items.Last().Balance, supplierBalance.Outstanding);
+
         var dayBook = await client.GetFromJsonAsync<PagedResult<DayBookEntryResponse>>(
             "/api/day-book?fromDate=2026-11-14&toDate=2026-11-14");
         Assert.NotNull(dayBook);
