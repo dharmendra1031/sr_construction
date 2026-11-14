@@ -25,6 +25,18 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 "CK_AspNetUsers_Role", "[Role] IN ('Admin','ProjectManager','StoreKeeper','Accountant','Viewer')"));
         });
 
+        // Keep Identity's composite keys within SQL Server index limits.
+        modelBuilder.Entity<Microsoft.AspNetCore.Identity.IdentityUserLogin<int>>(entity =>
+        {
+            entity.Property(x => x.LoginProvider).HasMaxLength(128);
+            entity.Property(x => x.ProviderKey).HasMaxLength(128);
+        });
+        modelBuilder.Entity<Microsoft.AspNetCore.Identity.IdentityUserToken<int>>(entity =>
+        {
+            entity.Property(x => x.LoginProvider).HasMaxLength(128);
+            entity.Property(x => x.Name).HasMaxLength(128);
+        });
+
         modelBuilder.Entity<Project>(entity =>
         {
             entity.ToTable("Projects", table =>

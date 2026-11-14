@@ -33,13 +33,8 @@ jobs:
       - name: Verify EF migration snapshot
         run: |
           dotnet tool install --global dotnet-ef --version 10.0.15
-          if ! dotnet ef migrations has-pending-model-changes --project backend/SRConstruction.Api --configuration Release --no-build; then
-            dotnet ef migrations add DiagnoseSnapshot --project backend/SRConstruction.Api --configuration Release --no-build
-            echo "=== SNAPSHOT DIFFERENCES ==="
-            git diff -- backend/SRConstruction.Api/Migrations/ConstructionDbContextModelSnapshot.cs
-            echo "=== GENERATED MIGRATION ==="
-            cat backend/SRConstruction.Api/Migrations/*DiagnoseSnapshot.cs
-            exit 1
-          fi
+          dotnet ef migrations has-pending-model-changes --project backend/SRConstruction.Api --configuration Release --no-build
+      - name: Frontend API contract tests
+        run: node --test tests/frontend-api-contract.test.js
       - name: Test
         run: dotnet test SRConstruction.slnx --configuration Release --no-build --verbosity normal
