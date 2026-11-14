@@ -1,6 +1,6 @@
 # SR Construction
 
-Frontend-only construction management workspace built with Bootstrap 5.3.
+Construction management workspace built with Bootstrap 5.3 and ASP.NET Core 10.
 
 ## Purpose
 
@@ -20,24 +20,24 @@ There are 24 navigable screens including Overview, with 20 features from the ini
 
 ## Usage
 
-Open `index.html` in a browser. Bootstrap and Bootstrap Icons are loaded from public CDNs, so internet access is needed for those styles and icons.
+Serve the frontend through an HTTP server at `http://localhost:5500` and run the ASP.NET Core API at `http://localhost:5055`. Bootstrap and Bootstrap Icons load from public CDNs.
 
-All screen records are *illustrative construction examples*, not actual company transactions. They exist only in `assets/data.js`. No database, APIs, authentication, payment processing, financial posting or persistent storage have been implemented.
+`assets/data.js` contains screen definitions only, with no sample business records. Four master screens display authenticated SQL Server data; unimplemented modules show an explicit unavailable state. Purchase, stock and financial posting are not implemented.
 
 Included frontend interactions:
-- Project selection, search, status filters and column sorting
-- Client-side pagination, record details, and form validation
-- CSV export of currently filtered records
+- Numeric project selection, server search, status filters and pagination for live masters
+- Master record details, form validation and role-aware updates
+- CSV export of the current live results page
 - Responsive sidebar and mobile layouts
 
-The forms intentionally **do not save** records. Real posting, invoice numbering, ledger balances and stock movement logic require a backend.
+The four master forms save through authenticated backend APIs. Purchase, invoice, ledger and stock movement forms are unavailable until their posting APIs exist.
 
 ## Files
 
 - `index.html` — app shell and Bootstrap imports
 - `assets/logo.svg` — SR Construction brand artwork
 - `assets/app.css` — enterprise styling and responsive layout
-- `assets/data.js` — screen definitions and example records
+- `assets/data.js` — screen definitions without transaction data
 - `assets/app.js` — routing, rendering and frontend interactions
 
 Keep future work minimal: introduce backend services only when required and use numeric auto-increment IDs. Avoid UUID/GUID IDs and duplicate models.

@@ -117,3 +117,10 @@ test("all frontend navigation entries resolve to screen definitions", () => {
     assert.ok(id === "overview" || screens[id], `Unregistered screen ${id}`);
   }
 });
+
+test("screen registry contains no fabricated company records",()=>{
+  assert.equal(Object.keys(screens).length,23);
+  assert.ok(Object.values(screens).every(screen=>screen.rows.length===0));
+  assert.equal(context.window.SR_DATA.projects,undefined);
+  assert.equal(context.window.SR_DATA.purchaseInvoices,undefined);
+});
