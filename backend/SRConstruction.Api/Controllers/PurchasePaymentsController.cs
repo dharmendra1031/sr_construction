@@ -29,7 +29,7 @@ public sealed class PurchasePaymentsController(
         if (purchaseInvoiceId.HasValue)
             query = query.Where(x => x.PurchaseInvoiceId == purchaseInvoiceId.Value);
         var total = await query.CountAsync(cancellationToken);
-        var items = await query.Include(x => x.Invoice)
+        var items = await query.Include(x => x.Invoice).ThenInclude(x => x.Supplier)
             .OrderByDescending(x => x.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
@@ -43,7 +43,7 @@ public sealed class PurchasePaymentsController(
         int id, CancellationToken cancellationToken)
     {
         var payment = await db.PurchasePayments.AsNoTracking()
-            .Include(x => x.Invoice)
+            .Include(x => x.Invoice).ThenInclude(x => x.Supplier)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         return payment is null ? NotFound() : Ok(Map(payment));
     }
@@ -70,6 +70,7 @@ public sealed class PurchasePaymentsController(
             .Include(x => x.Receipt)
             .Include(x => x.Lines)
             .Include(x => x.Payments)
+            .Include(x => x.Supplier)
             .FirstOrDefaultAsync(x => x.Id == request.PurchaseInvoiceId,
                 cancellationToken);
         if (invoice is null)
@@ -166,7 +167,8 @@ public sealed class PurchasePaymentsController(
 
     private static PurchasePaymentResponse Map(PurchasePayment payment) =>
         new(payment.Id, payment.PurchaseInvoiceId,
-            payment.Invoice.SupplierId, payment.Invoice.InvoiceNumber,
+            payment.Invoice.SupplierId, payment.Invoice.Supplier.Name,
+            payment.Invoice.InvoiceNumber,
             payment.Amount, payment.PaymentDate, payment.Method,
             payment.Reference, payment.Notes, payment.RecordedUtc);
 }

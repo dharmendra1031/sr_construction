@@ -23,7 +23,8 @@ public sealed class PurchasePaymentRequest
 }
 
 public sealed record PurchasePaymentResponse(
-    int Id, int PurchaseInvoiceId, int SupplierId, string InvoiceNumber,
+    int Id, int PurchaseInvoiceId, int SupplierId, string SupplierName,
+    string InvoiceNumber,
     decimal Amount, DateOnly PaymentDate, string Method, string Reference,
     string Notes, DateTime RecordedUtc);
 
