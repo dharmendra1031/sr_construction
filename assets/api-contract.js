@@ -1,0 +1,101 @@
+/* Canonical API responses -> approved table columns. No mock-data fallback. */
+(function (root) {
+  "use strict";
+
+  const routes = Object.freeze({
+    projects: "/api/projects",
+    sites: "/api/sites",
+    items: "/api/materials"
+  });
+
+  const status = active => active ? "Active" : "Inactive";
+
+  const display = {
+    projects: item => ({
+      id: item.id,
+      code: item.code,
+      name: item.name,
+      client: item.clientName,
+      location: item.location,
+      manager: item.managerName,
+      progress: item.progressPercentage,
+      budget: item.contractValue,
+      status: status(item.isActive)
+    }),
+    sites: item => ({
+      id: item.id,
+      code: item.code,
+      site: item.name,
+      project: item.projectName,
+      projectId: item.projectId,
+      location: item.location,
+      supervisor: item.supervisorName,
+      stage: item.workStage,
+      status: status(item.isActive)
+    }),
+    items: item => ({
+      id: item.id,
+      code: item.code,
+      name: item.name,
+      category: item.category,
+      unit: item.unit,
+      rate: item.standardRate,
+      min: item.reorderLevel,
+      status: status(item.isActive)
+    })
+  };
+
+  const request = {
+    projects: fields => ({
+      code: fields.code,
+      name: fields.name,
+      clientName: fields.client,
+      location: fields.location,
+      managerName: fields.manager,
+      contractValue: Number(fields.budget),
+      progressPercentage: Number(fields.progress)
+    }),
+    sites: fields => ({
+      projectId: Number(fields.projectId),
+      code: fields.code,
+      name: fields.site,
+      location: fields.location,
+      supervisorName: fields.supervisor,
+      workStage: fields.stage
+    }),
+    items: fields => ({
+      code: fields.code,
+      name: fields.name,
+      category: fields.category,
+      unit: fields.unit,
+      standardRate: Number(fields.rate),
+      reorderLevel: Number(fields.min)
+    })
+  };
+
+  function mapList(screen, response) {
+    if (!display[screen]) throw new Error("Unknown master screen.");
+    if (!response || !Array.isArray(response.items) ||
+        !Number.isInteger(response.total) ||
+        !Number.isInteger(response.page) ||
+        !Number.isInteger(response.pageSize)) {
+      throw new Error("Invalid API list response.");
+    }
+
+    return {
+      ...response,
+      items: response.items.map(display[screen])
+    };
+  }
+
+  function createRequest(screen, fields) {
+    if (!request[screen]) throw new Error("Unknown master screen.");
+    return request[screen](fields);
+  }
+
+  root.SR_API_CONTRACT = Object.freeze({
+    routes,
+    mapList,
+    createRequest
+  });
+})(typeof window !== "undefined" ? window : globalThis);

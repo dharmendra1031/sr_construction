@@ -1,0 +1,98 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const root = path.resolve(__dirname, "..");
+const context = vm.createContext({ window: {} });
+vm.runInContext(fs.readFileSync(path.join(root, "assets/data.js"), "utf8"), context);
+vm.runInContext(fs.readFileSync(path.join(root, "assets/api-contract.js"), "utf8"), context);
+
+const screens = context.window.SR_DATA.screens;
+const contract = context.window.SR_API_CONTRACT;
+const keys = ["projects", "sites", "items"];
+
+for (const screen of keys) {
+  test(`${screen}: mapped API data has every frontend table column`, () => {
+    const apiSample = {
+      id: 19,
+      code: "TEST-019",
+      name: "Concrete",
+      clientName: "Client",
+      location: "Kanpur",
+      managerName: "Manager",
+      progressPercentage: 20,
+      contractValue: 12000,
+      projectId: 4,
+      projectName: "Tower A",
+      supervisorName: "Site Supervisor",
+      workStage: "Foundation",
+      category: "Civil",
+      unit: "Bag",
+      standardRate: 410,
+      reorderLevel: 50,
+      isActive: true
+    };
+
+    const result = contract.mapList(screen, {
+      items: [apiSample], total: 1, page: 1, pageSize: 20
+    });
+    assert.equal(result.total, 1);
+    assert.equal(result.items[0].id, 19);
+    for (const column of screens[screen].columns) {
+      assert.ok(Object.hasOwn(result.items[0], column.key),
+        `${screen} missing ${column.key}`);
+    }
+    assert.equal(result.items[0].status, "Active");
+  });
+}
+
+test("projects: writes use API property names", () => {
+  const request = contract.createRequest("projects", {
+    code: "PRJ-01", name: "Tower A", client: "Client", location: "Kanpur",
+    manager: "Supervisor", budget: "120000", progress: "25"
+  });
+
+  assert.equal(request.clientName, "Client");
+  assert.equal(request.managerName, "Supervisor");
+  assert.equal(request.contractValue, 120000);
+  assert.equal(request.progressPercentage, 25);
+  assert.ok(!Object.hasOwn(request, "budget"));
+});
+
+test("sites: writes use numeric foreign keys, never project names", () => {
+  const request = contract.createRequest("sites", {
+    projectId: "7", code: "SITE-1", site: "North Wing",
+    location: "Kanpur", supervisor: "Manager", stage: "Masonry"
+  });
+
+  assert.equal(request.projectId, 7);
+  assert.equal(request.name, "North Wing");
+  assert.equal(request.workStage, "Masonry");
+  assert.ok(!Object.hasOwn(request, "project"));
+});
+
+test("items: rate and reorder level map to backend fields", () => {
+  const request = contract.createRequest("items", {
+    code: "MAT-1", name: "Cement", category: "Civil",
+    unit: "Bag", rate: "415.50", min: "40"
+  });
+
+  assert.equal(request.standardRate, 415.5);
+  assert.equal(request.reorderLevel, 40);
+  assert.ok(!Object.hasOwn(request, "qty"));
+});
+
+test("incomplete API response fails instead of showing fake records", () => {
+  assert.throws(() => contract.mapList("projects", { items: [] }));
+  assert.throws(() => contract.mapList("projects", null));
+});
+
+test("all frontend navigation entries resolve to screen definitions", () => {
+  const nav = context.window.SR_DATA.groups.flatMap(group => group.items);
+  assert.equal(nav.length, 24);
+  for (const [id] of nav) {
+    assert.ok(id === "overview" || screens[id], `Unregistered screen ${id}`);
+  }
+});
