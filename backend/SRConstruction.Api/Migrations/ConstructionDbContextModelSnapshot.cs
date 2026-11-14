@@ -119,9 +119,9 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.ToTable("OpeningStockEntries", table =>
             {
                 table.HasCheckConstraint("CK_OpeningStock_Quantity",
-                    "[Quantity] > 0 AND [Quantity] <= 1000000");
+                    "CAST([Quantity] AS decimal(18,3)) > 0 AND CAST([Quantity] AS decimal(18,3)) <= 1000000");
                 table.HasCheckConstraint("CK_OpeningStock_UnitCost",
-                    "[UnitCost] >= 0 AND [UnitCost] <= 1000000");
+                    "CAST([UnitCost] AS decimal(18,2)) >= 0 AND CAST([UnitCost] AS decimal(18,2)) <= 1000000");
             });
         });
 
