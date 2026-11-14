@@ -121,3 +121,11 @@ The Bootstrap frontend **has not been wired** to authentication or the SQL datab
 ### Backend status
 
 The CI suite tests access control and master data with SQLite, not a live SQL Server instance. The first phase's master APIs and UI remain otherwise unchanged.
+
+## Supplier master — Phase 3 increment
+
+A supplier master endpoint is now available: `GET/POST /api/suppliers`, `GET/PUT /api/suppliers/{id}` and `PATCH /api/suppliers/{id}/status`.
+
+A supplier stores `Id` (numeric identity), code, name, contact name, phone, city and active state. Only Admin and Accountant can create or change supplier records; authenticated users can read. Supplier **outstanding is not stored in the master**: until financial ledger transactions exist, API `outstandingBalance` is `null`, not a fictional zero. The frontend adapter maps that to the current screen's `balance` field without allowing users to post their own balance.
+
+The `AddSupplierMaster` migration must be applied locally with `dotnet ef database update --project backend/SRConstruction.Api`. Production UI integration is still pending login and API wiring.
