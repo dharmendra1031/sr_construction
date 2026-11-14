@@ -11,6 +11,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<Site> Sites => Set<Site>();
     public DbSet<Material> Materials => Set<Material>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<OpeningStockEntry> OpeningStockEntries => Set<OpeningStockEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -88,6 +89,29 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             entity.Property(x => x.Phone).HasMaxLength(20).IsRequired();
             entity.Property(x => x.City).HasMaxLength(100).IsRequired();
             entity.Property(x => x.IsActive).HasDefaultValue(true);
+        });
+
+        modelBuilder.Entity<OpeningStockEntry>(entity =>
+        {
+            entity.ToTable("OpeningStockEntries", table =>
+            {
+                table.HasCheckConstraint("CK_OpeningStock_Quantity",
+                    "[Quantity] > 0 AND [Quantity] <= 1000000");
+                table.HasCheckConstraint("CK_OpeningStock_UnitCost",
+                    "[UnitCost] >= 0 AND [UnitCost] <= 1000000");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => new { x.SiteId, x.MaterialId }).IsUnique();
+            entity.Property(x => x.Quantity).HasPrecision(18, 3);
+            entity.Property(x => x.UnitCost).HasPrecision(18, 2);
+            entity.Property(x => x.PostedUtc).HasColumnType("datetime2");
+            entity.HasOne(x => x.Site).WithMany()
+                .HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Material).WithMany()
+                .HasForeignKey(x => x.MaterialId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.PostedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Material>(entity =>

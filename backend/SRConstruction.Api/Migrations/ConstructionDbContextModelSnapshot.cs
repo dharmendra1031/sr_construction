@@ -100,6 +100,31 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             });
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.OpeningStockEntry", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
+                .UseIdentityColumn();
+            entity.Property<int>("MaterialId").HasColumnType("int");
+            entity.Property<int>("PostedByUserId").HasColumnType("int");
+            entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
+            entity.Property<decimal>("Quantity").HasPrecision(18, 3)
+                .HasColumnType("decimal(18,3)");
+            entity.Property<int>("SiteId").HasColumnType("int");
+            entity.Property<decimal>("UnitCost").HasPrecision(18, 2)
+                .HasColumnType("decimal(18,2)");
+            entity.HasKey("Id");
+            entity.HasIndex("MaterialId");
+            entity.HasIndex("PostedByUserId");
+            entity.HasIndex("SiteId", "MaterialId").IsUnique();
+            entity.ToTable("OpeningStockEntries", table =>
+            {
+                table.HasCheckConstraint("CK_OpeningStock_Quantity",
+                    "[Quantity] > 0 AND [Quantity] <= 1000000");
+                table.HasCheckConstraint("CK_OpeningStock_UnitCost",
+                    "[UnitCost] >= 0 AND [UnitCost] <= 1000000");
+            });
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.Project", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
@@ -150,6 +175,21 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.HasKey("Id");
             entity.HasIndex("ProjectId", "Code").IsUnique();
             entity.ToTable("Sites");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.OpeningStockEntry", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("PostedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.Material", "Material")
+                .WithMany().HasForeignKey("MaterialId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.Site", "Site")
+                .WithMany().HasForeignKey("SiteId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Material");
+            entity.Navigation("Site");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.Site", entity =>

@@ -21,6 +21,7 @@ public static class UserRoles
     public const string ProjectEditors = Admin + "," + ProjectManager;
     public const string MaterialEditors = Admin + "," + ProjectManager + "," + StoreKeeper;
     public const string SupplierEditors = Admin + "," + Accountant;
+    public const string StockEditors = Admin + "," + StoreKeeper;
 
     public static readonly string[] All =
         [Admin, ProjectManager, StoreKeeper, Accountant, Viewer];
