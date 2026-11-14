@@ -156,6 +156,159 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
         Assert.Equal(10m, after.Balance);
     }
 
+
+    [Fact]
+    public async Task OutstandingReportMatchesCustomerAndSupplierPostedBalances()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (bill, customerId) = await IssueRaBill(client);
+        var payment = await RecordSupplierPayment(client);
+        var customer = await client.GetFromJsonAsync<CustomerResponse>(
+            $"/api/customers/{customerId}");
+        var supplier = await client.GetFromJsonAsync<SupplierResponse>(
+            $"/api/suppliers/{payment.SupplierId}");
+        Assert.NotNull(customer);
+        Assert.NotNull(supplier);
+
+        var customerUrl = $"/api/outstanding-report?type=Customer&search={customer.Code}";
+        var supplierUrl = $"/api/outstanding-report?type=Supplier&search={supplier.Code}";
+
+        var initialCustomer = await client.GetFromJsonAsync<PagedResult<OutstandingReportResponse>>(
+            customerUrl);
+        var initialSupplier = await client.GetFromJsonAsync<PagedResult<OutstandingReportResponse>>(
+            supplierUrl);
+        Assert.NotNull(initialCustomer);
+        Assert.NotNull(initialSupplier);
+
+        var customerRow = Assert.Single(initialCustomer.Items);
+        Assert.Equal(customerId, customerRow.PartyId);
+        Assert.Equal("Customer", customerRow.Type);
+        Assert.Equal(1000m, customerRow.Billed);
+        Assert.Equal(0m, customerRow.Adjustments);
+        Assert.Equal(0m, customerRow.Paid);
+        Assert.Equal(1000m, customerRow.Outstanding);
+        Assert.Equal(1, customerRow.OpenDocuments);
+        Assert.NotNull(customerRow.LastActivity);
+
+        var supplierRow = Assert.Single(initialSupplier.Items);
+        Assert.Equal(payment.SupplierId, supplierRow.PartyId);
+        Assert.Equal("Supplier", supplierRow.Type);
+        Assert.Equal(1000m, supplierRow.Billed);
+        Assert.Equal(200m, supplierRow.Paid);
+        Assert.Equal(800m, supplierRow.Outstanding);
+
+        var cash = await MoneyAccountApiTests.Create(client,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Cash, 500));
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/customer-receipts",
+                new CustomerReceiptRequest
+                {
+                    RaBillId = bill.Id, MoneyAccountId = cash.Id,
+                    Reference = Reference("OUT-RCPT"),
+                    ReceiptDate = new DateOnly(2026, 11, 14),
+                    Amount = 250
+                })).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/sales-credit-notes",
+                new SalesCreditNoteRequest
+                {
+                    RaBillId = bill.Id, CreditNumber = Reference("OUT-CREDIT"),
+                    CreditDate = new DateOnly(2026, 11, 14),
+                    Amount = 150, Reason = "Measurement correction"
+                })).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/supplier-payment-allocations",
+                new SupplierPaymentAllocationRequest
+                {
+                    PurchasePaymentId = payment.Id, MoneyAccountId = cash.Id
+                })).StatusCode);
+
+        var invoice = await client.GetFromJsonAsync<PurchaseInvoiceResponse>(
+            $"/api/purchase-invoices/{payment.PurchaseInvoiceId}");
+        Assert.NotNull(invoice);
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/purchase-returns",
+                new PurchaseReturnRequest
+                {
+                    PurchaseInvoiceLineId = Assert.Single(invoice.Lines).Id,
+                    Quantity = 2, Reason = "Returned unused material"
+                })).StatusCode);
+
+        var updatedCustomer = await client.GetFromJsonAsync<PagedResult<OutstandingReportResponse>>(
+            customerUrl);
+        var updatedSupplier = await client.GetFromJsonAsync<PagedResult<OutstandingReportResponse>>(
+            supplierUrl);
+        Assert.NotNull(updatedCustomer);
+        Assert.NotNull(updatedSupplier);
+
+        var customerAfter = Assert.Single(updatedCustomer.Items);
+        Assert.Equal(1000m, customerAfter.Billed);
+        Assert.Equal(150m, customerAfter.Adjustments);
+        Assert.Equal(250m, customerAfter.Paid);
+        Assert.Equal(600m, customerAfter.Outstanding);
+        Assert.Equal(1, customerAfter.OpenDocuments);
+
+        var supplierAfter = Assert.Single(updatedSupplier.Items);
+        Assert.Equal(1000m, supplierAfter.Billed);
+        Assert.Equal(200m, supplierAfter.Adjustments);
+        Assert.Equal(200m, supplierAfter.Paid);
+        Assert.Equal(600m, supplierAfter.Outstanding);
+        Assert.Equal(1, supplierAfter.OpenDocuments);
+
+        var supplierOutstanding = await client.GetFromJsonAsync<
+            PagedResult<SupplierOutstandingResponse>>(
+            $"/api/supplier-outstanding?search={supplier.Code}");
+        Assert.NotNull(supplierOutstanding);
+        Assert.Equal(supplierAfter.Outstanding,
+            Assert.Single(supplierOutstanding.Items).Outstanding);
+
+        var customerLedger = await client.GetFromJsonAsync<
+            PagedResult<CustomerLedgerEntryResponse>>(
+            $"/api/customer-ledger?customerId={customerId}");
+        Assert.NotNull(customerLedger);
+        Assert.Equal(customerAfter.Outstanding, customerLedger.Items.Last().Balance);
+    }
+
+    [Fact]
+    public async Task OutstandingReportValidatesFiltersAndPaginatesAcrossPartyTypes()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (bill, customerId) = await IssueRaBill(client);
+        var payment = await RecordSupplierPayment(client);
+        var customer = await client.GetFromJsonAsync<CustomerResponse>(
+            $"/api/customers/{customerId}");
+        Assert.NotNull(customer);
+
+        var customers = await client.GetFromJsonAsync<PagedResult<OutstandingReportResponse>>(
+            "/api/outstanding-report?type=Customer");
+        var suppliers = await client.GetFromJsonAsync<PagedResult<OutstandingReportResponse>>(
+            "/api/outstanding-report?type=Supplier");
+        var all = await client.GetFromJsonAsync<PagedResult<OutstandingReportResponse>>(
+            "/api/outstanding-report?type=All");
+        Assert.NotNull(customers);
+        Assert.NotNull(suppliers);
+        Assert.NotNull(all);
+        Assert.Equal(customers.Total + suppliers.Total, all.Total);
+
+        var boundary = await client.GetFromJsonAsync<PagedResult<OutstandingReportResponse>>(
+            $"/api/outstanding-report?page=2&pageSize={customers.Total}");
+        Assert.NotNull(boundary);
+        Assert.Equal("Supplier", Assert.Single(boundary.Items.Take(1)).Type);
+        Assert.Equal(payment.SupplierId,
+            Assert.Single(suppliers.Items.Where(x => x.PartyId == payment.SupplierId)).PartyId);
+
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.GetAsync("/api/outstanding-report?type=Other")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.GetAsync("/api/outstanding-report?pageSize=101")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.GetAsync("/api/outstanding-report?page=0")).StatusCode);
+
+        using var anonymous = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await anonymous.GetAsync("/api/outstanding-report")).StatusCode);
+    }
+
     private static async Task<(RaBillResponse Bill, int CustomerId)> IssueRaBill(
         HttpClient client)
     {
