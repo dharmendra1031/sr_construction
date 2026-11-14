@@ -647,6 +647,78 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
             (await admin.PostAsJsonAsync("/api/purchase-returns", request)).StatusCode);
     }
 
+
+    [Fact]
+    public async Task PurchaseHistoryIncludesOnlyReceivedMaterialsAndNetReturns()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (supplierId, siteId, materials) = await CreateMasters(client);
+        var draft = await client.PostAsJsonAsync("/api/purchase-invoices",
+            NewInvoice(supplierId, siteId, materials));
+        draft.EnsureSuccessStatusCode();
+        var invoice = await draft.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>();
+        Assert.NotNull(invoice);
+
+        var before = await client.GetFromJsonAsync<PagedResult<PurchaseHistoryResponse>>(
+            $"/api/purchase-history?supplierId={supplierId}");
+        Assert.NotNull(before);
+        Assert.Empty(before.Items);
+
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsync(
+                $"/api/purchase-invoices/{invoice.Id}/receive", null)).StatusCode);
+
+        var line = invoice.Lines.Single(x => x.MaterialId == materials[0]);
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/purchase-returns",
+                new PurchaseReturnRequest
+                {
+                    PurchaseInvoiceLineId = line.Id,
+                    Quantity = 3, Reason = "Supplier material defect"
+                })).StatusCode);
+
+        var history = await client.GetFromJsonAsync<PagedResult<PurchaseHistoryResponse>>(
+            $"/api/purchase-history?siteId={siteId}&supplierId={supplierId}");
+        Assert.NotNull(history);
+        Assert.Equal(2, history.Total);
+        var returned = history.Items.Single(x => x.MaterialId == materials[0]);
+        Assert.Equal(10m, returned.Quantity);
+        Assert.Equal(3m, returned.ReturnedQuantity);
+        Assert.Equal(7m, returned.NetQuantity);
+        Assert.Equal(1000m, returned.GrossAmount);
+        Assert.Equal(300m, returned.ReturnedAmount);
+        Assert.Equal(700m, returned.NetAmount);
+        Assert.Equal(invoice.Id, returned.PurchaseInvoiceId);
+        Assert.Equal("Cement Traders", returned.SupplierName);
+
+        var filtered = await client.GetFromJsonAsync<PagedResult<PurchaseHistoryResponse>>(
+            $"/api/purchase-history?materialId={materials[0]}&fromDate=2026-11-14&toDate=2026-11-14&search={invoice.InvoiceNumber}");
+        Assert.NotNull(filtered);
+        Assert.Equal(returned.Id, Assert.Single(filtered.Items).Id);
+
+        var secondPage = await client.GetFromJsonAsync<PagedResult<PurchaseHistoryResponse>>(
+            $"/api/purchase-history?siteId={siteId}&page=2&pageSize=1");
+        Assert.NotNull(secondPage);
+        Assert.Equal(2, secondPage.Total);
+        Assert.Single(secondPage.Items);
+    }
+
+    [Fact]
+    public async Task PurchaseHistoryRejectsInvalidDateRangeAndRequiresLogin()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.GetAsync(
+                "/api/purchase-history?fromDate=2026-11-20&toDate=2026-11-01"))
+                .StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.GetAsync("/api/purchase-history?pageSize=101")).StatusCode);
+
+        using var anonymous = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await anonymous.GetAsync("/api/purchase-history")).StatusCode);
+    }
+
     private static PurchaseInvoiceDraftRequest NewInvoice(
         int supplierId, int siteId, int[] materials) => new()
     {
