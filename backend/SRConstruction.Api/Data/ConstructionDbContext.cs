@@ -1,0 +1,72 @@
+using Microsoft.EntityFrameworkCore;
+using SRConstruction.Api.Entities;
+
+namespace SRConstruction.Api.Data;
+
+public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext> options)
+    : DbContext(options)
+{
+    public DbSet<Project> Projects => Set<Project>();
+    public DbSet<Site> Sites => Set<Site>();
+    public DbSet<Material> Materials => Set<Material>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Project>(entity =>
+        {
+            entity.ToTable("Projects", table =>
+            {
+                table.HasCheckConstraint("CK_Projects_ContractValue", "[ContractValue] >= 0");
+                table.HasCheckConstraint("CK_Projects_Progress", "[ProgressPercentage] >= 0 AND [ProgressPercentage] <= 100");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => x.Code).IsUnique();
+            entity.Property(x => x.Code).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.ClientName).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.Location).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.ManagerName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.ContractValue).HasPrecision(18, 2);
+            entity.Property(x => x.ProgressPercentage).HasPrecision(5, 2);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+        });
+
+        modelBuilder.Entity<Site>(entity =>
+        {
+            entity.ToTable("Sites");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => new { x.ProjectId, x.Code }).IsUnique();
+            entity.Property(x => x.Code).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.Location).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.SupervisorName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.WorkStage).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.HasOne(x => x.Project)
+                .WithMany(x => x.Sites)
+                .HasForeignKey(x => x.ProjectId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Material>(entity =>
+        {
+            entity.ToTable("Materials", table =>
+            {
+                table.HasCheckConstraint("CK_Materials_StandardRate", "[StandardRate] >= 0");
+                table.HasCheckConstraint("CK_Materials_ReorderLevel", "[ReorderLevel] >= 0");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => x.Code).IsUnique();
+            entity.Property(x => x.Code).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.Category).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Unit).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.StandardRate).HasPrecision(18, 2);
+            entity.Property(x => x.ReorderLevel).HasPrecision(18, 3);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+        });
+    }
+}

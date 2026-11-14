@@ -1,0 +1,161 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using SRConstruction.Api.Contracts;
+using SRConstruction.Api.Data;
+using SRConstruction.Api.Entities;
+
+namespace SRConstruction.Api.Controllers;
+
+[ApiController]
+[Route("api/materials")]
+public sealed class MaterialsController(ConstructionDbContext db) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<PagedResult<MaterialResponse>>> List(
+        [FromQuery] string? search, [FromQuery] string? category,
+        [FromQuery] bool? active, [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
+    {
+        if (page < 1 || pageSize is < 1 or > 100)
+            return BadRequest("Page must be positive and pageSize must be between 1 and 100.");
+
+        var query = db.Materials.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x => x.Code.Contains(term) || x.Name.Contains(term));
+        }
+
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            var selectedCategory = category.Trim();
+            query = query.Where(x => x.Category == selectedCategory);
+        }
+
+        if (active.HasValue)
+            query = query.Where(x => x.IsActive == active.Value);
+
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query.OrderBy(x => x.Name)
+            .ThenBy(x => x.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(x => new MaterialResponse(x.Id, x.Code, x.Name, x.Category,
+                x.Unit, x.StandardRate, x.ReorderLevel, x.IsActive))
+            .ToListAsync(cancellationToken);
+
+        return Ok(new PagedResult<MaterialResponse>(items, total, page, pageSize));
+    }
+
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<MaterialResponse>> Get(int id, CancellationToken cancellationToken)
+    {
+        var material = await db.Materials.AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => new MaterialResponse(x.Id, x.Code, x.Name, x.Category,
+                x.Unit, x.StandardRate, x.ReorderLevel, x.IsActive))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return material is null ? NotFound() : Ok(material);
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<MaterialResponse>> Create(
+        MaterialRequest request, CancellationToken cancellationToken)
+    {
+        if (!ValidateText(request))
+            return ValidationProblem(ModelState);
+
+        var code = request.Code.Trim().ToUpperInvariant();
+        if (await db.Materials.AnyAsync(x => x.Code == code, cancellationToken))
+            return Conflict("Material code already exists.");
+
+        var material = new Material();
+        Apply(material, request);
+        db.Materials.Add(material);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (IsDuplicateKey(ex))
+        {
+            return Conflict("Material code already exists.");
+        }
+
+        return CreatedAtAction(nameof(Get), new { id = material.Id }, Map(material));
+    }
+
+    [HttpPut("{id:int}")]
+    public async Task<ActionResult<MaterialResponse>> Update(
+        int id, MaterialRequest request, CancellationToken cancellationToken)
+    {
+        if (!ValidateText(request))
+            return ValidationProblem(ModelState);
+
+        var material = await db.Materials.FindAsync([id], cancellationToken);
+        if (material is null)
+            return NotFound();
+
+        var code = request.Code.Trim().ToUpperInvariant();
+        if (await db.Materials.AnyAsync(x => x.Id != id && x.Code == code, cancellationToken))
+            return Conflict("Material code already exists.");
+
+        Apply(material, request);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (IsDuplicateKey(ex))
+        {
+            return Conflict("Material code already exists.");
+        }
+
+        return Ok(Map(material));
+    }
+
+    [HttpPatch("{id:int}/status")]
+    public async Task<IActionResult> ChangeStatus(
+        int id, StatusRequest request, CancellationToken cancellationToken)
+    {
+        var material = await db.Materials.FindAsync([id], cancellationToken);
+        if (material is null)
+            return NotFound();
+
+        material.IsActive = request.IsActive;
+        await db.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    private bool ValidateText(MaterialRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Code))
+            ModelState.AddModelError(nameof(request.Code), "Material code is required.");
+        if (string.IsNullOrWhiteSpace(request.Name))
+            ModelState.AddModelError(nameof(request.Name), "Material name is required.");
+        if (string.IsNullOrWhiteSpace(request.Category))
+            ModelState.AddModelError(nameof(request.Category), "Material category is required.");
+        if (string.IsNullOrWhiteSpace(request.Unit))
+            ModelState.AddModelError(nameof(request.Unit), "Unit of measure is required.");
+        return ModelState.IsValid;
+    }
+
+    private static void Apply(Material material, MaterialRequest request)
+    {
+        material.Code = request.Code.Trim().ToUpperInvariant();
+        material.Name = request.Name.Trim();
+        material.Category = request.Category.Trim();
+        material.Unit = request.Unit.Trim();
+        material.StandardRate = request.StandardRate;
+        material.ReorderLevel = request.ReorderLevel;
+    }
+
+    private static MaterialResponse Map(Material material) =>
+        new(material.Id, material.Code, material.Name, material.Category,
+            material.Unit, material.StandardRate, material.ReorderLevel, material.IsActive);
+
+    private static bool IsDuplicateKey(DbUpdateException exception) =>
+        exception.InnerException is SqlException { Number: 2601 or 2627 };
+}

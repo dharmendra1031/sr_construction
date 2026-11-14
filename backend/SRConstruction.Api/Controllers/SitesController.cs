@@ -1,0 +1,185 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using SRConstruction.Api.Contracts;
+using SRConstruction.Api.Data;
+using SRConstruction.Api.Entities;
+
+namespace SRConstruction.Api.Controllers;
+
+[ApiController]
+[Route("api/sites")]
+public sealed class SitesController(ConstructionDbContext db) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<PagedResult<SiteResponse>>> List(
+        [FromQuery] int? projectId, [FromQuery] string? search,
+        [FromQuery] bool? active, [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
+    {
+        if (page < 1 || pageSize is < 1 or > 100)
+            return BadRequest("Page must be positive and pageSize must be between 1 and 100.");
+
+        var query = db.Sites.AsNoTracking();
+        if (projectId.HasValue)
+            query = query.Where(x => x.ProjectId == projectId.Value);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x => x.Code.Contains(term) ||
+                                     x.Name.Contains(term) ||
+                                     x.Location.Contains(term));
+        }
+
+        if (active.HasValue)
+            query = query.Where(x => x.IsActive == active.Value);
+
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query.OrderBy(x => x.Name)
+            .ThenBy(x => x.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(x => new SiteResponse(x.Id, x.ProjectId, x.Project.Name,
+                x.Code, x.Name, x.Location, x.SupervisorName, x.WorkStage, x.IsActive))
+            .ToListAsync(cancellationToken);
+
+        return Ok(new PagedResult<SiteResponse>(items, total, page, pageSize));
+    }
+
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<SiteResponse>> Get(int id, CancellationToken cancellationToken)
+    {
+        var site = await db.Sites.AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => new SiteResponse(x.Id, x.ProjectId, x.Project.Name,
+                x.Code, x.Name, x.Location, x.SupervisorName, x.WorkStage, x.IsActive))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return site is null ? NotFound() : Ok(site);
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<SiteResponse>> Create(
+        SiteRequest request, CancellationToken cancellationToken)
+    {
+        if (!ValidateText(request))
+            return ValidationProblem(ModelState);
+
+        var project = await db.Projects.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == request.ProjectId, cancellationToken);
+
+        if (project is null)
+            return BadRequest("Project does not exist.");
+        if (!project.IsActive)
+            return Conflict("Cannot add a site to an inactive project.");
+
+        var code = request.Code.Trim().ToUpperInvariant();
+        if (await db.Sites.AnyAsync(x => x.ProjectId == request.ProjectId && x.Code == code, cancellationToken))
+            return Conflict("Site code already exists for this project.");
+
+        var site = new Site();
+        Apply(site, request);
+        db.Sites.Add(site);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (IsDuplicateKey(ex))
+        {
+            return Conflict("Site code already exists for this project.");
+        }
+
+        return CreatedAtAction(nameof(Get), new { id = site.Id }, Map(site, project.Name));
+    }
+
+    [HttpPut("{id:int}")]
+    public async Task<ActionResult<SiteResponse>> Update(
+        int id, SiteRequest request, CancellationToken cancellationToken)
+    {
+        if (!ValidateText(request))
+            return ValidationProblem(ModelState);
+
+        var site = await db.Sites.FindAsync([id], cancellationToken);
+        if (site is null)
+            return NotFound();
+
+        var project = await db.Projects.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == request.ProjectId, cancellationToken);
+
+        if (project is null)
+            return BadRequest("Project does not exist.");
+        if (!project.IsActive)
+            return Conflict("Cannot assign a site to an inactive project.");
+
+        var code = request.Code.Trim().ToUpperInvariant();
+        if (await db.Sites.AnyAsync(
+            x => x.Id != id && x.ProjectId == request.ProjectId && x.Code == code,
+            cancellationToken))
+            return Conflict("Site code already exists for this project.");
+
+        Apply(site, request);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (IsDuplicateKey(ex))
+        {
+            return Conflict("Site code already exists for this project.");
+        }
+
+        return Ok(Map(site, project.Name));
+    }
+
+    [HttpPatch("{id:int}/status")]
+    public async Task<IActionResult> ChangeStatus(
+        int id, StatusRequest request, CancellationToken cancellationToken)
+    {
+        var site = await db.Sites.FindAsync([id], cancellationToken);
+        if (site is null)
+            return NotFound();
+
+        if (request.IsActive && !await db.Projects
+                .AnyAsync(x => x.Id == site.ProjectId && x.IsActive, cancellationToken))
+            return Conflict("Inactive projects cannot have active sites.");
+
+        site.IsActive = request.IsActive;
+        await db.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    private bool ValidateText(SiteRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Code))
+            ModelState.AddModelError(nameof(request.Code), "Site code is required.");
+        if (string.IsNullOrWhiteSpace(request.Name))
+            ModelState.AddModelError(nameof(request.Name), "Site name is required.");
+        if (string.IsNullOrWhiteSpace(request.Location))
+            ModelState.AddModelError(nameof(request.Location), "Location is required.");
+        if (string.IsNullOrWhiteSpace(request.SupervisorName))
+            ModelState.AddModelError(nameof(request.SupervisorName), "Supervisor name is required.");
+        if (string.IsNullOrWhiteSpace(request.WorkStage))
+            ModelState.AddModelError(nameof(request.WorkStage), "Work stage is required.");
+        return ModelState.IsValid;
+    }
+
+    private static void Apply(Site site, SiteRequest request)
+    {
+        site.ProjectId = request.ProjectId;
+        site.Code = request.Code.Trim().ToUpperInvariant();
+        site.Name = request.Name.Trim();
+        site.Location = request.Location.Trim();
+        site.SupervisorName = request.SupervisorName.Trim();
+        site.WorkStage = request.WorkStage.Trim();
+    }
+
+    private static SiteResponse Map(Site site, string projectName) =>
+        new(site.Id, site.ProjectId, projectName, site.Code,
+            site.Name, site.Location, site.SupervisorName,
+            site.WorkStage, site.IsActive);
+
+    private static bool IsDuplicateKey(DbUpdateException exception) =>
+        exception.InnerException is SqlException { Number: 2601 or 2627 };
+}

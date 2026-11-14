@@ -1,0 +1,166 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using SRConstruction.Api.Contracts;
+using SRConstruction.Api.Data;
+using SRConstruction.Api.Entities;
+
+namespace SRConstruction.Api.Controllers;
+
+[ApiController]
+[Route("api/projects")]
+public sealed class ProjectsController(ConstructionDbContext db) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<PagedResult<ProjectResponse>>> List(
+        [FromQuery] string? search, [FromQuery] bool? active,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default)
+    {
+        if (page < 1 || pageSize is < 1 or > 100)
+            return BadRequest("Page must be positive and pageSize must be between 1 and 100.");
+
+        var query = db.Projects.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x => x.Code.Contains(term) ||
+                                     x.Name.Contains(term) ||
+                                     x.ClientName.Contains(term));
+        }
+
+        if (active.HasValue)
+            query = query.Where(x => x.IsActive == active.Value);
+
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query.OrderBy(x => x.Name)
+            .ThenBy(x => x.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(x => new ProjectResponse(x.Id, x.Code, x.Name, x.ClientName,
+                x.Location, x.ManagerName, x.ContractValue, x.ProgressPercentage, x.IsActive))
+            .ToListAsync(cancellationToken);
+
+        return Ok(new PagedResult<ProjectResponse>(items, total, page, pageSize));
+    }
+
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<ProjectResponse>> Get(int id, CancellationToken cancellationToken)
+    {
+        var project = await db.Projects.AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => new ProjectResponse(x.Id, x.Code, x.Name, x.ClientName,
+                x.Location, x.ManagerName, x.ContractValue, x.ProgressPercentage, x.IsActive))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return project is null ? NotFound() : Ok(project);
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<ProjectResponse>> Create(
+        ProjectRequest request, CancellationToken cancellationToken)
+    {
+        if (!ValidateText(request))
+            return ValidationProblem(ModelState);
+
+        var code = request.Code.Trim().ToUpperInvariant();
+        if (await db.Projects.AnyAsync(x => x.Code == code, cancellationToken))
+            return Conflict("Project code already exists.");
+
+        var project = new Project();
+        Apply(project, request);
+        db.Projects.Add(project);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (IsDuplicateKey(ex))
+        {
+            return Conflict("Project code already exists.");
+        }
+
+        return CreatedAtAction(nameof(Get), new { id = project.Id }, Map(project));
+    }
+
+    [HttpPut("{id:int}")]
+    public async Task<ActionResult<ProjectResponse>> Update(
+        int id, ProjectRequest request, CancellationToken cancellationToken)
+    {
+        if (!ValidateText(request))
+            return ValidationProblem(ModelState);
+
+        var project = await db.Projects.FindAsync([id], cancellationToken);
+        if (project is null)
+            return NotFound();
+
+        var code = request.Code.Trim().ToUpperInvariant();
+        if (await db.Projects.AnyAsync(x => x.Id != id && x.Code == code, cancellationToken))
+            return Conflict("Project code already exists.");
+
+        Apply(project, request);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (IsDuplicateKey(ex))
+        {
+            return Conflict("Project code already exists.");
+        }
+
+        return Ok(Map(project));
+    }
+
+    [HttpPatch("{id:int}/status")]
+    public async Task<IActionResult> ChangeStatus(
+        int id, StatusRequest request, CancellationToken cancellationToken)
+    {
+        var project = await db.Projects.FindAsync([id], cancellationToken);
+        if (project is null)
+            return NotFound();
+
+        if (!request.IsActive &&
+            await db.Sites.AnyAsync(x => x.ProjectId == id && x.IsActive, cancellationToken))
+            return Conflict("Deactivate all project sites before deactivating the project.");
+
+        project.IsActive = request.IsActive;
+        await db.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    private bool ValidateText(ProjectRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Code))
+            ModelState.AddModelError(nameof(request.Code), "Project code is required.");
+        if (string.IsNullOrWhiteSpace(request.Name))
+            ModelState.AddModelError(nameof(request.Name), "Project name is required.");
+        if (string.IsNullOrWhiteSpace(request.ClientName))
+            ModelState.AddModelError(nameof(request.ClientName), "Client name is required.");
+        if (string.IsNullOrWhiteSpace(request.Location))
+            ModelState.AddModelError(nameof(request.Location), "Location is required.");
+        if (string.IsNullOrWhiteSpace(request.ManagerName))
+            ModelState.AddModelError(nameof(request.ManagerName), "Manager name is required.");
+        return ModelState.IsValid;
+    }
+
+    private static void Apply(Project project, ProjectRequest request)
+    {
+        project.Code = request.Code.Trim().ToUpperInvariant();
+        project.Name = request.Name.Trim();
+        project.ClientName = request.ClientName.Trim();
+        project.Location = request.Location.Trim();
+        project.ManagerName = request.ManagerName.Trim();
+        project.ContractValue = request.ContractValue;
+        project.ProgressPercentage = request.ProgressPercentage;
+    }
+
+    private static ProjectResponse Map(Project project) =>
+        new(project.Id, project.Code, project.Name, project.ClientName,
+            project.Location, project.ManagerName, project.ContractValue,
+            project.ProgressPercentage, project.IsActive);
+
+    private static bool IsDuplicateKey(DbUpdateException exception) =>
+        exception.InnerException is SqlException { Number: 2601 or 2627 };
+}
