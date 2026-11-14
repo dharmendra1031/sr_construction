@@ -69,3 +69,11 @@ New immutable movements use a numeric ID and record previous book quantity, sign
 ## Purchase — draft increment (not posted)
 
 Purchase Invoice Draft supports supplier, site, external supplier invoice number, invoice date, notes and up to 50 unique material lines (quantity and unit price). Database IDs are numeric identities. An invoice number must be unique within each supplier; quantities/prices and active references are validated. The server calculates every rounded line amount and draft total, and only Admin/Accountant can create. **Drafts do not increase stock, create supplier outstanding, book taxes or post payments.** Goods receipt, approval, GST/TDS and payable policies must be finalized before posting is implemented. This distinction is intentional to prevent fake inventory or financial balances.
+
+## Phase 5 — full receipt and supplier payment increment
+
+- `POST /api/purchase-invoices/{id}/receive` posts one full goods receipt per draft invoice. This is intentionally not a partial-delivery workflow. Only Admin and StoreKeeper may receive, with a per-invoice unique receipt constraint and transaction-scoped locks for affected site/material pairs. Once received, stock balance includes purchased quantities, even without opening stock.
+- The current inventory valuation is a weighted average of opening and purchased unit costs multiplied by current quantity. It is **not** a perpetual COGS accounting ledger.
+- `POST /api/purchase-payments` records cash or bank-transfer references on already received invoices. Admin or Accountant can record partial payments; overpayments, duplicate references, missing dates and fractional-paisa amounts are rejected. The allocation is immutable.
+- `GET /api/supplier-outstanding` derives received invoices minus payments; draft invoices are excluded. No fictitious bank, cash, GST/TDS or general ledger postings are created by this API.
+- Real SQL Server concurrency testing, browser validation, payment reversal/reconciliation, partial goods receiving, returns and tax rules remain for a later iteration.

@@ -68,3 +68,65 @@ test("purchase page creates drafts without stock or payment posting calls",()=>{
   assert.match(app,/page==="purchase"/);
   assert.equal(contract.routes.purchase,"/api/purchase-invoices");
 });
+
+test("received invoices show derived outstanding and status",()=>{
+  const row=contract.mapList("purchase",{
+    items:[{
+      id:9,supplierName:"Supplier A",siteName:"East",projectName:"Tower",
+      invoiceNumber:"INV-20",invoiceDate:"2026-11-14",notes:"",
+      status:"Received",amount:1400,outstanding:400,
+      lines:[{materialName:"Cement",amount:1400}]
+    }],total:1,page:1,pageSize:20
+  }).items[0];
+  assert.equal(row.status,"Received");
+  assert.equal(row.balance,400);
+  assert.equal(row.amount,1400);
+});
+
+test("payment request sends only recorded details with numeric invoice ID",()=>{
+  const payment=contract.createRequest("purchasePayments",{
+    purchaseInvoiceId:"12",amount:"450.50",paymentDate:"2026-11-14",
+    method:"BankTransfer",reference:"  bank-450  ",notes:"  Payment received  ",
+    outstanding:99999
+  });
+  assert.equal(payment.purchaseInvoiceId,12);
+  assert.equal(payment.amount,450.5);
+  assert.equal(payment.method,"BankTransfer");
+  assert.equal(payment.reference,"bank-450");
+  assert.equal(payment.notes,"Payment received");
+  assert.ok(!Object.hasOwn(payment,"outstanding"));
+});
+
+test("supplier payment and outstanding screens match real API columns",()=>{
+  const payment=contract.mapList("purchasePayments",{
+    items:[{
+      id:6,purchaseInvoiceId:12,supplierName:"Vendor A",
+      invoiceNumber:"INV-12",paymentDate:"2026-11-14",
+      amount:450,method:"Cash",reference:"CASH-1"
+    }],total:1,page:1,pageSize:20
+  }).items[0];
+  const outstanding=contract.mapList("supplierOutstanding",{
+    items:[{
+      supplierId:3,supplierCode:"SUP-3",supplierName:"Vendor A",
+      invoiced:1000,paid:450,outstanding:550
+    }],total:1,page:1,pageSize:20
+  }).items[0];
+  assert.equal(payment.number,"PAY-000006");
+  assert.equal(outstanding.balance,550);
+  for(const [screen,row] of [["purchasePayments",payment],["supplierOutstanding",outstanding]])
+    for(const column of context.window.SR_DATA.screens[screen].columns)
+      assert.ok(Object.hasOwn(row,column.key),screen+": "+column.key);
+});
+
+test("receipt confirmation and partial payment UI are wired to API",()=>{
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  const client=fs.readFileSync(path.join(root,"assets/api-client.js"),"utf8");
+  assert.doesNotThrow(()=>new vm.Script(app));
+  assert.doesNotThrow(()=>new vm.Script(client));
+  assert.match(app,/api\.receivePurchase\(r\.id\)/);
+  assert.match(app,/showPurchasePaymentForm/);
+  assert.match(app,/api\.save\("purchasePayments",payment\)/);
+  assert.match(app,/window\.confirm/);
+  assert.equal(contract.routes.purchasePayments,"/api/purchase-payments");
+  assert.equal(contract.routes.supplierOutstanding,"/api/supplier-outstanding");
+});

@@ -117,3 +117,7 @@ Opening Stock and Stock Valuation screens read paginated authenticated API resul
 ### Purchase invoice draft UI
 
 `#purchase` lists authenticated `GET /api/purchase-invoices` data. Admin and Accountant can create via `POST /api/purchase-invoices` with numeric supplier/site/material IDs and an array of invoice lines. Each material may occur once. The UI shows Draft status, server-calculated amount and a blank balance (not a payable). It does **not** trigger inventory receipt, supplier outstanding, cash/bank posting, or payment allocations.
+
+### Received purchase invoices, payment history and outstanding
+
+The purchase detail modal offers **Receive all materials** only to Admin/StoreKeeper on draft invoices, after confirmation. Received invoices show actual supplier outstanding. Admin/Accountant may record payments against that outstanding with a payment date, mode and unique reference. The `#purchasePayments` and `#supplierOutstanding` views use the live API and show no invented bank account or due date. The payment record is a payable allocation, not evidence that an external bank transfer was reconciled.

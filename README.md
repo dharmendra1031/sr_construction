@@ -144,3 +144,7 @@ CSV export covers the current results page. Other screens are visibly marked una
 
 The frontend is not yet ready for deployment: run end-to-end tests against a real SQL Server,
 configure HTTPS and hosting, and complete the remaining construction transaction modules.
+
+### Phase 5 — purchase receiving and payments (development branch)
+
+Apply latest EF Core migrations in a local SQL Server test environment before using the new endpoints. The Purchase Invoice form saves a draft; a separate Admin/StoreKeeper action receives the entire invoice into site stock exactly once. Admin/Accountant can then record partial supplier payments; outstanding is derived only from received invoices less recorded allocations. The cash/bank ledgers, taxes, returns, partial receiving, and external payment reconciliation have **not** been implemented. This is not yet a production-ready accounting release.
