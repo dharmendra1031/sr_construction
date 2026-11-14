@@ -98,7 +98,7 @@ test("RA issue UI requires verified customer selection and uses authenticated AP
   assert.match(app,/state\.user\?\.role==="Admin"/);
   assert.match(app,/name="measurementVerified" type="checkbox" required/);
   assert.match(app,/api\.issueRaBill\(state\.issueRaId,Number\(fields\.customerId\)\)/);
-  assert.match(app,/\["purchaseHistory","salesHistory"\]\.includes\(page\)/);
+  assert.match(app,/\["purchaseHistory","salesHistory","dayBook"\]\.includes\(page\)/);
   assert.equal(contract.routes.salesHistory,"/api/sales-history");
 });
 
