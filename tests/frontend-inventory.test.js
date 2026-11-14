@@ -1,0 +1,53 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const vm=require("node:vm");
+const root=path.resolve(__dirname,"..");
+const ctx=vm.createContext({window:{}});
+vm.runInContext(fs.readFileSync(path.join(root,"assets/data.js"),"utf8"),ctx);
+vm.runInContext(fs.readFileSync(path.join(root,"assets/api-contract.js"),"utf8"),ctx);
+const contract=ctx.window.SR_API_CONTRACT;
+
+test("opening stock uses site/material numeric IDs and no client total",()=>{
+  const request=contract.createRequest("opening",{
+    siteId:"8",materialId:"12",quantity:"3.125",unitCost:"420.50",value:"99999"
+  });
+  assert.equal(request.siteId,8);
+  assert.equal(request.materialId,12);
+  assert.equal(request.quantity,3.125);
+  assert.equal(request.unitCost,420.5);
+  assert.ok(!Object.hasOwn(request,"value"));
+});
+
+test("opening API records have the approved table fields",()=>{
+  const mapped=contract.mapList("opening",{items:[{
+    id:19,postedUtc:"2026-11-14T10:00:00Z",siteId:8,siteName:"Yard",
+    projectName:"Tower A",materialName:"Cement",quantity:10,unit:"Bag",
+    unitCost:420,value:4200
+  }],total:1,page:1,pageSize:20});
+  assert.equal(mapped.items[0].number,"OS-000019");
+  assert.equal(mapped.items[0].project,"Tower A / Yard");
+  for(const column of ctx.window.SR_DATA.screens.opening.columns)
+    assert.ok(Object.hasOwn(mapped.items[0],column.key),column.key);
+});
+
+test("valuation maps opening-only site balances without fake values",()=>{
+  const mapped=contract.mapList("valuation",{items:[{
+    siteId:8,materialId:12,materialCode:"MAT-12",materialName:"Cement",
+    siteName:"Yard",projectName:"Tower A",quantity:4.5,unit:"Bag",
+    averageCost:420,value:1890
+  }],total:1,page:1,pageSize:20});
+  assert.equal(mapped.items[0].code,"MAT-12");
+  assert.equal(mapped.items[0].value,1890);
+  for(const column of ctx.window.SR_DATA.screens.valuation.columns)
+    assert.ok(Object.hasOwn(mapped.items[0],column.key),column.key);
+});
+
+test("inventory app uses dedicated posting and disables editing posted entries",()=>{
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  assert.doesNotThrow(()=>new vm.Script(app));
+  assert.match(app,/showOpeningForm/);
+  assert.match(app,/\["projects","sites","items","suppliers"\]\.includes\(state\.page\)/);
+  assert.match(app,/opening:\["Admin","StoreKeeper"\]/);
+});

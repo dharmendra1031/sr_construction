@@ -43,17 +43,23 @@ function table() {
   }));
 }
 function list() {
-  const s=screens[state.page];
-  content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar"><label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="Inactive" ${state.status==="Inactive"?"selected":""}>Inactive</option></select><div class="toolbar-spacer"></div><span class="toolbar-info">Live SQL Server records</span></div><div id="results"></div></section>`;
-  document.getElementById("tableSearch").addEventListener("input",event=>{
+  const s=screens[state.page], report=state.page==="opening"||state.page==="valuation";
+  const filters=report
+    ? `<span class="text-secondary small">${state.page==="opening"?"Posted opening entries — one per site and material":"Opening balances only — movements not posted yet"}</span>`
+    : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="Inactive" ${state.status==="Inactive"?"selected":""}>Inactive</option></select>`;
+  content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar">${filters}<div class="toolbar-spacer"></div><span class="toolbar-info">Live database records</span></div><div id="results"></div></section>`;
+  document.getElementById("tableSearch")?.addEventListener("input",event=>{
     state.query=event.target.value;state.current=1;
     clearTimeout(searchTimer);searchTimer=setTimeout(loadMaster,300);
   });
-  document.getElementById("statusFilter").addEventListener("change",event=>{
+  document.getElementById("statusFilter")?.addEventListener("change",event=>{
     state.status=event.target.value;state.current=1;loadMaster();
   });
   document.getElementById("exportButton").addEventListener("click",exportCsv);
-  document.getElementById("createButton")?.addEventListener("click",()=>showForm(s));
+  document.getElementById("createButton")?.addEventListener("click",()=>{
+    if(state.page==="opening")showOpeningForm();
+    else showForm(s);
+  });
   table();
 }
 function compact(n){return n>=10000000?`₹${(n/10000000).toFixed(2)} Cr`:n>=100000?`₹${(n/100000).toFixed(2)} L`:money.format(n)}
@@ -65,7 +71,7 @@ function details(r,s) {
   document.getElementById("detailModalBody").innerHTML=`<div class="detail-banner"><strong>${e(r.name||r.site||r.code||s.title)}</strong><span>Live database record #${r.id}</span></div><div class="detail-grid">${s.columns.map(c=>`<div class="detail-cell"><label>${e(c.label)}</label><strong>${format(r[c.key],c)}</strong></div>`).join("")}</div>`;
   const footer=document.querySelector("#detailModal .modal-footer");
   footer.querySelectorAll(".master-action").forEach(x=>x.remove());
-  if(canEdit(state.page)){
+  if(["projects","sites","items","suppliers"].includes(state.page) && canEdit(state.page)){
     footer.insertAdjacentHTML("beforeend",`<button type="button" class="btn btn-outline-primary master-action" id="editRecord">Edit</button><button type="button" class="btn btn-outline-secondary master-action" id="statusRecord">${r.status==="Active"?"Deactivate":"Activate"}</button>`);
     footer.querySelector("#editRecord").addEventListener("click",()=>{document.getElementById("detailModal").addEventListener("hidden.bs.modal",()=>showForm(s,r),{once:true});modal.hide();});
     footer.querySelector("#statusRecord").addEventListener("click",async()=>{
@@ -79,8 +85,9 @@ function details(r,s) {
   modal.show();
 }
 function showForm(s,row=null) {
-  if(!s || !liveScreens.has(state.page) || !canEdit(state.page))return;
+  if(!s || !["projects","sites","items","suppliers"].includes(state.page) || !canEdit(state.page))return;
   state.editId=row?.id||null;
+  document.querySelector(".form-preview-message").textContent="Master changes are saved to SQL Server.";
   const key=state.page;
   const fields={
     projects:["code","name","client","location","manager","budget","progress"],
@@ -121,7 +128,7 @@ function render() {
   renderNavigation();
   document.getElementById("topbarLocation").textContent=labels.get(next)?`${labels.get(next).group} / ${labels.get(next).label}`:"Workspace / Overview";
   document.title=(labels.get(next)?.label||"Overview")+" | SR Construction";
-  document.querySelector(".topbar-project").hidden=next!=="sites";
+  document.querySelector(".topbar-project").hidden=!["sites","opening","valuation"].includes(next);
   if(next==="overview")overview();
   else if(liveScreens.has(next)){list();loadMaster();}
   else content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">${e(labels.get(next)?.group||"Workspace")}</div><h1 class="page-title">${e(screens[next].title)}</h1></div></div><section class="panel p-4"><h2 class="h6">Module not available yet</h2><p class="text-secondary mb-0">This module has no live posting API. Demo transactions and financial balances are intentionally hidden.</p></section>`;
@@ -133,7 +140,8 @@ function canEdit(page) {
     projects:["Admin","ProjectManager"],
     sites:["Admin","ProjectManager"],
     items:["Admin","ProjectManager","StoreKeeper"],
-    suppliers:["Admin","Accountant"]
+    suppliers:["Admin","Accountant"],
+    opening:["Admin","StoreKeeper"]
   };
   return roles[page]?.includes(state.user?.role)||false;
 }
@@ -171,7 +179,7 @@ async function loadMaster() {
   const params={page:state.current,pageSize:20};
   if(state.query.trim())params.search=state.query.trim();
   if(state.status)params.active=state.status==="Active";
-  if(page==="sites"&&state.project)params.projectId=Number(state.project);
+  if(["sites","opening","valuation"].includes(page)&&state.project)params.projectId=Number(state.project);
   try {
     const result=contract.mapList(page,await api.list(page,params));
     if(version!==requestVersion||state.page!==page)return;
@@ -217,6 +225,50 @@ document.getElementById("logoutButton").addEventListener("click",async()=>{
   try{await api.logout();}catch(error){toast(error.message);}
   finally{showLogin();}
 });
+async function loadActiveOptions(screen, params={}) {
+  const items=[];
+  let page=1, total=0;
+  do {
+    const response=await api.list(screen,{...params,active:true,page,pageSize:100});
+    if(!Array.isArray(response?.items)||!Number.isInteger(response.total))
+      throw new Error("Invalid master list response.");
+    items.push(...response.items);
+    total=response.total;
+    page++;
+  } while(items.length<total);
+  return items;
+}
+
+async function showOpeningForm() {
+  if(state.page!=="opening"||!canEdit("opening"))return;
+  state.editId=null;
+  document.getElementById("recordDrawerGroup").textContent="Inventory";
+  document.getElementById("recordDrawerTitle").textContent="Post opening stock";
+  document.querySelector(".form-preview-message").textContent=
+    "Once posted, opening stock cannot be edited or entered again for the same site and material.";
+  const fields=document.getElementById("recordFormFields");
+  const submit=document.querySelector("#recordForm button[type=submit]");
+  fields.innerHTML='<div class="text-secondary small">Loading sites and materials…</div>';
+  submit.disabled=true;
+  drawer.show();
+  try {
+    const [sites, materials]=await Promise.all([
+      loadActiveOptions("sites",state.project?{projectId:Number(state.project)}:{}),
+      loadActiveOptions("items")
+    ]);
+    if(state.page!=="opening")return;
+    fields.innerHTML=`<div class="col-12"><label class="form-label" for="field_siteId">Construction site</label><select class="form-select" name="siteId" id="field_siteId" required><option value="">Select site</option>${sites.map(x=>`<option value="${x.id}">${e(x.projectName)} / ${e(x.name)}</option>`).join("")}</select></div><div class="col-12"><label class="form-label" for="field_materialId">Material</label><select class="form-select" name="materialId" id="field_materialId" required><option value="">Select material</option>${materials.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)} (${e(x.unit)})</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="field_quantity">Opening quantity</label><input class="form-control" type="number" name="quantity" id="field_quantity" min="0.001" max="1000000" step="0.001" required></div><div class="col-sm-6"><label class="form-label" for="field_unitCost">Unit cost (₹)</label><input class="form-control" type="number" name="unitCost" id="field_unitCost" min="0" max="1000000" step="0.01" required></div>`;
+    document.getElementById("recordForm").reset();
+    if(!sites.length||!materials.length){
+      fields.insertAdjacentHTML("beforeend",'<p class="text-danger small">Create active sites and materials before posting.</p>');
+    }
+    submit.disabled=!sites.length||!materials.length;
+  } catch(error) {
+    fields.textContent=error.message;
+    submit.disabled=true;
+  }
+}
+
 document.getElementById("recordForm").addEventListener("submit",async event=>{
   event.preventDefault();
   const form=event.currentTarget;
@@ -240,7 +292,7 @@ document.getElementById("openMenu").addEventListener("click",()=>{
 document.getElementById("closeMenu").addEventListener("click",closeMenu);
 document.getElementById("menuScrim").addEventListener("click",closeMenu);
 document.getElementById("helpButton").addEventListener("click",()=>toast("Four master modules are live. Financial posting is not available yet."));
-projectControl.addEventListener("change",event=>{state.project=event.target.value;state.current=1;loadMaster();});
+projectControl.addEventListener("change",event=>{state.project=event.target.value;state.current=1;if(["sites","opening","valuation"].includes(state.page))loadMaster();});
 window.addEventListener("hashchange",render);
 if(!location.hash)location.hash="#overview";
 showLogin();

@@ -38,7 +38,7 @@ public sealed class StockBalancesController(ConstructionDbContext db) : Controll
 
         var balances = entries.Select(x => new SiteStockBalanceResponse(
             x.SiteId, x.Site.Name, x.Site.ProjectId, x.Site.Project.Name,
-            x.MaterialId, x.Material.Name, x.Material.Unit,
+            x.MaterialId, x.Material.Code, x.Material.Name, x.Material.Unit,
             x.Quantity, x.UnitCost, decimal.Round(x.Quantity * x.UnitCost, 2)))
             .ToList();
         return Ok(new PagedResult<SiteStockBalanceResponse>(

@@ -6,7 +6,9 @@
     projects: "/api/projects",
     sites: "/api/sites",
     items: "/api/materials",
-    suppliers: "/api/suppliers"
+    suppliers: "/api/suppliers",
+    opening: "/api/opening-stock",
+    valuation: "/api/stock/balances"
   });
 
   const status = active => active ? "Active" : "Inactive";
@@ -44,6 +46,28 @@
       balance: item.outstandingBalance,
       status: status(item.isActive)
     }),
+    opening: item => ({
+      id: item.id,
+      number: "OS-" + String(item.id).padStart(6, "0"),
+      date: new Date(item.postedUtc).toLocaleDateString("en-IN"),
+      project: item.projectName + " / " + item.siteName,
+      material: item.materialName,
+      qty: item.quantity,
+      unit: item.unit,
+      rate: item.unitCost,
+      value: item.value,
+      status: "Posted"
+    }),
+    valuation: item => ({
+      id: item.siteId * 100000000 + item.materialId,
+      code: item.materialCode,
+      name: item.materialName,
+      project: item.projectName + " / " + item.siteName,
+      qty: item.quantity,
+      unit: item.unit,
+      rate: item.averageCost,
+      value: item.value
+    }),
     items: item => ({
       id: item.id,
       code: item.code,
@@ -80,6 +104,12 @@
       contactName: fields.contact || "",
       phone: fields.phone || "",
       city: fields.city || ""
+    }),
+    opening: fields => ({
+      siteId: Number(fields.siteId),
+      materialId: Number(fields.materialId),
+      quantity: Number(fields.quantity),
+      unitCost: Number(fields.unitCost)
     }),
     items: fields => ({
       code: fields.code,

@@ -13,9 +13,9 @@
 | `#projects` | Projects | `code`, `name`, `client`, `location`, `manager`, `progress`, `budget`, `status` | `GET/POST /api/projects; GET/PUT /api/projects/{id}; PATCH /api/projects/{id}/status` | Backend available |
 | `#sites` | Construction Sites | `code`, `site`, `project`, `location`, `supervisor`, `stage`, `status` | `GET/POST /api/sites; GET/PUT /api/sites/{id}; PATCH /api/sites/{id}/status` | Backend available |
 | `#items` | Material / Item Master | `code`, `name`, `category`, `unit`, `rate`, `min`, `status` | `GET/POST /api/materials; GET/PUT /api/materials/{id}; PATCH /api/materials/{id}/status` | Backend available |
-| `#opening` | Opening Stock | `number`, `date`, `project`, `material`, `qty`, `unit`, `rate`, `value`, `status` | `/api/opening-stock` | Planned |
+| `#opening` | Opening Stock | `number`, `date`, `project`, `material`, `qty`, `unit`, `rate`, `value`, `status` | `GET/POST /api/opening-stock` | Backend + live UI |
 | `#adjustment` | Stock Adjustment | `number`, `date`, `project`, `material`, `system`, `physical`, `difference`, `reason`, `status` | `/api/stock-adjustments` | Planned |
-| `#valuation` | Stock Valuation | `code`, `name`, `project`, `qty`, `unit`, `rate`, `value` | `GET /api/reports/stock-valuation?siteId=` | Planned |
+| `#valuation` | Stock Valuation | `code`, `name`, `project`, `qty`, `unit`, `rate`, `value` | `GET /api/stock/balances` | Opening-only read UI |
 | `#suppliers` | Supplier Management | `code`, `name`, `contact`, `phone`, `city`, `balance`, `status` | `/api/suppliers` | Backend available |
 | `#purchase` | Purchase Invoices | `number`, `date`, `supplier`, `project`, `material`, `amount`, `balance`, `status` | `/api/purchase-invoices` | Planned |
 | `#purchaseReturns` | Purchase Returns | `number`, `date`, `supplier`, `project`, `reference`, `material`, `qty`, `amount`, `status` | `/api/purchase-returns` | Planned |
@@ -105,3 +105,7 @@ Other screens deliberately show a not-yet-available message rather than demo fin
 The overview no longer displays preview aggregates. Login is held in memory; a reload requires
 re-authentication. UI CRUD and live SQL Server end-to-end verification remain to be performed
 before any production release.
+
+### Phase 5 opening / valuation mapping
+
+Opening Stock and Stock Valuation screens read paginated authenticated API results. Both use numeric project filters. Opening posts an immutable `{siteId,materialId,quantity,unitCost}` payload, with server-calculated value and a unique site/material opening. Stock Valuation currently shows only opening balances, **not** a full movement-based valuation until issues/adjustments are implemented. General master edit/status actions are not available for opening entries.
