@@ -21,7 +21,7 @@ public sealed class StockBalancesController(ConstructionDbContext db) : Controll
             projectId is <= 0 || siteId is <= 0)
             return BadRequest("Invalid filter or pagination.");
 
-        // Opening entries are the only stock source until movement posting is added.
+        // Each stock balance combines opening stock with posted adjustments and issues.
         var query = db.OpeningStockEntries.AsNoTracking();
         if (projectId.HasValue)
             query = query.Where(x => x.Site.ProjectId == projectId.Value);
@@ -36,11 +36,27 @@ public sealed class StockBalancesController(ConstructionDbContext db) : Controll
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
 
-        var balances = entries.Select(x => new SiteStockBalanceResponse(
-            x.Id, x.SiteId, x.Site.Name, x.Site.ProjectId, x.Site.Project.Name,
-            x.MaterialId, x.Material.Code, x.Material.Name, x.Material.Unit,
-            x.Quantity, x.UnitCost, decimal.Round(x.Quantity * x.UnitCost, 2, MidpointRounding.AwayFromZero)))
-            .ToList();
+        var siteIds = entries.Select(x => x.SiteId).Distinct().ToArray();
+        var materialIds = entries.Select(x => x.MaterialId).Distinct().ToArray();
+        var movementRows = await db.StockMovements.AsNoTracking()
+            .Where(x => siteIds.Contains(x.SiteId) &&
+                        materialIds.Contains(x.MaterialId))
+            .Select(x => new { x.SiteId, x.MaterialId, x.QuantityChange })
+            .ToListAsync(cancellationToken);
+        var changes = movementRows
+            .GroupBy(x => (x.SiteId, x.MaterialId))
+            .ToDictionary(x => x.Key, x => x.Sum(m => m.QuantityChange));
+
+        var balances = entries.Select(x =>
+        {
+            changes.TryGetValue((x.SiteId, x.MaterialId), out var change);
+            var quantity = x.Quantity + change;
+            return new SiteStockBalanceResponse(
+                x.Id, x.SiteId, x.Site.Name, x.Site.ProjectId, x.Site.Project.Name,
+                x.MaterialId, x.Material.Code, x.Material.Name, x.Material.Unit,
+                quantity, x.UnitCost,
+                decimal.Round(quantity * x.UnitCost, 2, MidpointRounding.AwayFromZero));
+        }).ToList();
         return Ok(new PagedResult<SiteStockBalanceResponse>(
             balances, total, page, pageSize));
     }

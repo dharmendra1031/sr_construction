@@ -61,3 +61,7 @@ Requirements should be updated **with user approval** if scope or rules change, 
 - SQLite-backed API integration tests cover initial posting, duplicate rejection, invalid references, access roles, and site scopes. SQL Server runtime validation remains pending.
 
 Inventory integrity: once opening stock is posted, the corresponding material's unit cannot change, and its site cannot be moved to another project. Historical quantities must stay attributable to the same unit and project.
+
+## Phase 5 — stock movements
+
+New immutable movements use a numeric ID and record previous book quantity, signed quantity difference, who posted, and posting time. Stock Adjustment takes verified physical quantity and reason, and Site Material Issue takes issued quantity, work front and recipient. Both require opening stock, active project/site/material, and authorized staff. Site Issue rejects insufficient stock. A serializable transaction and a SQL Server update lock on the opening row serialize postings for a particular site/material. Stock balance is opening quantity + adjustments − issues; valuation uses the original opening unit cost until purchase receipt costing exists. No purchase, cash/bank or financial posting is implied. Tests use SQLite in-memory; concurrent SQL Server runtime verification remains outstanding.
