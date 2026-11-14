@@ -284,7 +284,6 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.Navigation("Site");
             entity.Navigation("Supplier");
-            entity.Navigation("Lines");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseInvoiceLine", entity =>
@@ -312,6 +311,11 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.Navigation("Material");
             entity.Navigation("Site");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseInvoice", entity =>
+        {
+            entity.Navigation("Lines");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.Site", entity =>
