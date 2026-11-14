@@ -216,6 +216,7 @@ public sealed class PurchaseInvoicesController(
     private static IQueryable<PurchaseInvoice> WithDetails(
         IQueryable<PurchaseInvoice> query) =>
         query.AsSplitQuery().Include(x => x.Payments)
+            .Include(x => x.Lines).ThenInclude(x => x.Returns)
             .Include(x => x.Receipt)
             .Include(x => x.Supplier)
             .Include(x => x.Site).ThenInclude(x => x.Project)
@@ -228,8 +229,11 @@ public sealed class PurchaseInvoicesController(
                 x.Id, x.MaterialId, x.Material.Code, x.Material.Name,
                 x.Unit, x.Quantity, x.UnitPrice,
                 decimal.Round(x.Quantity * x.UnitPrice, 2,
-                    MidpointRounding.AwayFromZero))).ToList();
+                    MidpointRounding.AwayFromZero),
+                x.Returns.Sum(r => r.Quantity),
+                x.Quantity - x.Returns.Sum(r => r.Quantity))).ToList();
 
+        var returnedAmount = invoice.Lines.Sum(x => x.Returns.Sum(r => r.Amount));
         return new PurchaseInvoiceResponse(
             invoice.Id, invoice.SupplierId, invoice.Supplier.Name,
             invoice.SiteId, invoice.Site.Name, invoice.Site.ProjectId,
@@ -238,6 +242,8 @@ public sealed class PurchaseInvoicesController(
             invoice.Receipt is null ? "Draft" : "Received",
             lines.Sum(x => x.Amount), invoice.CreatedUtc, lines,
             invoice.Receipt is null ? null :
-                lines.Sum(x => x.Amount) - invoice.Payments.Sum(x => x.Amount));
+                lines.Sum(x => x.Amount) - returnedAmount -
+                    invoice.Payments.Sum(x => x.Amount),
+            returnedAmount);
     }
 }

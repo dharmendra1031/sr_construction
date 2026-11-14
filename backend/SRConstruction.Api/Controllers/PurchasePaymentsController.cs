@@ -68,7 +68,7 @@ public sealed class PurchasePaymentsController(
 
         var invoice = await db.PurchaseInvoices
             .Include(x => x.Receipt)
-            .Include(x => x.Lines)
+            .Include(x => x.Lines).ThenInclude(x => x.Returns)
             .Include(x => x.Payments)
             .Include(x => x.Supplier)
             .FirstOrDefaultAsync(x => x.Id == request.PurchaseInvoiceId,
@@ -80,7 +80,8 @@ public sealed class PurchasePaymentsController(
 
         var total = invoice.Lines.Sum(x => decimal.Round(
             x.Quantity * x.UnitPrice, 2, MidpointRounding.AwayFromZero));
-        var remaining = total - invoice.Payments.Sum(x => x.Amount);
+        var returned = invoice.Lines.Sum(x => x.Returns.Sum(r => r.Amount));
+        var remaining = total - returned - invoice.Payments.Sum(x => x.Amount);
         if (request.Amount > remaining)
             return Conflict("Payment exceeds outstanding supplier amount.");
 
@@ -139,7 +140,8 @@ public sealed class PurchasePaymentsController(
         var ids = suppliers.Select(x => x.Id).ToArray();
         var invoices = await db.PurchaseInvoices.AsNoTracking()
             .Where(x => ids.Contains(x.SupplierId) && x.Receipt != null)
-            .Include(x => x.Lines).Include(x => x.Payments)
+            .Include(x => x.Lines).ThenInclude(x => x.Returns)
+            .Include(x => x.Payments)
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
@@ -149,6 +151,8 @@ public sealed class PurchasePaymentsController(
                 Invoiced = x.Sum(inv => inv.Lines.Sum(line =>
                     decimal.Round(line.Quantity * line.UnitPrice, 2,
                         MidpointRounding.AwayFromZero))),
+                Returned = x.Sum(inv => inv.Lines.Sum(line =>
+                    line.Returns.Sum(ret => ret.Amount))),
                 Paid = x.Sum(inv => inv.Payments.Sum(pay => pay.Amount))
             });
         var rows = suppliers.Select(supplier =>
@@ -158,7 +162,8 @@ public sealed class PurchasePaymentsController(
             var paid = amount?.Paid ?? 0;
             return new SupplierOutstandingResponse(
                 supplier.Id, supplier.Code, supplier.Name,
-                billed, paid, billed - paid);
+                billed - (amount?.Returned ?? 0), paid,
+                billed - (amount?.Returned ?? 0) - paid);
         }).ToList();
 
         return Ok(new PagedResult<SupplierOutstandingResponse>(

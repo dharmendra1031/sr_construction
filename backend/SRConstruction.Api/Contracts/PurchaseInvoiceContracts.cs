@@ -36,14 +36,16 @@ public sealed class PurchaseInvoiceLineRequest
 
 public sealed record PurchaseInvoiceLineResponse(
     int Id, int MaterialId, string MaterialCode, string MaterialName,
-    string Unit, decimal Quantity, decimal UnitPrice, decimal Amount);
+    string Unit, decimal Quantity, decimal UnitPrice, decimal Amount,
+    decimal ReturnedQuantity, decimal ReturnableQuantity);
 
 public sealed record PurchaseInvoiceResponse(
     int Id, int SupplierId, string SupplierName,
     int SiteId, string SiteName, int ProjectId, string ProjectName,
     string InvoiceNumber, DateOnly InvoiceDate, string Notes,
     string Status, decimal Amount, DateTime CreatedUtc,
-    IReadOnlyList<PurchaseInvoiceLineResponse> Lines, decimal? Outstanding);
+    IReadOnlyList<PurchaseInvoiceLineResponse> Lines, decimal? Outstanding,
+    decimal ReturnedAmount);
 
 public sealed record PurchaseReceiptResponse(
     int Id, int PurchaseInvoiceId, int SiteId, string InvoiceNumber,

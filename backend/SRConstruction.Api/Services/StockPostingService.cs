@@ -55,11 +55,16 @@ public sealed class StockPostingService(ConstructionDbContext db)
         if (!opening.HasValue && receipts.Count == 0)
             return null;
 
+        var returned = await db.PurchaseReturns.AsNoTracking()
+            .Where(x => x.Line.PurchaseInvoice.SiteId == siteId &&
+                        x.Line.MaterialId == materialId)
+            .Select(x => x.Quantity).ToListAsync(cancellationToken);
+
         var movements = await db.StockMovements.AsNoTracking()
             .Where(x => x.SiteId == siteId && x.MaterialId == materialId)
             .Select(x => x.QuantityChange).ToListAsync(cancellationToken);
 
-        return (site, material, (opening ?? 0) + receipts.Sum() + movements.Sum());
+        return (site, material, (opening ?? 0) + receipts.Sum() - returned.Sum() + movements.Sum());
     }
 
     public static int? GetUserId(ClaimsPrincipal user)
