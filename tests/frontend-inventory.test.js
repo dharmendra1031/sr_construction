@@ -32,7 +32,7 @@ test("opening API records have the approved table fields",()=>{
     assert.ok(Object.hasOwn(mapped.items[0],column.key),column.key);
 });
 
-test("valuation maps opening-only site balances without fake values",()=>{
+test("valuation maps site balances without fake values",()=>{
   const mapped=contract.mapList("valuation",{items:[{
     id:19,siteId:8,materialId:12,materialCode:"MAT-12",materialName:"Cement",
     siteName:"Yard",projectName:"Tower A",quantity:4.5,unit:"Bag",
@@ -49,7 +49,7 @@ test("inventory app uses dedicated posting and disables editing posted entries",
   const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
   assert.doesNotThrow(()=>new vm.Script(app));
   assert.match(app,/showOpeningForm/);
-  assert.match(app,/\["projects","sites","items","suppliers"\]\.includes\(state\.page\)/);
+  assert.match(app,/\["projects","sites","items","suppliers","customers"\]\.includes\(state\.page\)/);
   assert.match(app,/opening:\["Admin","StoreKeeper"\]/);
 });
 
