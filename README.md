@@ -22,7 +22,7 @@ There are 24 navigable screens including Overview, with 20 features from the ini
 
 Serve the frontend through an HTTP server at `http://localhost:5500` and run the ASP.NET Core API at `http://localhost:5055`. Bootstrap and Bootstrap Icons load from public CDNs.
 
-`assets/data.js` contains screen definitions only, with no sample business records. Four master screens display authenticated SQL Server data; unimplemented modules show an explicit unavailable state. Purchase, stock and financial posting are not implemented.
+`assets/data.js` contains screen definitions only, with no sample business records. Live screens cover construction masters, site inventory, supplier purchasing/returns/payments and RA measurement drafts. Unimplemented customer accounting and ledger modules show an unavailable state.
 
 Included frontend interactions:
 - Numeric project selection, server search, status filters and pagination for live masters
@@ -30,7 +30,7 @@ Included frontend interactions:
 - CSV export of the current live results page
 - Responsive sidebar and mobile layouts
 
-The four master forms save through authenticated backend APIs. Purchase, invoice, ledger and stock movement forms are unavailable until their posting APIs exist.
+Master, inventory, purchase and RA draft forms save through authenticated backend APIs. Certified billing and cash/bank ledger posting are not available.
 
 ## Files
 
@@ -55,7 +55,7 @@ Current backend scope:
 
 For each master: `GET` list and `GET /{id}`, `POST`, `PUT /{id}` and `PATCH /{id}/status`. Lists support pagination and relevant search filters. Duplicate codes and invalid data are rejected.
 
-No sample rows are inserted into SQL Server. The existing frontend is **not yet connected** to these APIs, and its markup and appearance remain unchanged.
+No sample rows are inserted into SQL Server. The frontend was connected to authenticated APIs in Phase 4 while retaining Bootstrap styling.
 
 ### Local setup (Windows)
 
@@ -80,7 +80,7 @@ Tests use an in-memory SQLite database; **SQL Server integration has not yet bee
 
 ### Current limitations
 
-This is the first backend increment, **not production-ready**. Authentication, authorization, audit logging, deployment hardening, stock movements, valuation posting, purchase/RA-bill posting and ledger transaction balancing are not yet implemented. Do not expose its write endpoints publicly. The frontend's existing illustrative records are independent of the API.
+This project is **not production-ready**. Authentication, stock posting, purchasing and RA measurement drafts have been added after the foundation increment. Browser E2E, production security/deployment hardening, certified RA billing and balanced cash/bank ledgers are still incomplete. Do not expose unverified write endpoints publicly.
 
 ## Staff authentication — Phase 2
 
@@ -116,7 +116,7 @@ dotnet run --project backend/SRConstruction.Api
 
 POST `/api/auth/login` with `email` and `password` to receive `accessToken`. Use `Authorization: Bearer <token>` for other API requests. `GET /api/auth/me` shows the active user, and `POST /api/auth/logout` revokes their sessions. Admin-only `/api/users` creates and manages staff.
 
-The Bootstrap frontend **has not been wired** to authentication or the SQL database yet. Token storage and browser login UI will be designed when frontend integration starts. Do not deploy over plain HTTP; enable HTTPS for production. No registration or default administrator password is included in the application.
+The Bootstrap frontend now uses authenticated API calls and in-memory tokens. Browser refresh requires a new login. Do not deploy over plain HTTP; enable HTTPS for production. No registration or default administrator password is included in the application.
 
 ### Backend status
 
@@ -140,7 +140,7 @@ The staff login uses an **in-memory access token**: refreshing the browser requi
 Projects, Sites, Materials and Suppliers now read/write live SQL records with server pagination, search,
 status filter, role-aware create/edit/activate/deactivate and proper numeric `projectId` selection for sites.
 The server still authorizes every change. API errors are displayed without substituting sample records.
-CSV export covers the current results page. Other screens are visibly marked unavailable, not financial demos.
+CSV export covers the current results page. Unimplemented screens remain unavailable rather than displaying fake financial data; inventory, purchase and RA draft screens were subsequently connected.
 
 The frontend is not yet ready for deployment: run end-to-end tests against a real SQL Server,
 configure HTTPS and hosting, and complete the remaining construction transaction modules.
@@ -148,3 +148,10 @@ configure HTTPS and hosting, and complete the remaining construction transaction
 ### Phase 5 — purchase receiving and payments (development branch)
 
 Apply latest EF Core migrations in a local SQL Server test environment before using the new endpoints. The Purchase Invoice form saves a draft; a separate Admin/StoreKeeper action receives the entire invoice into site stock exactly once. Admin/Accountant can then record partial supplier payments; outstanding is derived only from received invoices less recorded allocations. The cash/bank ledgers, taxes, returns, partial receiving, and external payment reconciliation have **not** been implemented. This is not yet a production-ready accounting release.
+
+### Current development status and SQL verification
+
+- Phase 5: stock opening, issues, adjustments and site balances; full purchase receipts; supplier returns; partial payment allocations and outstanding; RA measurement drafts.
+- RA drafts are **not** certified invoices and do not post customer receivables. Purchase payments are **not** reconciled cash/bank journal entries. GST/TDS, credit notes, account ledgers and approval controls remain outstanding.
+- The `sqlserver-integration` GitHub Actions job starts SQL Server 2022, applies EF Core migrations and runs authenticated posting tests, including concurrent Material Issue requests and stock/payable checks. SQLite tests remain in the normal backend job.
+- Browser E2E, production IIS/HTTPS and real bank reconciliation still require verification before release.

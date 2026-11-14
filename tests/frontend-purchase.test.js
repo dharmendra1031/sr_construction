@@ -163,3 +163,10 @@ test("return action is only linked from received invoice details",()=>{
   assert.equal(contract.routes.purchaseReturns,"/api/purchase-returns");
 });
 
+
+test("purchase and valuation labels reflect posted receipts and returns",()=>{
+  const screens=context.window.SR_DATA.screens;
+  assert.equal(screens.purchase.title,"Purchase Invoices");
+  assert.match(screens.purchase.subtitle,/returns and outstanding/i);
+  assert.match(screens.valuation.subtitle,/receipts, returns, issues and adjustments/i);
+});
