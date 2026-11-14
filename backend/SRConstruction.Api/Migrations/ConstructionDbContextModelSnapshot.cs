@@ -100,6 +100,65 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             });
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.MoneyAccount", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
+                .UseIdentityColumn();
+            entity.Property<string>("AccountLast4").IsRequired().HasMaxLength(4)
+                .HasColumnType("nvarchar(4)");
+            entity.Property<string>("BankName").IsRequired().HasMaxLength(120)
+                .HasColumnType("nvarchar(120)");
+            entity.Property<string>("Code").IsRequired().HasMaxLength(30)
+                .HasColumnType("nvarchar(30)");
+            entity.Property<int>("CreatedByUserId").HasColumnType("int");
+            entity.Property<DateTime>("CreatedUtc").HasColumnType("datetime2");
+            entity.Property<bool>("IsActive").ValueGeneratedOnAdd()
+                .HasColumnType("bit").HasDefaultValue(true);
+            entity.Property<string>("Name").IsRequired().HasMaxLength(150)
+                .HasColumnType("nvarchar(150)");
+            entity.Property<decimal>("OpeningBalance").HasPrecision(18, 2)
+                .HasColumnType("decimal(18,2)");
+            entity.Property<DateOnly>("OpeningDate").HasColumnType("date");
+            entity.Property<int>("Type").HasColumnType("int");
+            entity.HasKey("Id");
+            entity.HasIndex("Code").IsUnique();
+            entity.HasIndex("CreatedByUserId");
+            entity.ToTable("MoneyAccounts", table =>
+            {
+                table.HasCheckConstraint("CK_MoneyAccounts_Type", "[Type] IN (1,2)");
+                table.HasCheckConstraint("CK_MoneyAccounts_OpeningBalance",
+                    "[OpeningBalance] >= 0");
+            });
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.MoneyTransfer", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
+                .UseIdentityColumn();
+            entity.Property<decimal>("Amount").HasPrecision(18, 2)
+                .HasColumnType("decimal(18,2)");
+            entity.Property<int>("FromAccountId").HasColumnType("int");
+            entity.Property<string>("Notes").IsRequired().HasMaxLength(300)
+                .HasColumnType("nvarchar(300)");
+            entity.Property<int>("PostedByUserId").HasColumnType("int");
+            entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
+            entity.Property<string>("Reference").IsRequired().HasMaxLength(80)
+                .HasColumnType("nvarchar(80)");
+            entity.Property<int>("ToAccountId").HasColumnType("int");
+            entity.Property<DateOnly>("TransferDate").HasColumnType("date");
+            entity.HasKey("Id");
+            entity.HasIndex("FromAccountId");
+            entity.HasIndex("PostedByUserId");
+            entity.HasIndex("Reference").IsUnique();
+            entity.HasIndex("ToAccountId");
+            entity.ToTable("MoneyTransfers", table =>
+            {
+                table.HasCheckConstraint("CK_MoneyTransfers_DifferentAccounts",
+                    "[FromAccountId] <> [ToAccountId]");
+                table.HasCheckConstraint("CK_MoneyTransfers_Amount", "[Amount] > 0");
+            });
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.OpeningStockEntry", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
@@ -417,6 +476,28 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.HasKey("Id");
             entity.HasIndex("ProjectId", "Code").IsUnique();
             entity.ToTable("Sites");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.MoneyAccount", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("CreatedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.MoneyTransfer", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.MoneyAccount", "FromAccount")
+                .WithMany().HasForeignKey("FromAccountId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("PostedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.MoneyAccount", "ToAccount")
+                .WithMany().HasForeignKey("ToAccountId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("FromAccount");
+            entity.Navigation("ToAccount");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.OpeningStockEntry", entity =>

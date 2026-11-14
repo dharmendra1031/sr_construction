@@ -23,6 +23,8 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<RaBillLine> RaBillLines => Set<RaBillLine>();
     public DbSet<RaBillIssue> RaBillIssues => Set<RaBillIssue>();
     public DbSet<SalesCreditNote> SalesCreditNotes => Set<SalesCreditNote>();
+    public DbSet<MoneyAccount> MoneyAccounts => Set<MoneyAccount>();
+    public DbSet<MoneyTransfer> MoneyTransfers => Set<MoneyTransfer>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -285,6 +287,56 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<AppUser>().WithMany()
                 .HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<MoneyAccount>(entity =>
+        {
+            entity.ToTable("MoneyAccounts", table =>
+            {
+                table.HasCheckConstraint("CK_MoneyAccounts_Type", "[Type] IN (1,2)");
+                table.HasCheckConstraint("CK_MoneyAccounts_OpeningBalance",
+                    "[OpeningBalance] >= 0");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => x.Code).IsUnique();
+            entity.Property(x => x.Code).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.Type).HasConversion<int>();
+            entity.Property(x => x.BankName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.AccountLast4).HasMaxLength(4).IsRequired();
+            entity.Property(x => x.OpeningDate).HasColumnType("date");
+            entity.Property(x => x.OpeningBalance).HasPrecision(18, 2);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.CreatedUtc).HasColumnType("datetime2");
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<MoneyTransfer>(entity =>
+        {
+            entity.ToTable("MoneyTransfers", table =>
+            {
+                table.HasCheckConstraint("CK_MoneyTransfers_DifferentAccounts",
+                    "[FromAccountId] <> [ToAccountId]");
+                table.HasCheckConstraint("CK_MoneyTransfers_Amount", "[Amount] > 0");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => x.Reference).IsUnique();
+            entity.HasIndex(x => x.FromAccountId);
+            entity.HasIndex(x => x.ToAccountId);
+            entity.Property(x => x.Reference).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.TransferDate).HasColumnType("date");
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.Notes).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.PostedUtc).HasColumnType("datetime2");
+            entity.HasOne(x => x.FromAccount).WithMany()
+                .HasForeignKey(x => x.FromAccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.ToAccount).WithMany()
+                .HasForeignKey(x => x.ToAccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.PostedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SalesCreditNote>(entity =>
