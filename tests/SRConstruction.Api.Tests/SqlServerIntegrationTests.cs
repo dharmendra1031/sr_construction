@@ -56,6 +56,7 @@ public sealed class SqlServerIntegrationTests
             Assert.Contains("20261114001200_AddRaBillIssues", applied);
             Assert.Contains("20261114001300_AddSalesCreditNotes", applied);
             Assert.Contains("20261114001400_AddMoneyAccounts", applied);
+            Assert.Contains("20261114001500_AddPaymentAllocations", applied);
 
             var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
             const string email = "sqladmin@srconstruction.test";
@@ -313,6 +314,72 @@ public sealed class SqlServerIntegrationTests
         Assert.Equal(20m, afterCash.Balance);
         Assert.Equal(100m, afterBank.Balance);
         Assert.Equal(120m, afterCash.Balance + afterBank.Balance);
+
+        var customerReceipt = await Create<CustomerReceiptResponse>(client,
+            "/api/customer-receipts", new CustomerReceiptRequest
+            {
+                RaBillId = raBill.Id, MoneyAccountId = bankAccount.Id,
+                Reference = "SQL-RCPT-001",
+                ReceiptDate = new DateOnly(2026, 11, 14),
+                Amount = 300, Notes = "Customer paid by bank"
+            });
+        Assert.True(customerReceipt.Id > 0);
+        Assert.Equal(customer.Id, customerReceipt.CustomerId);
+        var afterReceipt = await client.GetFromJsonAsync<RaBillResponse>(
+            $"/api/ra-bills/{raBill.Id}");
+        Assert.NotNull(afterReceipt);
+        Assert.Equal(550m, afterReceipt.OpenAmount);
+        var ledgerAfterReceipt = await client.GetFromJsonAsync<PagedResult<CustomerLedgerEntryResponse>>(
+            $"/api/customer-ledger?customerId={customer.Id}");
+        Assert.NotNull(ledgerAfterReceipt);
+        Assert.Equal(3, ledgerAfterReceipt.Total);
+        Assert.Equal(550m, ledgerAfterReceipt.Items.Last().Balance);
+
+        var bankToCash = await Create<MoneyTransferResponse>(client,
+            "/api/money-transfers", new MoneyTransferRequest
+            {
+                FromAccountId = bankAccount.Id, ToAccountId = cashAccount.Id,
+                Reference = "SQL-TR-003", TransferDate = new DateOnly(2026, 11, 14),
+                Amount = 230
+            });
+        Assert.True(bankToCash.Id > 0);
+
+        var allocation = await Create<SupplierPaymentAllocationResponse>(client,
+            "/api/supplier-payment-allocations",
+            new SupplierPaymentAllocationRequest
+            {
+                PurchasePaymentId = payment.Id, MoneyAccountId = cashAccount.Id
+            });
+        Assert.Equal(payment.Amount, allocation.Amount);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/supplier-payment-allocations",
+                new SupplierPaymentAllocationRequest
+                {
+                    PurchasePaymentId = payment.Id, MoneyAccountId = cashAccount.Id
+                })).StatusCode);
+
+        var cashEnd = await client.GetFromJsonAsync<MoneyAccountResponse>(
+            $"/api/money-accounts/{cashAccount.Id}");
+        var bankEnd = await client.GetFromJsonAsync<MoneyAccountResponse>(
+            $"/api/money-accounts/{bankAccount.Id}");
+        Assert.NotNull(cashEnd);
+        Assert.NotNull(bankEnd);
+        Assert.Equal(50m, cashEnd.Balance);
+        Assert.Equal(170m, bankEnd.Balance);
+        Assert.Equal(220m, cashEnd.Balance + bankEnd.Balance);
+
+        var supplierLedger = await client.GetFromJsonAsync<PagedResult<SupplierLedgerEntryResponse>>(
+            $"/api/supplier-ledger?supplierId={supplier.Id}");
+        Assert.NotNull(supplierLedger);
+        Assert.Equal(3, supplierLedger.Total);
+        Assert.Equal(400m, supplierLedger.Items.Last().Balance);
+
+        var dayBook = await client.GetFromJsonAsync<PagedResult<DayBookEntryResponse>>(
+            "/api/day-book?fromDate=2026-11-14&toDate=2026-11-14");
+        Assert.NotNull(dayBook);
+        Assert.Equal(6, dayBook.Total);
+        Assert.Equal(1030m, dayBook.Items.Sum(x => x.Debit));
+        Assert.Equal(930m, dayBook.Items.Sum(x => x.Credit));
     }
 
     private static async Task<T> Create<T>(
