@@ -198,7 +198,9 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
     }
 
     private static IQueryable<RaBill> WithDetails(IQueryable<RaBill> query) =>
-        query.Include(x => x.Project).Include(x => x.Lines).Include(x => x.Issue);
+        query.Include(x => x.Project).Include(x => x.Lines)
+            .Include(x => x.Issue).ThenInclude(x => x!.CreditNotes)
+            .AsSplitQuery();
 
     internal static RaBillResponse Map(RaBill bill)
     {
@@ -215,6 +217,9 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
             bill.Issue is null ? "Draft" : "Issued",
             bill.Issue?.Amount ?? lines.Sum(x => x.Amount), bill.CreatedUtc, lines,
             bill.Issue?.CustomerId, bill.Issue?.CustomerName,
-            bill.Issue?.IssuedUtc);
+            bill.Issue?.IssuedUtc,
+            bill.Issue?.CreditNotes.Sum(x => x.Amount) ?? 0,
+            bill.Issue is null ? null :
+                bill.Issue.Amount - bill.Issue.CreditNotes.Sum(x => x.Amount));
     }
 }

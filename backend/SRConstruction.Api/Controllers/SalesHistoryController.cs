@@ -43,7 +43,9 @@ public sealed class SalesHistoryController(ConstructionDbContext db) : Controlle
 
         var total = await query.CountAsync(cancellationToken);
         var bills = await query.Include(x => x.Project)
-            .Include(x => x.Lines).Include(x => x.Issue)
+            .Include(x => x.Lines)
+            .Include(x => x.Issue).ThenInclude(x => x!.CreditNotes)
+            .AsSplitQuery()
             .OrderByDescending(x => x.Issue!.IssuedUtc)
             .ThenByDescending(x => x.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)

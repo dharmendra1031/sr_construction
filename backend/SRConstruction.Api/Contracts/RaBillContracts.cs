@@ -45,7 +45,8 @@ public sealed record RaBillResponse(
     string BillNumber, DateOnly BillDate, DateOnly PeriodStart,
     DateOnly PeriodEnd, string Notes, string Status, decimal Amount,
     DateTime CreatedUtc, IReadOnlyList<RaBillLineResponse> Lines,
-    int? CustomerId, string? IssuedCustomerName, DateTime? IssuedUtc);
+    int? CustomerId, string? IssuedCustomerName, DateTime? IssuedUtc,
+    decimal CreditedAmount, decimal? OpenAmount);
 
 public sealed class RaBillIssueRequest
 {
