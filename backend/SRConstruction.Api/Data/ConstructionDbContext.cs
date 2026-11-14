@@ -12,6 +12,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<Material> Materials => Set<Material>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<OpeningStockEntry> OpeningStockEntries => Set<OpeningStockEntry>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -106,6 +107,34 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             entity.Property(x => x.Quantity).HasPrecision(18, 3);
             entity.Property(x => x.UnitCost).HasPrecision(18, 2);
             entity.Property(x => x.PostedUtc).HasColumnType("datetime2");
+            entity.HasOne(x => x.Site).WithMany()
+                .HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Material).WithMany()
+                .HasForeignKey(x => x.MaterialId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.PostedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<StockMovement>(entity =>
+        {
+            entity.ToTable("StockMovements", table =>
+            {
+                table.HasCheckConstraint("CK_StockMovements_Kind", "[Kind] IN (1,2)");
+                table.HasCheckConstraint("CK_StockMovements_Change",
+                    "CAST([QuantityChange] AS decimal(18,3)) <> 0 AND " +
+                    "([Kind] = 1 OR CAST([QuantityChange] AS decimal(18,3)) < 0)");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.Property(x => x.Kind).HasConversion<int>();
+            entity.Property(x => x.BookQuantity).HasPrecision(18, 3);
+            entity.Property(x => x.QuantityChange).HasPrecision(18, 3);
+            entity.Property(x => x.Reason).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.WorkFront).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.IssuedTo).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.PostedUtc).HasColumnType("datetime2");
+            entity.HasIndex(x => new { x.SiteId, x.MaterialId, x.Id });
+            entity.HasIndex(x => new { x.Kind, x.Id });
             entity.HasOne(x => x.Site).WithMany()
                 .HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.Material).WithMany()

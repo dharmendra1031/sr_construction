@@ -1,0 +1,25 @@
+namespace SRConstruction.Api.Entities;
+
+public enum StockMovementKind
+{
+    Adjustment = 1,
+    SiteIssue = 2
+}
+
+public sealed class StockMovement
+{
+    public int Id { get; set; }
+    public int SiteId { get; set; }
+    public int MaterialId { get; set; }
+    public StockMovementKind Kind { get; set; }
+    public decimal BookQuantity { get; set; }
+    public decimal QuantityChange { get; set; }
+    public string Reason { get; set; } = "";
+    public string WorkFront { get; set; } = "";
+    public string IssuedTo { get; set; } = "";
+    public DateTime PostedUtc { get; set; } = DateTime.UtcNow;
+    public int PostedByUserId { get; set; }
+
+    public Site Site { get; set; } = null!;
+    public Material Material { get; set; } = null!;
+}

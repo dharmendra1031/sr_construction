@@ -32,6 +32,7 @@ builder.Services.AddIdentityCore<AppUser>(options =>
 .AddSignInManager();
 
 builder.Services.AddScoped<AccessTokenService>();
+builder.Services.AddScoped<StockPostingService>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>

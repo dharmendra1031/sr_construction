@@ -146,6 +146,39 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             });
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.StockMovement", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
+                .UseIdentityColumn();
+            entity.Property<decimal>("BookQuantity").HasPrecision(18, 3)
+                .HasColumnType("decimal(18,3)");
+            entity.Property<string>("IssuedTo").IsRequired().HasMaxLength(120)
+                .HasColumnType("nvarchar(120)");
+            entity.Property<int>("Kind").HasColumnType("int");
+            entity.Property<int>("MaterialId").HasColumnType("int");
+            entity.Property<int>("PostedByUserId").HasColumnType("int");
+            entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
+            entity.Property<decimal>("QuantityChange").HasPrecision(18, 3)
+                .HasColumnType("decimal(18,3)");
+            entity.Property<string>("Reason").IsRequired().HasMaxLength(200)
+                .HasColumnType("nvarchar(200)");
+            entity.Property<int>("SiteId").HasColumnType("int");
+            entity.Property<string>("WorkFront").IsRequired().HasMaxLength(150)
+                .HasColumnType("nvarchar(150)");
+            entity.HasKey("Id");
+            entity.HasIndex("Kind", "Id");
+            entity.HasIndex("MaterialId");
+            entity.HasIndex("PostedByUserId");
+            entity.HasIndex("SiteId", "MaterialId", "Id");
+            entity.ToTable("StockMovements", table =>
+            {
+                table.HasCheckConstraint("CK_StockMovements_Kind", "[Kind] IN (1,2)");
+                table.HasCheckConstraint("CK_StockMovements_Change",
+                    "CAST([QuantityChange] AS decimal(18,3)) <> 0 AND " +
+                    "([Kind] = 1 OR CAST([QuantityChange] AS decimal(18,3)) < 0)");
+            });
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.Supplier", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
@@ -178,6 +211,21 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.OpeningStockEntry", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("PostedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.Material", "Material")
+                .WithMany().HasForeignKey("MaterialId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.Site", "Site")
+                .WithMany().HasForeignKey("SiteId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Material");
+            entity.Navigation("Site");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.StockMovement", entity =>
         {
             entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
                 .WithMany().HasForeignKey("PostedByUserId")
