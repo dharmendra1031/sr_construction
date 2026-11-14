@@ -14,7 +14,8 @@
     purchase: "/api/purchase-invoices",
     purchaseReturns: "/api/purchase-returns",
     purchasePayments: "/api/purchase-payments",
-    supplierOutstanding: "/api/supplier-outstanding"
+    supplierOutstanding: "/api/supplier-outstanding",
+    sales: "/api/ra-bills"
   });
 
   const status = active => active ? "Active" : "Inactive";
@@ -103,6 +104,21 @@
       siteId: item.siteId,
       returnedAmount: item.returnedAmount ?? 0
     }),
+    sales: item => ({
+      id: item.id,
+      number: item.billNumber,
+      date: item.billDate,
+      customer: item.clientName,
+      project: item.projectName,
+      description: item.lines.map(line => line.description).join(", "),
+      amount: item.amount,
+      balance: null,
+      status: "Draft",
+      lines: item.lines,
+      periodStart: item.periodStart,
+      periodEnd: item.periodEnd,
+      notes: item.notes
+    }),
     purchaseReturns: item => ({
       id: item.id,
       number: "RET-" + String(item.id).padStart(6, "0"),
@@ -179,6 +195,20 @@
       contactName: fields.contact || "",
       phone: fields.phone || "",
       city: fields.city || ""
+    }),
+    sales: fields => ({
+      projectId: Number(fields.projectId),
+      billNumber: fields.billNumber.trim(),
+      billDate: fields.billDate,
+      periodStart: fields.periodStart,
+      periodEnd: fields.periodEnd,
+      notes: (fields.notes || "").trim(),
+      lines: fields.lines.map(line => ({
+        description: line.description.trim(),
+        unit: line.unit.trim(),
+        quantity: Number(line.quantity),
+        rate: Number(line.rate)
+      }))
     }),
     purchaseReturns: fields => ({
       purchaseInvoiceLineId: Number(fields.purchaseInvoiceLineId),

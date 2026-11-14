@@ -44,8 +44,8 @@ function table() {
 }
 function list() {
   const s=screens[state.page], report=["opening","valuation","adjustment","siteIssues","purchaseReturns","purchasePayments","supplierOutstanding"].includes(state.page);
-  const filters=["purchase","supplierOutstanding"].includes(state.page)
-    ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="purchase"?"Invoice no. or supplier":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="purchase"?"Draft and received invoices":"Received invoices less recorded payments"}</span>`
+  const filters=["purchase","supplierOutstanding","sales"].includes(state.page)
+    ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="purchase"?"Invoice no. or supplier":state.page==="sales"?"RA bill no. or project":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="purchase"?"Draft and received invoices":state.page==="sales"?"Measurement drafts only — no customer ledger posting":"Received invoices less recorded payments"}</span>`
     : report
     ? `<span class="text-secondary small">${({opening:"Posted opening entries — one per site and material",valuation:"Current stock after adjustments and issues — opening unit cost",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",purchasePayments:"Supplier payment records, without bank ledger posting",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
     : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="Inactive" ${state.status==="Inactive"?"selected":""}>Inactive</option></select>`;
@@ -62,13 +62,14 @@ function list() {
     if(state.page==="opening")showOpeningForm();
     else if(["adjustment","siteIssues"].includes(state.page))showStockForm();
     else if(state.page==="purchase")showPurchaseDraftForm();
+    else if(state.page==="sales")showRaDraftForm();
     else showForm(s);
   });
   table();
 }
 function compact(n){return n>=10000000?`₹${(n/10000000).toFixed(2)} Cr`:n>=100000?`₹${(n/100000).toFixed(2)} L`:money.format(n)}
 function overview() {
-  content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">Operations workspace</div><h1 class="page-title">Construction Overview</h1><p class="page-subtitle">Project masters and site-wise inventory records.</p></div></div><section class="panel p-4"><h2 class="h6 mb-3">Available modules</h2><div class="d-flex flex-wrap gap-2"><a href="#projects" class="btn btn-outline-primary">Projects</a><a href="#sites" class="btn btn-outline-primary">Construction Sites</a><a href="#items" class="btn btn-outline-primary">Material Master</a><a href="#suppliers" class="btn btn-outline-primary">Suppliers</a><a href="#opening" class="btn btn-outline-primary">Opening Stock</a><a href="#adjustment" class="btn btn-outline-primary">Stock Adjustment</a><a href="#siteIssues" class="btn btn-outline-primary">Site Issues</a><a href="#valuation" class="btn btn-outline-primary">Stock Balance</a><a href="#purchase" class="btn btn-outline-primary">Purchase Invoices</a><a href="#purchaseReturns" class="btn btn-outline-primary">Purchase Returns</a><a href="#purchasePayments" class="btn btn-outline-primary">Payments</a><a href="#supplierOutstanding" class="btn btn-outline-primary">Supplier Outstanding</a></div><p class="text-secondary small mt-3 mb-0">Purchase receipts and supplier payment records are available. Cash/bank journal and RA posting remain pending.</p></section>`;
+  content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">Operations workspace</div><h1 class="page-title">Construction Overview</h1><p class="page-subtitle">Project masters and site-wise inventory records.</p></div></div><section class="panel p-4"><h2 class="h6 mb-3">Available modules</h2><div class="d-flex flex-wrap gap-2"><a href="#projects" class="btn btn-outline-primary">Projects</a><a href="#sites" class="btn btn-outline-primary">Construction Sites</a><a href="#items" class="btn btn-outline-primary">Material Master</a><a href="#suppliers" class="btn btn-outline-primary">Suppliers</a><a href="#opening" class="btn btn-outline-primary">Opening Stock</a><a href="#adjustment" class="btn btn-outline-primary">Stock Adjustment</a><a href="#siteIssues" class="btn btn-outline-primary">Site Issues</a><a href="#valuation" class="btn btn-outline-primary">Stock Balance</a><a href="#purchase" class="btn btn-outline-primary">Purchase Invoices</a><a href="#purchaseReturns" class="btn btn-outline-primary">Purchase Returns</a><a href="#purchasePayments" class="btn btn-outline-primary">Payments</a><a href="#supplierOutstanding" class="btn btn-outline-primary">Supplier Outstanding</a><a href="#sales" class="btn btn-outline-primary">RA Drafts</a></div><p class="text-secondary small mt-3 mb-0">Purchase receipts and supplier payment records are available. Cash/bank journal and RA posting remain pending.</p></section>`;
 }
 function details(r,s) {
   document.getElementById("detailModalTitle").textContent=s.title;
@@ -76,6 +77,10 @@ function details(r,s) {
   if(state.page==="purchase" && Array.isArray(r.lines)){
     document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
       `<h3 class="h6 mt-4">Invoice lines</h3><div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Material</th><th>Quantity</th><th>Returned</th><th>Returnable</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${r.lines.map(line=>`<tr><td>${e(line.materialName)} (${e(line.unit)})</td><td>${number.format(line.quantity)}</td><td>${number.format(line.returnedQuantity||0)}</td><td>${number.format(line.returnableQuantity??line.quantity)}</td><td>${money.format(line.unitPrice)}</td><td>${money.format(line.amount)}</td></tr>`).join("")}</tbody></table></div><p class="text-secondary small">${r.status==="Draft"?"Draft — no material receipt or supplier payable posted.":"Received — stock and supplier payable updated. Returns: "+money.format(r.returnedAmount)} Cash/bank ledger posting is not yet available.</p>`);
+  }
+  if(state.page==="sales" && Array.isArray(r.lines)){
+    document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
+      `<p class="small text-secondary mt-3">Period: ${e(r.periodStart)} to ${e(r.periodEnd)}</p><h3 class="h6">Measured work</h3><div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${r.lines.map(line=>`<tr><td>${e(line.description)}</td><td>${number.format(line.quantity)}</td><td>${e(line.unit)}</td><td>${money.format(line.rate)}</td><td>${money.format(line.amount)}</td></tr>`).join("")}</tbody></table></div><p class="text-secondary small">Draft only. No certification, customer receivable, tax or account journal has been posted.</p>`);
   }
   const footer=document.querySelector("#detailModal .modal-footer");
   footer.querySelectorAll(".master-action").forEach(x=>x.remove());
@@ -172,7 +177,7 @@ function render() {
   renderNavigation();
   document.getElementById("topbarLocation").textContent=labels.get(next)?`${labels.get(next).group} / ${labels.get(next).label}`:"Workspace / Overview";
   document.title=(labels.get(next)?.label||"Overview")+" | SR Construction";
-  document.querySelector(".topbar-project").hidden=!["sites","opening","valuation","adjustment","siteIssues","purchase"].includes(next);
+  document.querySelector(".topbar-project").hidden=!["sites","opening","valuation","adjustment","siteIssues","purchase","sales"].includes(next);
   if(next==="overview")overview();
   else if(liveScreens.has(next)){list();loadMaster();}
   else content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">${e(labels.get(next)?.group||"Workspace")}</div><h1 class="page-title">${e(screens[next].title)}</h1></div></div><section class="panel p-4"><h2 class="h6">Module not available yet</h2><p class="text-secondary mb-0">This module has no live posting API. Demo transactions and financial balances are intentionally hidden.</p></section>`;
@@ -188,7 +193,8 @@ function canEdit(page) {
     opening:["Admin","StoreKeeper"],
     adjustment:["Admin","StoreKeeper"],
     siteIssues:["Admin","StoreKeeper"],
-    purchase:["Admin","Accountant"]
+    purchase:["Admin","Accountant"],
+    sales:["Admin","ProjectManager"]
   };
   return roles[page]?.includes(state.user?.role)||false;
 }
@@ -226,7 +232,7 @@ async function loadMaster() {
   const params={page:state.current,pageSize:20};
   if(state.query.trim())params.search=state.query.trim();
   if(state.status)params.active=state.status==="Active";
-  if(["sites","opening","valuation","adjustment","siteIssues","purchase"].includes(page)&&state.project)params.projectId=Number(state.project);
+  if(["sites","opening","valuation","adjustment","siteIssues","purchase","sales"].includes(page)&&state.project)params.projectId=Number(state.project);
   try {
     const result=contract.mapList(page,await api.list(page,params));
     if(version!==requestVersion||state.page!==page)return;
@@ -438,6 +444,47 @@ async function showPurchaseDraftForm() {
   }
 }
 
+function showRaDraftForm() {
+  if(state.page!=="sales"||!canEdit("sales"))return;
+  state.editId=null;
+  const projects=state.projects.filter(p=>p.isActive &&
+    (!state.project || p.id===Number(state.project)));
+  document.getElementById("recordDrawerGroup").textContent="RA Billing";
+  document.getElementById("recordDrawerTitle").textContent="New RA measurement draft";
+  document.querySelector(".form-preview-message").textContent=
+    "Draft only. Work measurements require later verification and certification before any customer receivable can be posted.";
+  const fields=document.getElementById("recordFormFields");
+  fields.innerHTML=`<div class="col-12"><label class="form-label" for="raProject">Project</label><select class="form-select" name="projectId" id="raProject" required><option value="">Select project</option>${projects.map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div><div class="col-12"><label class="form-label" for="raBillNo">RA bill reference</label><input class="form-control" id="raBillNo" name="billNumber" maxlength="50" required></div><div class="col-sm-6"><label class="form-label" for="raBillDate">Bill date</label><input class="form-control" id="raBillDate" name="billDate" type="date" required></div><div class="col-sm-6"><label class="form-label" for="raPeriodStart">Period start</label><input class="form-control" id="raPeriodStart" name="periodStart" type="date" required></div><div class="col-sm-6"><label class="form-label" for="raPeriodEnd">Period end</label><input class="form-control" id="raPeriodEnd" name="periodEnd" type="date" required></div><div class="col-12"><label class="form-label" for="raNotes">Measurement notes</label><textarea class="form-control" id="raNotes" name="notes" maxlength="500" rows="2"></textarea></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Work measurements</strong><button type="button" class="btn btn-sm btn-outline-primary" id="addRaLine">Add work line</button></div><div id="raLines"></div></div>`;
+  const form=document.getElementById("recordForm");
+  form.reset();
+  const today=new Date();
+  const date=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),
+    String(today.getDate()).padStart(2,"0")].join("-");
+  for(const key of ["billDate","periodStart","periodEnd"])
+    form.elements.namedItem(key).value=date;
+  const lines=fields.querySelector("#raLines");
+  function addLine(){
+    if(lines.children.length>=50)return;
+    const row=document.createElement("div");
+    row.className="ra-line border rounded p-2 mb-2";
+    row.innerHTML='<div class="row g-2"><div class="col-12"><label class="form-label">Work description</label><input class="form-control" name="workDescription" maxlength="200" required></div><div class="col-4"><label class="form-label">Unit</label><input class="form-control" name="workUnit" maxlength="30" required></div><div class="col-4"><label class="form-label">Quantity</label><input class="form-control" name="workQuantity" type="number" min="0.001" max="1000000" step="0.001" required></div><div class="col-4"><label class="form-label">Rate (₹)</label><input class="form-control" name="workRate" type="number" min="0" max="1000000" step="0.01" required></div><div class="col-12 text-end"><button type="button" class="btn btn-sm btn-outline-secondary remove-ra-line">Remove line</button></div></div>';
+    lines.appendChild(row);
+    fields.querySelector("#addRaLine").disabled=lines.children.length>=50;
+  }
+  fields.querySelector("#addRaLine").addEventListener("click",addLine);
+  lines.addEventListener("click",event=>{
+    if(!event.target.closest(".remove-ra-line")||lines.children.length<=1)return;
+    event.target.closest(".ra-line").remove();
+    fields.querySelector("#addRaLine").disabled=false;
+  });
+  addLine();
+  form.querySelector('[type="submit"]').disabled=!projects.length;
+  if(!projects.length)
+    fields.insertAdjacentHTML("beforeend",
+      '<p class="small text-danger">Create an active project first.</p>');
+  drawer.show();
+}
+
 function showPurchaseReturnForm(invoice) {
   if(state.page!=="purchase" || state.user?.role!=="Admin" ||
      invoice.status!=="Received")return;
@@ -511,6 +558,14 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
       await refreshAfterSave("purchase");
       return;
     }
+    if(page==="sales"){
+      fields.lines=[...form.querySelectorAll(".ra-line")].map(row=>({
+        description: row.querySelector('[name="workDescription"]').value,
+        unit: row.querySelector('[name="workUnit"]').value,
+        quantity: row.querySelector('[name="workQuantity"]').value,
+        rate: row.querySelector('[name="workRate"]').value
+      }));
+    }
     if(page==="purchase"){
       fields.lines=[...form.querySelectorAll(".purchase-line")].map(row=>({
         materialId: row.querySelector('[name="lineMaterialId"]').value,
@@ -537,7 +592,7 @@ document.getElementById("openMenu").addEventListener("click",()=>{
 document.getElementById("closeMenu").addEventListener("click",closeMenu);
 document.getElementById("menuScrim").addEventListener("click",closeMenu);
 document.getElementById("helpButton").addEventListener("click",()=>toast("Purchase receipts and recorded payments are available; cash/bank posting remains pending."));
-projectControl.addEventListener("change",event=>{state.project=event.target.value;state.current=1;if(["sites","opening","valuation","adjustment","siteIssues","purchase"].includes(state.page))loadMaster();});
+projectControl.addEventListener("change",event=>{state.project=event.target.value;state.current=1;if(["sites","opening","valuation","adjustment","siteIssues","purchase","sales"].includes(state.page))loadMaster();});
 window.addEventListener("hashchange",render);
 if(!location.hash)location.hash="#overview";
 showLogin();

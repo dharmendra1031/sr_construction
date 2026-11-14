@@ -28,7 +28,7 @@
       columns:columns(["number","Invoice no."],["date","Date"],["supplier","Supplier"],["material","Material"],["project","Project"],["qty","Quantity","number"],["amount","Value","money"],["status","Status","status"]),rows:[]},
     customers:{title:"Customer Management",subtitle:"Client companies, billing contacts and receivable balances.",action:"Add customer",
       columns:columns(["code","Customer code"],["name","Customer / client"],["contact","Contact person"],["phone","Phone"],["city","City"],["balance","Receivable","money"],["status","Status","status"]),rows:[]},
-    sales:{title:"Sales Invoices / RA Bills",subtitle:"Running-account bills, stage bills and construction service invoices.",action:"New sales invoice",
+    sales:{title:"RA Measurement Drafts",subtitle:"Project work measurements for review, not certified invoices or customer receivables.",action:"New RA draft",
       columns:columns(["number","RA bill / Invoice"],["date","Date"],["customer","Client"],["project","Project"],["description","Work description"],["amount","Bill value","money"],["balance","Receivable","money"],["status","Status","status"]),rows:[]},
     salesReturns:{title:"Sales Returns / Credit Notes",subtitle:"Credit notes and approved adjustments against client invoices.",action:"New credit note",
       columns:columns(["number","Credit note"],["date","Date"],["customer","Client"],["project","Project"],["reference","Invoice"],["reason","Reason"],["amount","Amount","money"],["status","Status","status"]),rows:[]},

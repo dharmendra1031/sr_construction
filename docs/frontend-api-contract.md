@@ -125,3 +125,7 @@ The purchase detail modal offers **Receive all materials** only to Admin/StoreKe
 ### Purchase returns
 
 The `#purchaseReturns` screen lists actual `GET /api/purchase-returns` records. Admin can open a received Purchase Invoice, choose a still-returnable material line, quantity and reason, then `POST /api/purchase-returns`. The invoice details show returned and returnable quantities and returned amount. Site stock and supplier outstanding are recalculated from posted records. No refund or supplier credit note is silently posted.
+
+### RA measurement drafts
+
+The `#sales` (RA Bills) screen now reads `GET /api/ra-bills`, and Admin/ProjectManager can create multi-line measurement drafts through the existing Bootstrap drawer using `POST /api/ra-bills`. Project and period fields are required and totals are server calculated. Detail shows work lines; balance remains blank because no customer invoice or receivable has been certified.
