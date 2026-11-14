@@ -1,0 +1,106 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SRConstruction.Api.Contracts;
+using SRConstruction.Api.Data;
+
+namespace SRConstruction.Api.Controllers;
+
+[ApiController]
+[Authorize]
+[Route("api/day-book")]
+public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<PagedResult<DayBookEntryResponse>>> List(
+        [FromQuery] int? moneyAccountId,
+        [FromQuery] DateOnly? fromDate, [FromQuery] DateOnly? toDate,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default)
+    {
+        if (moneyAccountId is <= 0 || page < 1 || pageSize is < 1 or > 100 ||
+            (fromDate.HasValue && toDate.HasValue && fromDate > toDate))
+            return BadRequest("Invalid day-book filters.");
+
+        var transfersQuery = db.MoneyTransfers.AsNoTracking().AsQueryable();
+        var receiptsQuery = db.CustomerReceipts.AsNoTracking().AsQueryable();
+        var allocationsQuery = db.SupplierPaymentAllocations.AsNoTracking().AsQueryable();
+
+        if (moneyAccountId.HasValue)
+        {
+            var accountId = moneyAccountId.Value;
+            transfersQuery = transfersQuery.Where(x =>
+                x.FromAccountId == accountId || x.ToAccountId == accountId);
+            receiptsQuery = receiptsQuery.Where(x => x.MoneyAccountId == accountId);
+            allocationsQuery = allocationsQuery.Where(x => x.MoneyAccountId == accountId);
+        }
+        if (fromDate.HasValue)
+        {
+            transfersQuery = transfersQuery.Where(x => x.TransferDate >= fromDate.Value);
+            receiptsQuery = receiptsQuery.Where(x => x.ReceiptDate >= fromDate.Value);
+            allocationsQuery = allocationsQuery.Where(
+                x => x.Payment.PaymentDate >= fromDate.Value);
+        }
+        if (toDate.HasValue)
+        {
+            transfersQuery = transfersQuery.Where(x => x.TransferDate <= toDate.Value);
+            receiptsQuery = receiptsQuery.Where(x => x.ReceiptDate <= toDate.Value);
+            allocationsQuery = allocationsQuery.Where(
+                x => x.Payment.PaymentDate <= toDate.Value);
+        }
+
+        var transfers = await transfersQuery
+            .Include(x => x.FromAccount).Include(x => x.ToAccount)
+            .ToListAsync(cancellationToken);
+        var receipts = await receiptsQuery
+            .Include(x => x.Account).Include(x => x.Issue)
+            .ToListAsync(cancellationToken);
+        var allocations = await allocationsQuery
+            .Include(x => x.Account)
+            .Include(x => x.Payment).ThenInclude(x => x.Invoice)
+                .ThenInclude(x => x.Supplier)
+            .ToListAsync(cancellationToken);
+
+        var rows = new List<DayBookEntryResponse>();
+        foreach (var transfer in transfers)
+        {
+            if (!moneyAccountId.HasValue ||
+                transfer.FromAccountId == moneyAccountId)
+                rows.Add(new DayBookEntryResponse(
+                    $"Transfer-Out-{transfer.Id}", transfer.FromAccountId,
+                    transfer.FromAccount.Name, transfer.FromAccount.Type.ToString(),
+                    "Transfer Out", transfer.Reference, transfer.TransferDate,
+                    transfer.PostedUtc, transfer.ToAccount.Name, transfer.Notes,
+                    0m, transfer.Amount));
+            if (!moneyAccountId.HasValue ||
+                transfer.ToAccountId == moneyAccountId)
+                rows.Add(new DayBookEntryResponse(
+                    $"Transfer-In-{transfer.Id}", transfer.ToAccountId,
+                    transfer.ToAccount.Name, transfer.ToAccount.Type.ToString(),
+                    "Transfer In", transfer.Reference, transfer.TransferDate,
+                    transfer.PostedUtc, transfer.FromAccount.Name, transfer.Notes,
+                    transfer.Amount, 0m));
+        }
+        foreach (var receipt in receipts)
+            rows.Add(new DayBookEntryResponse(
+                $"CustomerReceipt-{receipt.Id}", receipt.MoneyAccountId,
+                receipt.Account.Name, receipt.Account.Type.ToString(),
+                "Customer Receipt", receipt.Reference, receipt.ReceiptDate,
+                receipt.PostedUtc, receipt.Issue.CustomerName, receipt.Notes,
+                receipt.Amount, 0m));
+
+        foreach (var allocation in allocations)
+            rows.Add(new DayBookEntryResponse(
+                $"SupplierPayment-{allocation.Id}", allocation.MoneyAccountId,
+                allocation.Account.Name, allocation.Account.Type.ToString(),
+                "Supplier Payment", allocation.Payment.Reference,
+                allocation.Payment.PaymentDate, allocation.AllocatedUtc,
+                allocation.Payment.Invoice.Supplier.Name,
+                allocation.Payment.Notes, 0m, allocation.Payment.Amount));
+
+        var ordered = rows.OrderBy(x => x.PostedUtc).ThenBy(x => x.Id).ToList();
+        return Ok(new PagedResult<DayBookEntryResponse>(
+            ordered.Skip((page - 1) * pageSize).Take(pageSize).ToList(),
+            ordered.Count, page, pageSize));
+    }
+}

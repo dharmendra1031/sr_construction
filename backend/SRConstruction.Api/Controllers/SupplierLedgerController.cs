@@ -1,0 +1,82 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SRConstruction.Api.Contracts;
+using SRConstruction.Api.Data;
+
+namespace SRConstruction.Api.Controllers;
+
+[ApiController]
+[Authorize]
+[Route("api/supplier-ledger")]
+public sealed class SupplierLedgerController(ConstructionDbContext db) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<PagedResult<SupplierLedgerEntryResponse>>> List(
+        [FromQuery] int supplierId, [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
+    {
+        if (supplierId <= 0 || page < 1 || pageSize is < 1 or > 100)
+            return BadRequest("Supplier ID and valid pagination are required.");
+
+        var supplier = await db.Suppliers.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == supplierId, cancellationToken);
+        if (supplier is null)
+            return NotFound("Supplier does not exist.");
+
+        var invoices = await db.PurchaseInvoices.AsNoTracking()
+            .Where(x => x.SupplierId == supplierId && x.Receipt != null)
+            .Include(x => x.Receipt)
+            .Include(x => x.Lines).ThenInclude(x => x.Returns)
+            .Include(x => x.Payments)
+            .AsSplitQuery()
+            .ToListAsync(cancellationToken);
+
+        var entries = new List<Entry>();
+        foreach (var invoice in invoices)
+        {
+            var amount = invoice.Lines.Sum(line =>
+                decimal.Round(line.Quantity * line.UnitPrice, 2,
+                    MidpointRounding.AwayFromZero));
+            entries.Add(new Entry($"Invoice-{invoice.Id}", invoice.Id,
+                invoice.InvoiceNumber, "Purchase Invoice", invoice.InvoiceNumber,
+                invoice.InvoiceDate, invoice.Receipt!.ReceivedUtc,
+                "Materials received", 0m, amount));
+
+            foreach (var line in invoice.Lines)
+                foreach (var returned in line.Returns)
+                    entries.Add(new Entry($"Return-{returned.Id}", invoice.Id,
+                        invoice.InvoiceNumber, "Purchase Return",
+                        $"RET-{returned.Id}", DateOnly.FromDateTime(returned.PostedUtc),
+                        returned.PostedUtc, "Returned supplier material",
+                        returned.Amount, 0m));
+
+            foreach (var payment in invoice.Payments)
+                entries.Add(new Entry($"Payment-{payment.Id}", invoice.Id,
+                    invoice.InvoiceNumber, "Supplier Payment",
+                    payment.Reference, payment.PaymentDate, payment.RecordedUtc,
+                    "Recorded supplier payment (funding allocated separately)",
+                    payment.Amount, 0m));
+        }
+
+        decimal balance = 0m;
+        var results = new List<SupplierLedgerEntryResponse>(entries.Count);
+        foreach (var entry in entries.OrderBy(x => x.PostedUtc)
+                     .ThenBy(x => x.Id))
+        {
+            balance += entry.Credit - entry.Debit;
+            results.Add(new SupplierLedgerEntryResponse(entry.Id,
+                supplier.Id, supplier.Name, entry.InvoiceId, entry.InvoiceNumber,
+                entry.Type, entry.Number, entry.Date, entry.PostedUtc,
+                entry.Description, entry.Debit, entry.Credit, balance));
+        }
+
+        return Ok(new PagedResult<SupplierLedgerEntryResponse>(
+            results.Skip((page - 1) * pageSize).Take(pageSize).ToList(),
+            results.Count, page, pageSize));
+    }
+
+    private sealed record Entry(string Id, int InvoiceId, string InvoiceNumber,
+        string Type, string Number, DateOnly Date, DateTime PostedUtc,
+        string Description, decimal Debit, decimal Credit);
+}
