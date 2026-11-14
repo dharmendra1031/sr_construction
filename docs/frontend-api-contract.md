@@ -129,3 +129,9 @@ The `#purchaseReturns` screen lists actual `GET /api/purchase-returns` records. 
 ### RA measurement drafts
 
 The `#sales` (RA Bills) screen now reads `GET /api/ra-bills`, and Admin/ProjectManager can create multi-line measurement drafts through the existing Bootstrap drawer using `POST /api/ra-bills`. Project and period fields are required and totals are server calculated. Detail shows work lines; balance remains blank because no customer invoice or receivable has been certified.
+
+### Customer Master and Purchase History
+
+The `#customers` page uses `GET/POST/PUT/PATCH /api/customers` via the existing master drawer. Only Admin/Accountant can edit; all authenticated roles can view. Customer balance is shown as unavailable pending certified sales posting.
+
+The `#purchaseHistory` page reads `GET /api/purchase-history`, with search, invoice date range and project filtering. It shows received invoice material lines, gross/returned/net quantities and value; drafts do not appear. Returns adjust the historical net rather than overwriting the original invoice.

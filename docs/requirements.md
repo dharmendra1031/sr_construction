@@ -85,3 +85,9 @@ An Admin can record an immutable partial or full supplier return against a previ
 ## RA Billing — measurement draft increment
 
 `POST/GET /api/ra-bills` stores a project-linked running-account measurement draft (bill reference, period, date, description/unit/measured quantity/rate per line). All header/line IDs are numeric SQL identities. Active projects, date ordering, quantity precision, duplicate reference per project and Admin/ProjectManager roles are checked. Line amounts and total are server-calculated. **These are not certified/issued customer invoices**; no client receivable, GST/TDS, retention, prior cumulative measurement, bank/cash, credit note or ledger entries are created. Verified BOQ quantities, certification and accounting policies must be designed before an Issue/Approve action exists.
+
+## Customer Master and Purchase History
+
+- Customer master supports numeric `Id`, unique uppercase code, name, optional contact/phone/city, active/inactive, search, pagination and role-based create/update (Admin, Accountant only). Read access requires authentication. The customer receivable is intentionally `null`, not an artificial zero, until issued sales invoices and customer allocations exist.
+- Purchase History is a read-only **material-wise register of posted receipts** (not drafts) from existing purchase invoices/lines, with related purchase returns deducted from quantity and value. It supports supplier, project, site, material, invoice date range and free-text search filters with server-side pagination. Each row uses the existing numeric invoice line ID; no duplicate purchase ledger table or fake accounting entry is introduced.
+- Customer-to-project linking and certified RA billing remain separate; no name-based implicit joins.
