@@ -412,6 +412,62 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
             (await accountant.PostAsJsonAsync("/api/purchase-payments", request)).StatusCode);
     }
 
+
+    [Fact]
+    public async Task ReceiptLocksMaterialUnitAndSiteProjectAndPreventsLateOpening()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (supplierId, siteId, materials) = await CreateMasters(client);
+        var draft = await client.PostAsJsonAsync("/api/purchase-invoices",
+            NewInvoice(supplierId, siteId, materials));
+        var invoice = await draft.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>();
+        Assert.NotNull(invoice);
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null))
+                .StatusCode);
+
+        var lateOpening = await client.PostAsJsonAsync("/api/opening-stock",
+            new OpeningStockRequest
+            {
+                SiteId = siteId, MaterialId = materials[0],
+                Quantity = 5, UnitCost = 100
+            });
+        Assert.Equal(HttpStatusCode.Conflict, lateOpening.StatusCode);
+
+        var material = await client.GetFromJsonAsync<MaterialResponse>(
+            $"/api/materials/{materials[0]}");
+        Assert.NotNull(material);
+        var changedUnit = await client.PutAsJsonAsync(
+            $"/api/materials/{materials[0]}", new MaterialRequest
+            {
+                Code = material.Code, Name = material.Name,
+                Category = material.Category, Unit = "MT",
+                StandardRate = material.StandardRate,
+                ReorderLevel = material.ReorderLevel
+            });
+        Assert.Equal(HttpStatusCode.Conflict, changedUnit.StatusCode);
+
+        var site = await client.GetFromJsonAsync<SiteResponse>($"/api/sites/{siteId}");
+        Assert.NotNull(site);
+        var newProject = await client.PostAsJsonAsync("/api/projects", new ProjectRequest
+        {
+            Code = $"LOCK-PRJ-{Interlocked.Increment(ref _sequence)}",
+            Name = "Other Project", ClientName = "Client", Location = "Kanpur",
+            ManagerName = "Manager", ContractValue = 10000
+        });
+        newProject.EnsureSuccessStatusCode();
+        var project = await newProject.Content.ReadFromJsonAsync<ProjectResponse>();
+        Assert.NotNull(project);
+        var changedProject = await client.PutAsJsonAsync($"/api/sites/{siteId}",
+            new SiteRequest
+            {
+                ProjectId = project.Id, Code = site.Code, Name = site.Name,
+                Location = site.Location, SupervisorName = site.SupervisorName,
+                WorkStage = site.WorkStage
+            });
+        Assert.Equal(HttpStatusCode.Conflict, changedProject.StatusCode);
+    }
+
     private static PurchaseInvoiceDraftRequest NewInvoice(
         int supplierId, int siteId, int[] materials) => new()
     {

@@ -1,3 +1,4 @@
+using System.Data;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -6,13 +7,15 @@ using Microsoft.EntityFrameworkCore;
 using SRConstruction.Api.Contracts;
 using SRConstruction.Api.Data;
 using SRConstruction.Api.Entities;
+using SRConstruction.Api.Services;
 
 namespace SRConstruction.Api.Controllers;
 
 [ApiController]
 [Authorize]
 [Route("api/opening-stock")]
-public sealed class OpeningStockController(ConstructionDbContext db) : ControllerBase
+public sealed class OpeningStockController(
+    ConstructionDbContext db, StockPostingService stock) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<PagedResult<OpeningStockResponse>>> List(
@@ -73,10 +76,23 @@ public sealed class OpeningStockController(ConstructionDbContext db) : Controlle
         if (!material.IsActive)
             return Conflict("Material must be active.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
+        await stock.LockStockAsync(request.SiteId, request.MaterialId, cancellationToken);
+
         if (await db.OpeningStockEntries.AnyAsync(
                 x => x.SiteId == request.SiteId &&
                      x.MaterialId == request.MaterialId, cancellationToken))
             return Conflict("Opening stock already posted for this site and material.");
+
+        if (await db.PurchaseInvoiceLines.AnyAsync(
+                x => x.PurchaseInvoice.SiteId == request.SiteId &&
+                     x.MaterialId == request.MaterialId &&
+                     x.PurchaseInvoice.Receipt != null, cancellationToken) ||
+            await db.StockMovements.AnyAsync(
+                x => x.SiteId == request.SiteId &&
+                     x.MaterialId == request.MaterialId, cancellationToken))
+            return Conflict("Opening stock cannot be posted after site stock movements.");
 
         if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
             return Unauthorized();
@@ -95,6 +111,7 @@ public sealed class OpeningStockController(ConstructionDbContext db) : Controlle
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException ex) when (
             ex.InnerException is SqlException { Number: 2601 or 2627 })

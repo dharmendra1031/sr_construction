@@ -108,9 +108,12 @@ public sealed class MaterialsController(ConstructionDbContext db) : ControllerBa
 
         if (!string.Equals(material.Unit, request.Unit.Trim(),
                 StringComparison.OrdinalIgnoreCase) &&
-            await db.OpeningStockEntries.AnyAsync(
-                x => x.MaterialId == id, cancellationToken))
-            return Conflict("Cannot change unit after opening stock is posted.");
+            (await db.OpeningStockEntries.AnyAsync(
+                x => x.MaterialId == id, cancellationToken) ||
+             await db.PurchaseInvoiceLines.AnyAsync(
+                x => x.MaterialId == id && x.PurchaseInvoice.Receipt != null,
+                cancellationToken)))
+            return Conflict("Cannot change material unit after stock is posted.");
 
         Apply(material, request);
 

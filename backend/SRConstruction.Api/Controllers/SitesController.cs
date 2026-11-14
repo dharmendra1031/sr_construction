@@ -124,9 +124,11 @@ public sealed class SitesController(ConstructionDbContext db) : ControllerBase
             return Conflict("Site code already exists for this project.");
 
         if (site.ProjectId != request.ProjectId &&
-            await db.OpeningStockEntries.AnyAsync(
-                x => x.SiteId == id, cancellationToken))
-            return Conflict("Cannot change project after site opening stock is posted.");
+            (await db.OpeningStockEntries.AnyAsync(
+                x => x.SiteId == id, cancellationToken) ||
+             await db.PurchaseReceipts.AnyAsync(
+                x => x.Invoice.SiteId == id, cancellationToken)))
+            return Conflict("Cannot change project after site stock is posted.");
 
         Apply(site, request);
 
