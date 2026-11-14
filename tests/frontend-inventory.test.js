@@ -52,3 +52,50 @@ test("inventory app uses dedicated posting and disables editing posted entries",
   assert.match(app,/\["projects","sites","items","suppliers"\]\.includes\(state\.page\)/);
   assert.match(app,/opening:\["Admin","StoreKeeper"\]/);
 });
+
+test("adjustments and issues map every table column",()=>{
+  const base={
+    id:24,postedUtc:"2026-11-14T10:00:00Z",siteId:2,siteName:"North",
+    projectName:"Tower A",materialId:5,materialName:"Cement",unit:"Bag"
+  };
+  const adjustment=contract.mapList("adjustment",{
+    items:[{...base,bookQuantity:50,physicalQuantity:46,difference:-4,reason:"Count"}],
+    total:1,page:1,pageSize:20
+  }).items[0];
+  const issue=contract.mapList("siteIssues",{
+    items:[{...base,quantity:5,balanceAfter:45,workFront:"Level 1",issuedTo:"Foreman"}],
+    total:1,page:1,pageSize:20
+  }).items[0];
+  for(const [screen,row] of [["adjustment",adjustment],["siteIssues",issue]])
+    for(const column of ctx.window.SR_DATA.screens[screen].columns)
+      assert.ok(Object.hasOwn(row,column.key),screen+": "+column.key);
+  assert.equal(adjustment.number,"ADJ-000024");
+  assert.equal(issue.qty,5);
+  assert.equal(issue.status,"Issued");
+});
+
+test("inventory requests send numeric foreign keys and not calculated balances",()=>{
+  const adjustment=contract.createRequest("adjustment",{
+    siteId:"3",materialId:"8",physicalQuantity:"41.125",reason:"  Counted  ",
+    difference:-2,bookQuantity:43.125
+  });
+  assert.equal(adjustment.siteId,3);
+  assert.equal(adjustment.physicalQuantity,41.125);
+  assert.equal(adjustment.reason,"Counted");
+  assert.ok(!Object.hasOwn(adjustment,"difference"));
+  const issue=contract.createRequest("siteIssues",{
+    siteId:"3",materialId:"8",quantity:"2.5",workFront:" Tower ",issuedTo:" Foreman "
+  });
+  assert.equal(issue.materialId,8);
+  assert.equal(issue.quantity,2.5);
+  assert.equal(issue.workFront,"Tower");
+  assert.equal(issue.issuedTo,"Foreman");
+});
+
+test("the app uses inventory posting forms and project filters",()=>{
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  assert.doesNotThrow(()=>new vm.Script(app));
+  assert.match(app,/showStockForm/);
+  assert.match(app,/siteIssues:\["Admin","StoreKeeper"\]/);
+  assert.match(app,/api\.list\("valuation",\{siteId,materialId,page:1,pageSize:1\}\)/);
+});

@@ -8,7 +8,9 @@
     items: "/api/materials",
     suppliers: "/api/suppliers",
     opening: "/api/opening-stock",
-    valuation: "/api/stock/balances"
+    valuation: "/api/stock/balances",
+    adjustment: "/api/stock-adjustments",
+    siteIssues: "/api/site-material-issues"
   });
 
   const status = active => active ? "Active" : "Inactive";
@@ -58,6 +60,30 @@
       value: item.value,
       status: "Posted"
     }),
+    adjustment: item => ({
+      id: item.id,
+      number: "ADJ-" + String(item.id).padStart(6, "0"),
+      date: new Date(item.postedUtc).toLocaleDateString("en-IN"),
+      project: item.projectName + " / " + item.siteName,
+      material: item.materialName,
+      system: item.bookQuantity,
+      physical: item.physicalQuantity,
+      difference: item.difference,
+      reason: item.reason,
+      status: "Posted"
+    }),
+    siteIssues: item => ({
+      id: item.id,
+      number: "ISS-" + String(item.id).padStart(6, "0"),
+      date: new Date(item.postedUtc).toLocaleDateString("en-IN"),
+      project: item.projectName + " / " + item.siteName,
+      workFront: item.workFront,
+      material: item.materialName,
+      qty: item.quantity,
+      unit: item.unit,
+      issuedTo: item.issuedTo,
+      status: "Issued"
+    }),
     valuation: item => ({
       id: item.id,
       code: item.materialCode,
@@ -104,6 +130,19 @@
       contactName: fields.contact || "",
       phone: fields.phone || "",
       city: fields.city || ""
+    }),
+    adjustment: fields => ({
+      siteId: Number(fields.siteId),
+      materialId: Number(fields.materialId),
+      physicalQuantity: Number(fields.physicalQuantity),
+      reason: fields.reason.trim()
+    }),
+    siteIssues: fields => ({
+      siteId: Number(fields.siteId),
+      materialId: Number(fields.materialId),
+      quantity: Number(fields.quantity),
+      workFront: fields.workFront.trim(),
+      issuedTo: fields.issuedTo.trim()
     }),
     opening: fields => ({
       siteId: Number(fields.siteId),

@@ -12,7 +12,7 @@
       columns:columns(["number","Voucher no."],["date","Date"],["project","Project / site"],["material","Material"],["qty","Quantity","number"],["unit","UOM"],["rate","Rate","money"],["value","Value","money"],["status","Status","status"]),rows:[]},
     adjustment:{title:"Stock Adjustment",subtitle:"Record verified physical-count differences, loss or damaged materials.",action:"New adjustment",
       columns:columns(["number","Voucher no."],["date","Date"],["project","Project / site"],["material","Material"],["system","Book qty","number"],["physical","Physical qty","number"],["difference","Variance","number"],["reason","Reason"],["status","Status","status"]),rows:[]},
-    valuation:{title:"Stock Valuation",subtitle:"Site-wise material on hand and estimated inventory value at average cost.",action:null,
+    valuation:{title:"Stock Valuation",subtitle:"Opening quantity plus posted adjustments and issues, valued at opening unit cost.",action:null,
       columns:columns(["code","Material code"],["name","Material"],["project","Project / site"],["qty","On-hand qty","number"],["unit","UOM"],["rate","Average cost","money"],["value","Stock value","money"]),rows:[]},
     suppliers:{title:"Supplier Management",subtitle:"Material vendors, contact details and account balances.",action:"Add supplier",
       columns:columns(["code","Supplier code"],["name","Supplier name"],["contact","Contact person"],["phone","Phone"],["city","City"],["balance","Outstanding","money"],["status","Status","status"]),rows:[]},

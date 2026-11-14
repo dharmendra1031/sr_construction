@@ -108,4 +108,8 @@ before any production release.
 
 ### Phase 5 opening / valuation mapping
 
-Opening Stock and Stock Valuation screens read paginated authenticated API results. Both use numeric project filters. Opening posts an immutable `{siteId,materialId,quantity,unitCost}` payload, with server-calculated value and a unique site/material opening. Stock Valuation currently shows only opening balances, **not** a full movement-based valuation until issues/adjustments are implemented. General master edit/status actions are not available for opening entries.
+Opening Stock and Stock Valuation screens read paginated authenticated API results. Both use numeric project filters. Opening posts an immutable `{siteId,materialId,quantity,unitCost}` payload, with server-calculated value and a unique site/material opening. Stock Valuation shows opening balances updated by posted physical adjustments and site issues at opening unit cost. This is not yet a purchase-based weighted-average valuation. General master edit/status actions are not available for opening entries.
+
+### Stock adjustments and issues
+
+`#adjustment` uses `GET/POST /api/stock-adjustments` with numeric `siteId`, `materialId`, verified `physicalQuantity`, and `reason`. `#siteIssues` uses `GET/POST /api/site-material-issues` with numeric IDs, `quantity`, `workFront` and `issuedTo`. Both pages show posted immutable records. The drawer checks the current `GET /api/stock/balances?siteId=...&materialId=...` before enabling submission, while the API remains authoritative and rejects insufficient quantities. Stock valuation shows opening unit cost until purchasing/weighted average cost is implemented.

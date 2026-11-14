@@ -14,11 +14,12 @@ public sealed class StockBalancesController(ConstructionDbContext db) : Controll
     [HttpGet]
     public async Task<ActionResult<PagedResult<SiteStockBalanceResponse>>> List(
         [FromQuery] int? projectId, [FromQuery] int? siteId,
+        [FromQuery] int? materialId,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
         if (page < 1 || pageSize is < 1 or > 100 ||
-            projectId is <= 0 || siteId is <= 0)
+            projectId is <= 0 || siteId is <= 0 || materialId is <= 0)
             return BadRequest("Invalid filter or pagination.");
 
         // Each stock balance combines opening stock with posted adjustments and issues.
@@ -27,6 +28,8 @@ public sealed class StockBalancesController(ConstructionDbContext db) : Controll
             query = query.Where(x => x.Site.ProjectId == projectId.Value);
         if (siteId.HasValue)
             query = query.Where(x => x.SiteId == siteId.Value);
+        if (materialId.HasValue)
+            query = query.Where(x => x.MaterialId == materialId.Value);
 
         var total = await query.CountAsync(cancellationToken);
         var entries = await query

@@ -43,9 +43,9 @@ function table() {
   }));
 }
 function list() {
-  const s=screens[state.page], report=state.page==="opening"||state.page==="valuation";
+  const s=screens[state.page], report=["opening","valuation","adjustment","siteIssues"].includes(state.page);
   const filters=report
-    ? `<span class="text-secondary small">${state.page==="opening"?"Posted opening entries — one per site and material":"Opening balances only — movements not posted yet"}</span>`
+    ? `<span class="text-secondary small">${({opening:"Posted opening entries — one per site and material",valuation:"Current stock after adjustments and issues — opening unit cost",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts"})[state.page]}</span>`
     : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="Inactive" ${state.status==="Inactive"?"selected":""}>Inactive</option></select>`;
   content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar">${filters}<div class="toolbar-spacer"></div><span class="toolbar-info">Live database records</span></div><div id="results"></div></section>`;
   document.getElementById("tableSearch")?.addEventListener("input",event=>{
@@ -58,13 +58,14 @@ function list() {
   document.getElementById("exportButton").addEventListener("click",exportCsv);
   document.getElementById("createButton")?.addEventListener("click",()=>{
     if(state.page==="opening")showOpeningForm();
+    else if(["adjustment","siteIssues"].includes(state.page))showStockForm();
     else showForm(s);
   });
   table();
 }
 function compact(n){return n>=10000000?`₹${(n/10000000).toFixed(2)} Cr`:n>=100000?`₹${(n/100000).toFixed(2)} L`:money.format(n)}
 function overview() {
-  content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">Operations workspace</div><h1 class="page-title">Construction Overview</h1><p class="page-subtitle">Live records are available for the first four masters.</p></div></div><section class="panel p-4"><h2 class="h6 mb-3">Available modules</h2><div class="d-flex flex-wrap gap-2"><a href="#projects" class="btn btn-outline-primary">Projects</a><a href="#sites" class="btn btn-outline-primary">Construction Sites</a><a href="#items" class="btn btn-outline-primary">Material Master</a><a href="#suppliers" class="btn btn-outline-primary">Suppliers</a></div><p class="text-secondary small mt-3 mb-0">Stock, purchases, accounts and billing totals will appear after transaction posting is implemented. No sample financial balances are shown.</p></section>`;
+  content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">Operations workspace</div><h1 class="page-title">Construction Overview</h1><p class="page-subtitle">Project masters and site-wise inventory records.</p></div></div><section class="panel p-4"><h2 class="h6 mb-3">Available modules</h2><div class="d-flex flex-wrap gap-2"><a href="#projects" class="btn btn-outline-primary">Projects</a><a href="#sites" class="btn btn-outline-primary">Construction Sites</a><a href="#items" class="btn btn-outline-primary">Material Master</a><a href="#suppliers" class="btn btn-outline-primary">Suppliers</a><a href="#opening" class="btn btn-outline-primary">Opening Stock</a><a href="#adjustment" class="btn btn-outline-primary">Stock Adjustment</a><a href="#siteIssues" class="btn btn-outline-primary">Site Issues</a><a href="#valuation" class="btn btn-outline-primary">Stock Balance</a></div><p class="text-secondary small mt-3 mb-0">Purchase, accounting and RA billing transactions are not implemented. Inventory values currently use opening unit cost.</p></section>`;
 }
 function details(r,s) {
   document.getElementById("detailModalTitle").textContent=s.title;
@@ -128,7 +129,7 @@ function render() {
   renderNavigation();
   document.getElementById("topbarLocation").textContent=labels.get(next)?`${labels.get(next).group} / ${labels.get(next).label}`:"Workspace / Overview";
   document.title=(labels.get(next)?.label||"Overview")+" | SR Construction";
-  document.querySelector(".topbar-project").hidden=!["sites","opening","valuation"].includes(next);
+  document.querySelector(".topbar-project").hidden=!["sites","opening","valuation","adjustment","siteIssues"].includes(next);
   if(next==="overview")overview();
   else if(liveScreens.has(next)){list();loadMaster();}
   else content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">${e(labels.get(next)?.group||"Workspace")}</div><h1 class="page-title">${e(screens[next].title)}</h1></div></div><section class="panel p-4"><h2 class="h6">Module not available yet</h2><p class="text-secondary mb-0">This module has no live posting API. Demo transactions and financial balances are intentionally hidden.</p></section>`;
@@ -141,7 +142,9 @@ function canEdit(page) {
     sites:["Admin","ProjectManager"],
     items:["Admin","ProjectManager","StoreKeeper"],
     suppliers:["Admin","Accountant"],
-    opening:["Admin","StoreKeeper"]
+    opening:["Admin","StoreKeeper"],
+    adjustment:["Admin","StoreKeeper"],
+    siteIssues:["Admin","StoreKeeper"]
   };
   return roles[page]?.includes(state.user?.role)||false;
 }
@@ -179,7 +182,7 @@ async function loadMaster() {
   const params={page:state.current,pageSize:20};
   if(state.query.trim())params.search=state.query.trim();
   if(state.status)params.active=state.status==="Active";
-  if(["sites","opening","valuation"].includes(page)&&state.project)params.projectId=Number(state.project);
+  if(["sites","opening","valuation","adjustment","siteIssues"].includes(page)&&state.project)params.projectId=Number(state.project);
   try {
     const result=contract.mapList(page,await api.list(page,params));
     if(version!==requestVersion||state.page!==page)return;
@@ -269,6 +272,69 @@ async function showOpeningForm() {
   }
 }
 
+async function showStockForm() {
+  const page=state.page;
+  if(!["adjustment","siteIssues"].includes(page)||!canEdit(page))return;
+  state.editId=null;
+  document.getElementById("recordDrawerGroup").textContent="Inventory";
+  document.getElementById("recordDrawerTitle").textContent=
+    page==="adjustment"?"Post stock adjustment":"Issue site material";
+  document.querySelector(".form-preview-message").textContent=
+    "Posting is final. Verify the site, material and quantity before saving.";
+
+  const fields=document.getElementById("recordFormFields");
+  const submit=document.querySelector("#recordForm button[type=submit]");
+  fields.innerHTML='<div class="text-secondary small">Loading sites and materials…</div>';
+  submit.disabled=true;
+  drawer.show();
+
+  try {
+    const [sites,materials]=await Promise.all([
+      loadActiveOptions("sites",state.project?{projectId:Number(state.project)}:{}),
+      loadActiveOptions("items")
+    ]);
+    if(state.page!==page)return;
+
+    fields.innerHTML=`<div class="col-12"><label class="form-label" for="field_siteId">Construction site</label><select class="form-select" id="field_siteId" name="siteId" required><option value="">Select site</option>${sites.map(x=>`<option value="${x.id}">${e(x.projectName)} / ${e(x.name)}</option>`).join("")}</select></div><div class="col-12"><label class="form-label" for="field_materialId">Material</label><select class="form-select" id="field_materialId" name="materialId" required><option value="">Select material</option>${materials.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)} (${e(x.unit)})</option>`).join("")}</select></div><p class="small text-secondary mb-0" id="stockAvailable" aria-live="polite">Select site and material to view available stock.</p>${page==="adjustment"?'<div class="col-sm-6"><label class="form-label" for="field_physicalQuantity">Verified physical quantity</label><input class="form-control" type="number" name="physicalQuantity" id="field_physicalQuantity" min="0" max="1000000" step="0.001" required></div><div class="col-12"><label class="form-label" for="field_reason">Adjustment reason</label><input class="form-control" name="reason" id="field_reason" maxlength="200" required></div>':'<div class="col-sm-6"><label class="form-label" for="field_quantity">Issue quantity</label><input class="form-control" type="number" name="quantity" id="field_quantity" min="0.001" max="1000000" step="0.001" required></div><div class="col-12"><label class="form-label" for="field_workFront">Work front</label><input class="form-control" name="workFront" id="field_workFront" maxlength="150" required></div><div class="col-12"><label class="form-label" for="field_issuedTo">Received by</label><input class="form-control" name="issuedTo" id="field_issuedTo" maxlength="120" required></div>'}`;
+    const form=document.getElementById("recordForm");
+    form.reset();
+    let checkVersion=0;
+    async function checkBalance() {
+      const version=++checkVersion;
+      submit.disabled=true;
+      const siteId=Number(form.elements.namedItem("siteId").value);
+      const materialId=Number(form.elements.namedItem("materialId").value);
+      const label=document.getElementById("stockAvailable");
+      if(!siteId||!materialId){
+        label.textContent="Select site and material to view available stock.";
+        return;
+      }
+      label.textContent="Checking available stock…";
+      try {
+        const response=await api.list("valuation",{siteId,materialId,page:1,pageSize:1});
+        if(version!==checkVersion||state.page!==page)return;
+        if(response.total!==1){
+          label.textContent="No opening stock has been posted for this combination.";
+          return;
+        }
+        const item=response.items[0];
+        label.textContent="Available: "+number.format(item.quantity)+" "+item.unit;
+        submit.disabled=false;
+      } catch(error) {
+        if(version!==checkVersion)return;
+        label.textContent=error.message;
+      }
+    }
+    form.elements.namedItem("siteId").addEventListener("change",checkBalance);
+    form.elements.namedItem("materialId").addEventListener("change",checkBalance);
+    if(!sites.length||!materials.length)
+      fields.insertAdjacentHTML("beforeend",'<p class="text-danger small">Create active sites and materials first.</p>');
+  } catch(error) {
+    fields.textContent=error.message;
+    submit.disabled=true;
+  }
+}
+
 document.getElementById("recordForm").addEventListener("submit",async event=>{
   event.preventDefault();
   const form=event.currentTarget;
@@ -280,6 +346,7 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
     const fields=Object.fromEntries(new FormData(form));
     const payload=contract.createRequest(page,fields);
     await api.save(page,payload,state.editId);
+    if(["opening","adjustment","siteIssues"].includes(page))state.current=1;
     drawer.hide();toast("Record saved.");state.editId=null;
     await refreshAfterSave(page);
   } catch(error){toast(error.message);}
@@ -291,8 +358,8 @@ document.getElementById("openMenu").addEventListener("click",()=>{
 });
 document.getElementById("closeMenu").addEventListener("click",closeMenu);
 document.getElementById("menuScrim").addEventListener("click",closeMenu);
-document.getElementById("helpButton").addEventListener("click",()=>toast("Four master modules are live. Financial posting is not available yet."));
-projectControl.addEventListener("change",event=>{state.project=event.target.value;state.current=1;if(["sites","opening","valuation"].includes(state.page))loadMaster();});
+document.getElementById("helpButton").addEventListener("click",()=>toast("Project masters and site inventory are live. Purchase and accounting posting are not available yet."));
+projectControl.addEventListener("change",event=>{state.project=event.target.value;state.current=1;if(["sites","opening","valuation","adjustment","siteIssues"].includes(state.page))loadMaster();});
 window.addEventListener("hashchange",render);
 if(!location.hash)location.hash="#overview";
 showLogin();
