@@ -12,7 +12,8 @@ namespace SRConstruction.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/purchase-invoices")]
-public sealed class PurchaseInvoicesController(ConstructionDbContext db) : ControllerBase
+public sealed class PurchaseInvoicesController(
+    ConstructionDbContext db, StockPostingService stock) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<PagedResult<PurchaseInvoiceResponse>>> List(
@@ -143,9 +144,79 @@ public sealed class PurchaseInvoicesController(ConstructionDbContext db) : Contr
         return CreatedAtAction(nameof(Get), new { id = invoice.Id }, Map(invoice));
     }
 
+
+    [Authorize(Roles = UserRoles.StockEditors)]
+    [HttpPost("{id:int}/receive")]
+    public async Task<ActionResult<PurchaseReceiptResponse>> Receive(
+        int id, CancellationToken cancellationToken)
+    {
+        var userId = StockPostingService.GetUserId(User);
+        if (userId is null)
+            return Unauthorized();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable, cancellationToken);
+        await stock.LockInvoiceAsync(id, cancellationToken);
+
+        var invoice = await WithDetails(db.PurchaseInvoices)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (invoice is null)
+            return NotFound();
+        if (invoice.Receipt is not null)
+            return Conflict("This purchase invoice has already been received.");
+        if (!invoice.Supplier.IsActive || !invoice.Site.IsActive ||
+            !invoice.Site.Project.IsActive ||
+            invoice.Lines.Any(x => !x.Material.IsActive || x.Unit != x.Material.Unit))
+            return Conflict("Supplier, site, project and material units must be active and unchanged.");
+
+        // Lock in consistent order to avoid deadlocks across overlapping receipts.
+        foreach (var materialId in invoice.Lines.Select(x => x.MaterialId).OrderBy(x => x))
+            await stock.LockStockAsync(invoice.SiteId, materialId, cancellationToken);
+
+        var receipt = new PurchaseReceipt
+        {
+            PurchaseInvoiceId = invoice.Id,
+            ReceivedByUserId = userId.Value,
+            ReceivedUtc = DateTime.UtcNow
+        };
+        db.PurchaseReceipts.Add(receipt);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            return Conflict("This purchase invoice has already been received.");
+        }
+
+        return CreatedAtAction(nameof(GetReceipt), new { id = receipt.Id },
+            new PurchaseReceiptResponse(
+                receipt.Id, invoice.Id, invoice.SiteId, invoice.InvoiceNumber,
+                receipt.ReceivedUtc, Total(invoice)));
+    }
+
+    [HttpGet("receipts/{id:int}")]
+    public async Task<ActionResult<PurchaseReceiptResponse>> GetReceipt(
+        int id, CancellationToken cancellationToken)
+    {
+        var receipt = await db.PurchaseReceipts.AsNoTracking()
+            .Include(x => x.Invoice).ThenInclude(x => x.Lines)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        return receipt is null ? NotFound() : Ok(new PurchaseReceiptResponse(
+            receipt.Id, receipt.PurchaseInvoiceId, receipt.Invoice.SiteId,
+            receipt.Invoice.InvoiceNumber, receipt.ReceivedUtc, Total(receipt.Invoice)));
+    }
+
+    private static decimal Total(PurchaseInvoice invoice) =>
+        invoice.Lines.Sum(x => decimal.Round(x.Quantity * x.UnitPrice, 2,
+            MidpointRounding.AwayFromZero));
+
     private static IQueryable<PurchaseInvoice> WithDetails(
         IQueryable<PurchaseInvoice> query) =>
-        query.Include(x => x.Supplier)
+        query.Include(x => x.Receipt)
+            .Include(x => x.Supplier)
             .Include(x => x.Site).ThenInclude(x => x.Project)
             .Include(x => x.Lines).ThenInclude(x => x.Material);
 
@@ -162,7 +233,8 @@ public sealed class PurchaseInvoicesController(ConstructionDbContext db) : Contr
             invoice.Id, invoice.SupplierId, invoice.Supplier.Name,
             invoice.SiteId, invoice.Site.Name, invoice.Site.ProjectId,
             invoice.Site.Project.Name, invoice.InvoiceNumber,
-            invoice.InvoiceDate, invoice.Notes, "Draft",
+            invoice.InvoiceDate, invoice.Notes,
+            invoice.Receipt is null ? "Draft" : "Received",
             lines.Sum(x => x.Amount), invoice.CreatedUtc, lines);
     }
 }

@@ -61,10 +61,10 @@ public sealed class StockMovementsController(
         var position = await stock.ReadBalanceForUpdateAsync(
             request.SiteId, request.MaterialId, cancellationToken);
         if (position is null)
-            return Conflict("Post opening stock for this site and material first.");
+            return Conflict("No opening stock or posted receipt exists for this site and material.");
 
-        var (opening, available) = position.Value;
-        if (!Active(opening))
+        var (site, material, available) = position.Value;
+        if (!Active(site, material))
             return Conflict("Project, site and material must be active.");
 
         var difference = request.PhysicalQuantity - available;
@@ -79,8 +79,8 @@ public sealed class StockMovementsController(
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        movement.Site = opening.Site;
-        movement.Material = opening.Material;
+        movement.Site = site;
+        movement.Material = material;
         return CreatedAtAction(nameof(GetAdjustment),
             new { id = movement.Id }, MapAdjustment(movement));
     }
@@ -132,10 +132,10 @@ public sealed class StockMovementsController(
         var position = await stock.ReadBalanceForUpdateAsync(
             request.SiteId, request.MaterialId, cancellationToken);
         if (position is null)
-            return Conflict("Post opening stock for this site and material first.");
+            return Conflict("No opening stock or posted receipt exists for this site and material.");
 
-        var (opening, available) = position.Value;
-        if (!Active(opening))
+        var (site, material, available) = position.Value;
+        if (!Active(site, material))
             return Conflict("Project, site and material must be active.");
         if (request.Quantity > available)
             return Conflict("Insufficient site stock.");
@@ -149,8 +149,8 @@ public sealed class StockMovementsController(
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        movement.Site = opening.Site;
-        movement.Material = opening.Material;
+        movement.Site = site;
+        movement.Material = material;
         return CreatedAtAction(nameof(GetIssue),
             new { id = movement.Id }, MapIssue(movement));
     }
@@ -175,9 +175,8 @@ public sealed class StockMovementsController(
         page > 0 && pageSize is >= 1 and <= 100 &&
         projectId is not <= 0 && siteId is not <= 0;
 
-    private static bool Active(OpeningStockEntry entry) =>
-        entry.Site.IsActive && entry.Site.Project.IsActive &&
-        entry.Material.IsActive;
+    private static bool Active(Site site, Material material) =>
+        site.IsActive && site.Project.IsActive && material.IsActive;
 
     private static StockMovement NewMovement(int siteId, int materialId,
         StockMovementKind kind, decimal bookQuantity, decimal change, int userId) =>
