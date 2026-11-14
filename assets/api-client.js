@@ -72,6 +72,11 @@
         method: id ? "PUT" : "POST", body
       });
     },
+    receivePurchase(invoiceId) {
+      return request(routes.purchase + "/" + invoiceId + "/receive", {
+        method: "POST"
+      });
+    },
     setStatus(screen, id, isActive) {
       return request(routes[screen] + "/" + id + "/status", {
         method: "PATCH", body: { isActive }

@@ -11,7 +11,9 @@
     valuation: "/api/stock/balances",
     adjustment: "/api/stock-adjustments",
     siteIssues: "/api/site-material-issues",
-    purchase: "/api/purchase-invoices"
+    purchase: "/api/purchase-invoices",
+    purchasePayments: "/api/purchase-payments",
+    supplierOutstanding: "/api/supplier-outstanding"
   });
 
   const status = active => active ? "Active" : "Inactive";
@@ -93,10 +95,28 @@
       project: item.projectName + " / " + item.siteName,
       material: item.lines.map(line => line.materialName).join(", "),
       amount: item.amount,
-      balance: null,
-      status: "Draft",
+      balance: item.outstanding ?? null,
+      status: item.status,
       lines: item.lines,
       notes: item.notes
+    }),
+    purchasePayments: item => ({
+      id: item.id,
+      number: "PAY-" + String(item.id).padStart(6, "0"),
+      date: item.paymentDate,
+      supplier: item.supplierName,
+      reference: item.invoiceNumber,
+      mode: item.method,
+      amount: item.amount,
+      status: "Recorded"
+    }),
+    supplierOutstanding: item => ({
+      id: item.supplierId,
+      code: item.supplierCode,
+      name: item.supplierName,
+      invoiced: item.invoiced,
+      paid: item.paid,
+      balance: item.outstanding
     }),
     valuation: item => ({
       id: item.id,
@@ -144,6 +164,14 @@
       contactName: fields.contact || "",
       phone: fields.phone || "",
       city: fields.city || ""
+    }),
+    purchasePayments: fields => ({
+      purchaseInvoiceId: Number(fields.purchaseInvoiceId),
+      amount: Number(fields.amount),
+      paymentDate: fields.paymentDate,
+      method: fields.method,
+      reference: fields.reference.trim(),
+      notes: (fields.notes || "").trim()
     }),
     purchase: fields => ({
       supplierId: Number(fields.supplierId),
