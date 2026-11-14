@@ -52,6 +52,7 @@ public sealed class SqlServerIntegrationTests
             await db.Database.MigrateAsync();
             var applied = await db.Database.GetAppliedMigrationsAsync();
             Assert.Contains("20261114001000_AddRaBillDrafts", applied);
+            Assert.Contains("20261114001100_AddCustomerMaster", applied);
 
             var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
             const string email = "sqladmin@srconstruction.test";
@@ -108,6 +109,15 @@ public sealed class SqlServerIntegrationTests
                 ContactName = "Contact", Phone = "9000000000", City = "Kanpur"
             });
 
+        var customer = await Create<CustomerResponse>(client, "/api/customers",
+            new CustomerRequest
+            {
+                Code = "SQL-CUSTOMER-01", Name = "SQL Construction Owner",
+                ContactName = "Accounts", Phone = "9000000001", City = "Kanpur"
+            });
+        Assert.True(customer.Id > 0);
+        Assert.Null(customer.ReceivableBalance);
+
         await Create<OpeningStockResponse>(client, "/api/opening-stock",
             new OpeningStockRequest
             {
@@ -151,6 +161,14 @@ public sealed class SqlServerIntegrationTests
                 Quantity = 4, Reason = "Verified vendor return"
             });
         Assert.Equal(400m, returned.Amount);
+
+        var history = await client.GetFromJsonAsync<PagedResult<PurchaseHistoryResponse>>(
+            $"/api/purchase-history?projectId={project.Id}&materialId={material.Id}&fromDate=2026-11-14&toDate=2026-11-14");
+        Assert.NotNull(history);
+        var historyLine = Assert.Single(history.Items);
+        Assert.Equal(invoice.Id, historyLine.PurchaseInvoiceId);
+        Assert.Equal(6m, historyLine.NetQuantity);
+        Assert.Equal(600m, historyLine.NetAmount);
 
         var payment = await Create<PurchasePaymentResponse>(client, "/api/purchase-payments",
             new PurchasePaymentRequest
