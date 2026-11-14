@@ -53,6 +53,7 @@ public sealed class SqlServerIntegrationTests
             var applied = await db.Database.GetAppliedMigrationsAsync();
             Assert.Contains("20261114001000_AddRaBillDrafts", applied);
             Assert.Contains("20261114001100_AddCustomerMaster", applied);
+            Assert.Contains("20261114001200_AddRaBillIssues", applied);
 
             var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
             const string email = "sqladmin@srconstruction.test";
@@ -200,6 +201,27 @@ public sealed class SqlServerIntegrationTests
             });
         Assert.Equal("Draft", raBill.Status);
         Assert.Equal(1000m, raBill.Amount);
+        var issuedRa = await Create<RaBillIssueResponse>(client,
+            $"/api/ra-bills/{raBill.Id}/issue",
+            new RaBillIssueRequest
+            {
+                CustomerId = customer.Id, MeasurementVerified = true
+            });
+        Assert.True(issuedRa.Id > 0);
+        Assert.Equal(customer.Id, issuedRa.CustomerId);
+        Assert.Equal(1000m, issuedRa.Amount);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync($"/api/ra-bills/{raBill.Id}/issue",
+                new RaBillIssueRequest
+                {
+                    CustomerId = customer.Id, MeasurementVerified = true
+                })).StatusCode);
+        var salesHistory = await client.GetFromJsonAsync<PagedResult<RaBillResponse>>(
+            $"/api/sales-history?customerId={customer.Id}&projectId={project.Id}");
+        Assert.NotNull(salesHistory);
+        var issuedLine = Assert.Single(salesHistory.Items);
+        Assert.Equal("Issued", issuedLine.Status);
+        Assert.Equal(1000m, issuedLine.Amount);
 
         // Both calls see 13 before posting; transactional locks must allow only one.
         var issue = new SiteMaterialIssueRequest

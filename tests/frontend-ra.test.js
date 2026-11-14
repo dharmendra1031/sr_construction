@@ -62,3 +62,42 @@ test("Bootstrap RA form uses existing authenticated save flow",()=>{
   assert.match(app,/No certification, customer receivable, tax or account journal/);
   assert.equal(contract.routes.sales,"/api/ra-bills");
 });
+
+test("issued RA bills retain customer identity and never invent receipts",()=>{
+  const issued={
+    id:19,projectId:5,projectName:"Block A",clientName:"Project text client",
+    billNumber:"RA-19",billDate:"2026-11-14",periodStart:"2026-11-01",
+    periodEnd:"2026-11-12",notes:"",status:"Issued",amount:2000,
+    customerId:9,issuedCustomerName:"Billing Customer",
+    issuedUtc:"2026-11-14T10:00:00Z",
+    lines:[{id:12,description:"Concrete",quantity:2,unit:"m3",rate:1000,amount:2000}]
+  };
+  const row=contract.mapList("sales",{items:[issued],total:1,page:1,pageSize:20}).items[0];
+  assert.equal(row.customer,"Billing Customer");
+  assert.equal(row.customerId,9);
+  assert.equal(row.status,"Issued");
+  assert.equal(row.amount,2000);
+  assert.equal(row.balance,null);
+  assert.equal(row.issuedUtc,issued.issuedUtc);
+  const history=contract.mapList("salesHistory",{
+    items:[issued],total:1,page:1,pageSize:20
+  }).items[0];
+  assert.equal(history.number,"RA-19");
+  assert.equal(history.status,"Issued");
+  assert.equal(history.received,null);
+  for(const column of context.window.SR_DATA.screens.salesHistory.columns)
+    assert.ok(Object.hasOwn(history,column.key),column.key);
+});
+
+test("RA issue UI requires verified customer selection and uses authenticated API",()=>{
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  const client=fs.readFileSync(path.join(root,"assets/api-client.js"),"utf8");
+  assert.doesNotThrow(()=>new vm.Script(app));
+  assert.doesNotThrow(()=>new vm.Script(client));
+  assert.match(app,/showRaIssueForm/);
+  assert.match(app,/state\.user\?\.role==="Admin"/);
+  assert.match(app,/name="measurementVerified" type="checkbox" required/);
+  assert.match(app,/api\.issueRaBill\(state\.issueRaId,Number\(fields\.customerId\)\)/);
+  assert.match(app,/\["purchaseHistory","salesHistory"\]\.includes\(page\)/);
+  assert.equal(contract.routes.salesHistory,"/api/sales-history");
+});
