@@ -17,6 +17,69 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
 
         SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.AppUser", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
+            entity.Property<int>("AccessFailedCount").HasColumnType("int");
+            entity.Property<string>("ConcurrencyStamp").IsConcurrencyToken().HasColumnType("nvarchar(max)");
+            entity.Property<DateTime>("CreatedUtc").HasColumnType("datetime2");
+            entity.Property<string>("Email").HasMaxLength(256).HasColumnType("nvarchar(256)");
+            entity.Property<bool>("EmailConfirmed").HasColumnType("bit");
+            entity.Property<string>("FullName").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
+            entity.Property<bool>("IsActive").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(true);
+            entity.Property<bool>("LockoutEnabled").HasColumnType("bit");
+            entity.Property<DateTimeOffset?>("LockoutEnd").HasColumnType("datetimeoffset");
+            entity.Property<string>("NormalizedEmail").HasMaxLength(256).HasColumnType("nvarchar(256)");
+            entity.Property<string>("NormalizedUserName").HasMaxLength(256).HasColumnType("nvarchar(256)");
+            entity.Property<string>("PasswordHash").HasColumnType("nvarchar(max)");
+            entity.Property<string>("PhoneNumber").HasColumnType("nvarchar(max)");
+            entity.Property<bool>("PhoneNumberConfirmed").HasColumnType("bit");
+            entity.Property<string>("Role").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+            entity.Property<string>("SecurityStamp").HasColumnType("nvarchar(max)");
+            entity.Property<bool>("TwoFactorEnabled").HasColumnType("bit");
+            entity.Property<string>("UserName").HasMaxLength(256).HasColumnType("nvarchar(256)");
+            entity.HasKey("Id");
+            entity.HasIndex("NormalizedEmail").HasDatabaseName("EmailIndex");
+            entity.HasIndex("NormalizedUserName").IsUnique()
+                .HasDatabaseName("UserNameIndex").HasFilter("[NormalizedUserName] IS NOT NULL");
+            entity.ToTable("AspNetUsers", table =>
+                table.HasCheckConstraint("CK_AspNetUsers_Role",
+                    "[Role] IN ('Admin','ProjectManager','StoreKeeper','Accountant','Viewer')"));
+        });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<int>", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
+            entity.Property<string>("ClaimType").HasColumnType("nvarchar(max)");
+            entity.Property<string>("ClaimValue").HasColumnType("nvarchar(max)");
+            entity.Property<int>("UserId").HasColumnType("int");
+            entity.HasKey("Id");
+            entity.HasIndex("UserId");
+            entity.ToTable("AspNetUserClaims");
+        });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<int>", entity =>
+        {
+            entity.Property<string>("LoginProvider").HasMaxLength(128).HasColumnType("nvarchar(128)");
+            entity.Property<string>("ProviderKey").HasMaxLength(128).HasColumnType("nvarchar(128)");
+            entity.Property<string>("ProviderDisplayName").HasColumnType("nvarchar(max)");
+            entity.Property<int>("UserId").HasColumnType("int");
+            entity.HasKey("LoginProvider", "ProviderKey");
+            entity.HasIndex("UserId");
+            entity.ToTable("AspNetUserLogins");
+        });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<int>", entity =>
+        {
+            entity.Property<int>("UserId").HasColumnType("int");
+            entity.Property<string>("LoginProvider").HasMaxLength(128).HasColumnType("nvarchar(128)");
+            entity.Property<string>("Name").HasMaxLength(128).HasColumnType("nvarchar(128)");
+            entity.Property<string>("Value").HasColumnType("nvarchar(max)");
+            entity.HasKey("UserId", "LoginProvider", "Name");
+            entity.ToTable("AspNetUserTokens");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.Material", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
@@ -88,5 +151,24 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
         {
             entity.Navigation("Sites");
         });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<int>", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("UserId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+        });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<int>", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("UserId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+        });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<int>", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("UserId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+        });
+
     }
 }
