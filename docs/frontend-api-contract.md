@@ -1,0 +1,97 @@
+# SR Construction — frontend/API traceability
+
+**Source of truth:** `assets/data.js` and `assets/app.js` on `main`.  
+**Business:** building construction, not a retail POS.  
+**Architecture:** One repository, one ASP.NET Core 10 API, one SQL Server database, existing Bootstrap UI.  
+**Status:** Contracts are a design baseline; planned endpoints are **not yet implemented**.
+
+## Screen inventory (24 routes)
+
+| Screen ID | UI title | Display fields (exact frontend keys) | Proposed API | State |
+| --- | --- | --- | --- | --- |
+| `#overview` | Overview | summary metrics | `GET /api/dashboard` | Planned |
+| `#projects` | Projects | `code`, `name`, `client`, `location`, `manager`, `progress`, `budget`, `status` | `GET/POST /api/projects; GET/PUT /api/projects/{id}; PATCH /api/projects/{id}/status` | Backend available |
+| `#sites` | Construction Sites | `code`, `site`, `project`, `location`, `supervisor`, `stage`, `status` | `GET/POST /api/sites; GET/PUT /api/sites/{id}; PATCH /api/sites/{id}/status` | Backend available |
+| `#items` | Material / Item Master | `code`, `name`, `category`, `unit`, `rate`, `min`, `status` | `GET/POST /api/materials; GET/PUT /api/materials/{id}; PATCH /api/materials/{id}/status` | Backend available |
+| `#opening` | Opening Stock | `number`, `date`, `project`, `material`, `qty`, `unit`, `rate`, `value`, `status` | `/api/opening-stock` | Planned |
+| `#adjustment` | Stock Adjustment | `number`, `date`, `project`, `material`, `system`, `physical`, `difference`, `reason`, `status` | `/api/stock-adjustments` | Planned |
+| `#valuation` | Stock Valuation | `code`, `name`, `project`, `qty`, `unit`, `rate`, `value` | `GET /api/reports/stock-valuation?siteId=` | Planned |
+| `#suppliers` | Supplier Management | `code`, `name`, `contact`, `phone`, `city`, `balance`, `status` | `/api/suppliers` | Planned |
+| `#purchase` | Purchase Invoices | `number`, `date`, `supplier`, `project`, `material`, `amount`, `balance`, `status` | `/api/purchase-invoices` | Planned |
+| `#purchaseReturns` | Purchase Returns | `number`, `date`, `supplier`, `project`, `reference`, `material`, `qty`, `amount`, `status` | `/api/purchase-returns` | Planned |
+| `#purchasePayments` | Purchase Payments | `number`, `date`, `supplier`, `reference`, `account`, `mode`, `amount`, `status` | `/api/supplier-payments` | Planned |
+| `#supplierOutstanding` | Supplier Outstanding | `code`, `name`, `invoiceCount`, `lastInvoice`, `balance`, `oldestDue`, `status` | `GET /api/reports/supplier-outstanding` | Planned |
+| `#purchaseHistory` | Purchase History | `number`, `date`, `supplier`, `material`, `project`, `qty`, `amount`, `status` | `GET /api/purchase-invoices` | Planned |
+| `#customers` | Customer Management | `code`, `name`, `contact`, `phone`, `city`, `balance`, `status` | `/api/customers` | Planned |
+| `#sales` | Sales Invoices / RA Bills | `number`, `date`, `customer`, `project`, `description`, `amount`, `balance`, `status` | `/api/ra-bills` | Planned |
+| `#salesReturns` | Sales Returns / Credit Notes | `number`, `date`, `customer`, `project`, `reference`, `reason`, `amount`, `status` | `/api/credit-notes` | Planned |
+| `#salesHistory` | Sales History | `number`, `date`, `customer`, `project`, `description`, `amount`, `received`, `status` | `GET /api/ra-bills` | Planned |
+| `#cash` | Cash Account | `number`, `date`, `account`, `description`, `project`, `receipt`, `payment`, `balance` | `/api/cash-transactions` | Planned |
+| `#bank` | Bank Account | `number`, `date`, `account`, `description`, `project`, `receipt`, `payment`, `balance` | `/api/bank-transactions` | Planned |
+| `#customerLedger` | Customer Ledger | `date`, `number`, `customer`, `project`, `description`, `debit`, `credit`, `balance` | `GET /api/reports/customer-ledger` | Planned |
+| `#supplierLedger` | Supplier Ledger | `date`, `number`, `supplier`, `project`, `description`, `debit`, `credit`, `balance` | `GET /api/reports/supplier-ledger` | Planned |
+| `#dayBook` | Day Book | `date`, `number`, `type`, `party`, `project`, `description`, `debit`, `credit` | `GET /api/reports/day-book` | Planned |
+| `#outstanding` | Outstanding Report | `party`, `type`, `project`, `invoices`, `lastDate`, `amount`, `status` | `GET /api/reports/outstanding` | Planned |
+| `#siteIssues` | Site Material Issues | `number`, `date`, `project`, `workFront`, `material`, `qty`, `unit`, `issuedTo`, `status` | `/api/material-issues` | Planned |
+
+## First three API ⇄ frontend adapters
+
+These mappings **do not change the approved UI markup**. Use a thin mapper in the frontend API layer. Do not rename canonical backend entities to presentation-specific keys.
+
+| Frontend screen | Read JSON from API | Map for table | Write request |
+| --- | --- | --- | --- |
+| Projects | `GET /api/projects` | `client=clientName`, `manager=managerName`, `budget=contractValue`, `progress=progressPercentage`, `status=isActive ? "Active" : "Inactive"` | `{code,name,clientName,location,managerName,contractValue,progressPercentage}` |
+| Sites | `GET /api/sites` | `site=name`, `project=projectName`, `supervisor=supervisorName`, `stage=workStage`, `status=isActive ? "Active" : "Inactive"` | `{projectId:int,code,name,location,supervisorName,workStage}` |
+| Material Master | `GET /api/materials` | `rate=standardRate`, `min=reorderLevel`, `status=isActive ? "Active" : "Inactive"` | `{code,name,category,unit,standardRate,reorderLevel}` |
+
+All API list endpoints currently return `{items,total,page,pageSize}`, not an array. IDs must remain **numeric**. Do not use project names or material names as foreign keys. The topbar project list must come from `GET /api/projects` and use numeric project IDs. Material stock quantity belongs to **site-wise inventory**, not the item master.
+
+## Current frontend gaps found by review
+
+1. `assets/data.js` still supplies illustrative local records; current forms only perform HTML validation and do **not** persist.
+2. `assets/app.js` currently generates generic input controls from table columns; purchase invoices, returns, RA bills, stock documents and account vouchers need **feature-specific header + line** forms. Do not post financial records through the generic form.
+3. The frontend project selector uses hardcoded project names; it must resolve server numeric IDs. Supplier/customer/material selectors must resolve their own master IDs.
+4. Current backend is protected by bearer authentication, but the frontend has no login/session flow yet.
+5. Dashboard and account totals are static examples. They must be read from posted documents/ledger queries, not from summed arbitrary preview rows.
+6. Most 24 screens have no live API. The three master modules are backend-only pending frontend integration.
+
+## Non-negotiable integrity requirements
+
+- Every site stock transaction references `SiteId` and `MaterialId`, both integer foreign keys. Project is derived from Site.
+- Make stock posting and ledger posting atomic; duplicate posting and negative stock are forbidden unless approved exception policy exists.
+- A saved purchase invoice is not necessarily a physical receipt: record delivery/GRN separately if business process requires it.
+- Compute `amount`, `balance`, `value`, `systemQty`, and `difference` on the server; do not trust those values from forms.
+- Distinguish customer **credit notes** from a physical materials sale return. Construction RA billing requires scope confirmation.
+- Enforce roles server-side, and handle 400/401/403/409/429 gracefully in the frontend.
+- Keep zero hardcoded company transaction records in the production database and don't silently replace a failed API response with fake data.
+- Maintain integration tests for duplicate codes, invalid references, concurrent posting, totals, permissions and pagination.
+
+## Screen-by-screen business notes
+
+- **Projects (`#projects`):** client→clientName, manager→managerName, progress→progressPercentage, budget→contractValue, status←isActive.
+- **Construction Sites (`#sites`):** site→name, project→projectName (display), projectId required for writes, supervisor→supervisorName, stage→workStage, status←isActive.
+- **Material / Item Master (`#items`):** rate→standardRate, min→reorderLevel, status←isActive; material has no stock balance.
+- **Opening Stock (`#opening`):** date, siteId, lines[materialId, quantity, unitCost]; number generated server-side; one-time posting.
+- **Stock Adjustment (`#adjustment`):** physical count, reason, siteId, materialId; system quantity computed server-side; reviewed posting.
+- **Stock Valuation (`#valuation`):** qty and value calculated from posted stock transactions and valuation method.
+- **Supplier Management (`#suppliers`):** balance is derived read-only, never editable by a generic form.
+- **Purchase Invoices (`#purchase`):** invoice header + lines/materialId/siteId; gross/balance computed; prevent duplicate supplier invoice.
+- **Purchase Returns (`#purchaseReturns`):** original purchase item line link, qty <= returnable; stock and payable reverse in transaction.
+- **Purchase Payments (`#purchasePayments`):** supplierId, allocations, bankAccountId, amount; payable changes transactionally.
+- **Supplier Outstanding (`#supplierOutstanding`):** read-only derived from posted invoices/payments/returns.
+- **Purchase History (`#purchaseHistory`):** same purchase documents with filters/date range, not duplicated table.
+- **Customer Management (`#customers`):** client balance is derived, not writable.
+- **Sales Invoices / RA Bills (`#sales`):** construction work measurement/RA bill, not retail POS sales; bill items/retention policy TBD.
+- **Sales Returns / Credit Notes (`#salesReturns`):** credit note against certified RA bill, not stock return.
+- **Sales History (`#salesHistory`):** same RA bills filtered by dates/status.
+- **Cash Account (`#cash`):** accountId, debit/credit ledger postings and site metadata.
+- **Bank Account (`#bank`):** bank account reference, debit/credit, external payment reference.
+- **Customer Ledger (`#customerLedger`):** read-only derived client ledger transactions.
+- **Supplier Ledger (`#supplierLedger`):** read-only derived vendor ledger transactions.
+- **Day Book (`#dayBook`):** read-only chronological posted journal entries.
+- **Outstanding Report (`#outstanding`):** read-only client receivable/vendor payable report.
+- **Site Material Issues (`#siteIssues`):** siteId, workFront, line materialId/qty; issued stock must be available.
+
+## Implementation order
+
+**Auth → 3 master screen integration → Suppliers → site opening stock → receiving/adjustments/issues → purchase returns/payments → RA billing/credit notes → cash/bank/ledgers/reports.** Keep each feature vertical (UI read/write, API, schema, tests). Never mark a screen complete merely because a sample table renders.
