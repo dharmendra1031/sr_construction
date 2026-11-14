@@ -18,7 +18,9 @@
     purchasePayments: "/api/purchase-payments",
     supplierOutstanding: "/api/supplier-outstanding",
     sales: "/api/ra-bills",
-    salesHistory: "/api/sales-history"
+    salesHistory: "/api/sales-history",
+    salesReturns: "/api/sales-credit-notes",
+    customerLedger: "/api/customer-ledger"
   });
 
   const status = active => active ? "Active" : "Inactive";
@@ -142,13 +144,36 @@
       project: item.projectName,
       description: item.lines.map(line => line.description).join(", "),
       amount: item.amount,
-      balance: null,
+      balance: item.openAmount ?? null,
+      creditedAmount: item.creditedAmount ?? 0,
       status: item.status,
       issuedUtc: item.issuedUtc ?? null,
       lines: item.lines,
       periodStart: item.periodStart,
       periodEnd: item.periodEnd,
       notes: item.notes
+    }),
+    salesReturns: item => ({
+      id: item.id,
+      number: item.creditNumber,
+      date: item.creditDate,
+      customer: item.customerName,
+      project: item.projectName,
+      reference: item.raBillNumber,
+      reason: item.reason,
+      amount: item.amount,
+      status: "Posted"
+    }),
+    customerLedger: item => ({
+      id: item.type + "-" + item.id,
+      date: item.date,
+      number: item.number,
+      customer: item.customerName,
+      project: item.projectName,
+      description: item.description,
+      debit: item.debit,
+      credit: item.credit,
+      balance: item.balance
     }),
     salesHistory: item => ({
       ...display.sales(item),
@@ -237,6 +262,13 @@
       contactName: fields.contact || "",
       phone: fields.phone || "",
       city: fields.city || ""
+    }),
+    salesReturns: fields => ({
+      raBillId: Number(fields.raBillId),
+      creditNumber: fields.creditNumber.trim(),
+      creditDate: fields.creditDate,
+      amount: Number(fields.amount),
+      reason: fields.reason.trim()
     }),
     sales: fields => ({
       projectId: Number(fields.projectId),

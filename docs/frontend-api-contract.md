@@ -139,3 +139,7 @@ The `#purchaseHistory` page reads `GET /api/purchase-history`, with search, invo
 ### Issue RA bill and sales history
 
 In `#sales`, only Admin can use **Issue RA bill** on a positive-value Draft. The drawer loads active Customer masters, requires explicit customer selection and verified-measurement confirmation, and sends `POST /api/ra-bills/{id}/issue`. Issued bills show their saved customer identity and status. The `#salesHistory` page lists only issued records from `GET /api/sales-history` and allows search, date range and project filtering. Amount is a pre-tax measured-work value, with no invented customer payment or ledger balance.
+
+### Sales Credit and Customer Billing Statement
+
+Admin can open an Issued RA Bill and use **Credit adjustment** to post a pre-tax partial/full credit note against its remaining open amount. The `#salesReturns` view lists posted credits from `GET /api/sales-credit-notes`. Customer Management details offer **Billing statement**, opening `#customerLedger` with the selected numeric Customer ID; the page reads `GET /api/customer-ledger?customerId=...` and shows issued RA debits and credit adjustments. This does not represent cash receipts, GST credit notes, stock returns or a balanced general ledger.
