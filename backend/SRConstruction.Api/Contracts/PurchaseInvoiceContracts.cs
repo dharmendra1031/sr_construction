@@ -1,0 +1,46 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace SRConstruction.Api.Contracts;
+
+public sealed class PurchaseInvoiceDraftRequest
+{
+    [Range(1, int.MaxValue)]
+    public int SupplierId { get; set; }
+
+    [Range(1, int.MaxValue)]
+    public int SiteId { get; set; }
+
+    [Required, MaxLength(60)]
+    public string InvoiceNumber { get; set; } = "";
+
+    public DateOnly InvoiceDate { get; set; }
+
+    [MaxLength(500)]
+    public string Notes { get; set; } = "";
+
+    [Required, MinLength(1), MaxLength(50)]
+    public List<PurchaseInvoiceLineRequest> Lines { get; set; } = [];
+}
+
+public sealed class PurchaseInvoiceLineRequest
+{
+    [Range(1, int.MaxValue)]
+    public int MaterialId { get; set; }
+
+    [Range(typeof(decimal), "0.001", "1000000")]
+    public decimal Quantity { get; set; }
+
+    [Range(typeof(decimal), "0", "1000000")]
+    public decimal UnitPrice { get; set; }
+}
+
+public sealed record PurchaseInvoiceLineResponse(
+    int Id, int MaterialId, string MaterialCode, string MaterialName,
+    string Unit, decimal Quantity, decimal UnitPrice, decimal Amount);
+
+public sealed record PurchaseInvoiceResponse(
+    int Id, int SupplierId, string SupplierName,
+    int SiteId, string SiteName, int ProjectId, string ProjectName,
+    string InvoiceNumber, DateOnly InvoiceDate, string Notes,
+    string Status, decimal Amount, DateTime CreatedUtc,
+    IReadOnlyList<PurchaseInvoiceLineResponse> Lines);

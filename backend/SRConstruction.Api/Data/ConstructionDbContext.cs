@@ -13,6 +13,8 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<OpeningStockEntry> OpeningStockEntries => Set<OpeningStockEntry>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    public DbSet<PurchaseInvoice> PurchaseInvoices => Set<PurchaseInvoice>();
+    public DbSet<PurchaseInvoiceLine> PurchaseInvoiceLines => Set<PurchaseInvoiceLine>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -141,6 +143,47 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .HasForeignKey(x => x.MaterialId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<AppUser>().WithMany()
                 .HasForeignKey(x => x.PostedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PurchaseInvoice>(entity =>
+        {
+            entity.ToTable("PurchaseInvoices");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => new { x.SupplierId, x.InvoiceNumber }).IsUnique();
+            entity.Property(x => x.InvoiceNumber).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.InvoiceDate).HasColumnType("date");
+            entity.Property(x => x.Notes).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.CreatedUtc).HasColumnType("datetime2");
+            entity.HasOne(x => x.Supplier).WithMany()
+                .HasForeignKey(x => x.SupplierId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Site).WithMany()
+                .HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PurchaseInvoiceLine>(entity =>
+        {
+            entity.ToTable("PurchaseInvoiceLines", table =>
+            {
+                table.HasCheckConstraint("CK_PurchaseLines_Quantity",
+                    "CAST([Quantity] AS decimal(18,3)) > 0 AND " +
+                    "CAST([Quantity] AS decimal(18,3)) <= 1000000");
+                table.HasCheckConstraint("CK_PurchaseLines_Price",
+                    "CAST([UnitPrice] AS decimal(18,2)) >= 0 AND " +
+                    "CAST([UnitPrice] AS decimal(18,2)) <= 1000000");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => new { x.PurchaseInvoiceId, x.MaterialId }).IsUnique();
+            entity.Property(x => x.Quantity).HasPrecision(18, 3);
+            entity.Property(x => x.UnitPrice).HasPrecision(18, 2);
+            entity.Property(x => x.Unit).HasMaxLength(30).IsRequired();
+            entity.HasOne(x => x.PurchaseInvoice).WithMany(x => x.Lines)
+                .HasForeignKey(x => x.PurchaseInvoiceId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.Material).WithMany()
+                .HasForeignKey(x => x.MaterialId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Material>(entity =>

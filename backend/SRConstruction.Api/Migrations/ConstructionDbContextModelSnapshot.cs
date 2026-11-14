@@ -194,6 +194,52 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.ToTable("Suppliers");
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseInvoice", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
+                .UseIdentityColumn();
+            entity.Property<int>("CreatedByUserId").HasColumnType("int");
+            entity.Property<DateTime>("CreatedUtc").HasColumnType("datetime2");
+            entity.Property<DateOnly>("InvoiceDate").HasColumnType("date");
+            entity.Property<string>("InvoiceNumber").IsRequired().HasMaxLength(60)
+                .HasColumnType("nvarchar(60)");
+            entity.Property<string>("Notes").IsRequired().HasMaxLength(500)
+                .HasColumnType("nvarchar(500)");
+            entity.Property<int>("SiteId").HasColumnType("int");
+            entity.Property<int>("SupplierId").HasColumnType("int");
+            entity.HasKey("Id");
+            entity.HasIndex("CreatedByUserId");
+            entity.HasIndex("SiteId");
+            entity.HasIndex("SupplierId", "InvoiceNumber").IsUnique();
+            entity.ToTable("PurchaseInvoices");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseInvoiceLine", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
+                .UseIdentityColumn();
+            entity.Property<int>("MaterialId").HasColumnType("int");
+            entity.Property<int>("PurchaseInvoiceId").HasColumnType("int");
+            entity.Property<decimal>("Quantity").HasPrecision(18, 3)
+                .HasColumnType("decimal(18,3)");
+            entity.Property<string>("Unit").IsRequired().HasMaxLength(30)
+                .HasColumnType("nvarchar(30)");
+            entity.Property<decimal>("UnitPrice").HasPrecision(18, 2)
+                .HasColumnType("decimal(18,2)");
+            entity.HasKey("Id");
+            entity.HasIndex("MaterialId");
+            entity.HasIndex("PurchaseInvoiceId", "MaterialId").IsUnique();
+            entity.ToTable("PurchaseInvoiceLines", table =>
+            {
+                table.HasCheckConstraint("CK_PurchaseLines_Quantity",
+                    "CAST([Quantity] AS decimal(18,3)) > 0 AND " +
+                    "CAST([Quantity] AS decimal(18,3)) <= 1000000");
+                table.HasCheckConstraint("CK_PurchaseLines_Price",
+                    "CAST([UnitPrice] AS decimal(18,2)) >= 0 AND " +
+                    "CAST([UnitPrice] AS decimal(18,2)) <= 1000000");
+            });
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.Site", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
@@ -223,6 +269,34 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.Navigation("Material");
             entity.Navigation("Site");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseInvoice", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("CreatedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.Site", "Site")
+                .WithMany().HasForeignKey("SiteId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.Supplier", "Supplier")
+                .WithMany().HasForeignKey("SupplierId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Site");
+            entity.Navigation("Supplier");
+            entity.Navigation("Lines");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseInvoiceLine", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.Material", "Material")
+                .WithMany().HasForeignKey("MaterialId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.PurchaseInvoice", "PurchaseInvoice")
+                .WithMany("Lines").HasForeignKey("PurchaseInvoiceId")
+                .OnDelete(DeleteBehavior.Cascade).IsRequired();
+            entity.Navigation("Material");
+            entity.Navigation("PurchaseInvoice");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.StockMovement", entity =>
