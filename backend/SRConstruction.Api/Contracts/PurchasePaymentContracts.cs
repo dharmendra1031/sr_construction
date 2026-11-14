@@ -1,0 +1,32 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace SRConstruction.Api.Contracts;
+
+public sealed class PurchasePaymentRequest
+{
+    [Range(1, int.MaxValue)]
+    public int PurchaseInvoiceId { get; set; }
+
+    [Range(typeof(decimal), "0.01", "1000000000000")]
+    public decimal Amount { get; set; }
+
+    public DateOnly PaymentDate { get; set; }
+
+    [Required, RegularExpression("Cash|BankTransfer")]
+    public string Method { get; set; } = "";
+
+    [Required, MaxLength(100)]
+    public string Reference { get; set; } = "";
+
+    [MaxLength(300)]
+    public string Notes { get; set; } = "";
+}
+
+public sealed record PurchasePaymentResponse(
+    int Id, int PurchaseInvoiceId, int SupplierId, string InvoiceNumber,
+    decimal Amount, DateOnly PaymentDate, string Method, string Reference,
+    string Notes, DateTime RecordedUtc);
+
+public sealed record SupplierOutstandingResponse(
+    int SupplierId, string SupplierCode, string SupplierName,
+    decimal Invoiced, decimal Paid, decimal Outstanding);

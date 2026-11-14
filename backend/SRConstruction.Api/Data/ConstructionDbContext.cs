@@ -16,6 +16,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<PurchaseInvoice> PurchaseInvoices => Set<PurchaseInvoice>();
     public DbSet<PurchaseInvoiceLine> PurchaseInvoiceLines => Set<PurchaseInvoiceLine>();
     public DbSet<PurchaseReceipt> PurchaseReceipts => Set<PurchaseReceipt>();
+    public DbSet<PurchasePayment> PurchasePayments => Set<PurchasePayment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -162,6 +163,28 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<AppUser>().WithMany()
                 .HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PurchasePayment>(entity =>
+        {
+            entity.ToTable("PurchasePayments", table =>
+                table.HasCheckConstraint("CK_PurchasePayments_Amount",
+                    "CAST([Amount] AS decimal(18,2)) > 0"));
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => new { x.PurchaseInvoiceId, x.Reference }).IsUnique();
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.PaymentDate).HasColumnType("date");
+            entity.Property(x => x.Method).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Reference).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Notes).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.RecordedUtc).HasColumnType("datetime2");
+            entity.HasOne(x => x.Invoice).WithMany(x => x.Payments)
+                .HasForeignKey(x => x.PurchaseInvoiceId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.RecordedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<PurchaseReceipt>(entity =>

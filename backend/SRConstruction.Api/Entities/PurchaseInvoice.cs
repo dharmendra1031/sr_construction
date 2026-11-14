@@ -15,6 +15,7 @@ public sealed class PurchaseInvoice
     public Supplier Supplier { get; set; } = null!;
     public Site Site { get; set; } = null!;
     public List<PurchaseInvoiceLine> Lines { get; set; } = [];
+    public List<PurchasePayment> Payments { get; set; } = [];
 }
 
 public sealed class PurchaseInvoiceLine
