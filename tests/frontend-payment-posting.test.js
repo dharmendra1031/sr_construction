@@ -1,0 +1,105 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const root = path.resolve(__dirname, "..");
+const context = vm.createContext({ window: {} });
+vm.runInContext(fs.readFileSync(path.join(root, "assets/data.js"), "utf8"), context);
+vm.runInContext(fs.readFileSync(path.join(root, "assets/api-contract.js"), "utf8"), context);
+const contract = context.window.SR_API_CONTRACT;
+const screens = context.window.SR_DATA.screens;
+
+test("customer receipts and supplier allocations use numeric foreign keys", () => {
+  const receipt = contract.createRequest("customerReceipts", {
+    raBillId: "12", moneyAccountId: "4", reference: " RCPT-01 ",
+    receiptDate: "2026-11-14", amount: "250.50", notes: " Paid on site "
+  });
+  assert.equal(receipt.raBillId, 12);
+  assert.equal(receipt.moneyAccountId, 4);
+  assert.equal(receipt.amount, 250.5);
+  assert.equal(receipt.reference, "RCPT-01");
+  assert.equal(receipt.notes, "Paid on site");
+  const allocation = contract.createRequest("supplierPaymentAllocations", {
+    purchasePaymentId: "19", moneyAccountId: "7", amount: 9000
+  });
+  assert.equal(allocation.purchasePaymentId, 19);
+  assert.equal(allocation.moneyAccountId, 7);
+  assert.ok(!Object.hasOwn(allocation, "amount"));
+  assert.equal(contract.routes.customerReceipts, "/api/customer-receipts");
+  assert.equal(contract.routes.supplierPaymentAllocations,
+    "/api/supplier-payment-allocations");
+});
+
+test("payment list distinguishes recorded supplier amounts from funded payments", () => {
+  const row = {
+    id: 7, paymentDate: "2026-11-14", supplierName: "Vendor",
+    invoiceNumber: "INV-7", method: "Cash", amount: 200,
+    reference: "SUP-7"
+  };
+  const unfunded = contract.mapList("purchasePayments", {
+    items: [{ ...row, moneyAccountId: null }],
+    total: 1, page: 1, pageSize: 20
+  }).items[0];
+  assert.equal(unfunded.status, "Unallocated");
+  assert.equal(unfunded.moneyAccountId, null);
+  assert.equal(unfunded.referenceNumber, "SUP-7");
+
+  const funded = contract.mapList("purchasePayments", {
+    items: [{ ...row, moneyAccountId: 3 }],
+    total: 1, page: 1, pageSize: 20
+  }).items[0];
+  assert.equal(funded.status, "Funded");
+  assert.equal(funded.moneyAccountId, 3);
+});
+
+test("supplier ledger maps real debit credit and running balance", () => {
+  const ledger = contract.mapList("supplierLedger", {
+    items: [{
+      id: "Payment-2", supplierId: 8, supplierName: "Vendor",
+      type: "Supplier Payment", number: "PAY-2",
+      date: "2026-11-14", invoiceNumber: "INV-1",
+      description: "Recorded payment", debit: 200,
+      credit: 0, balance: 800
+    }],
+    total: 1, page: 1, pageSize: 20
+  }).items[0];
+  assert.equal(ledger.id, "Payment-2");
+  assert.equal(ledger.balance, 800);
+  assert.equal(ledger.debit, 200);
+  for (const column of screens.supplierLedger.columns)
+    assert.ok(Object.hasOwn(ledger, column.key), column.key);
+  assert.equal(contract.routes.supplierLedger, "/api/supplier-ledger");
+});
+
+test("day book maps cash in/out without inventing bank reconciliation", () => {
+  const row = contract.mapList("dayBook", {
+    items: [{
+      id: "CustomerReceipt-5", moneyAccountId: 2,
+      accountName: "Cash Office", accountType: "Cash",
+      type: "Customer Receipt", number: "RCPT-5",
+      date: "2026-11-14", party: "Owner",
+      description: "Construction payment", debit: 1200, credit: 0
+    }],
+    total: 1, page: 1, pageSize: 20
+  }).items[0];
+  assert.equal(row.debit, 1200);
+  assert.equal(row.credit, 0);
+  assert.equal(row.party, "Owner / Cash Office");
+  for (const column of screens.dayBook.columns)
+    assert.ok(Object.hasOwn(row, column.key), column.key);
+  assert.equal(contract.routes.dayBook, "/api/day-book");
+});
+
+test("Bootstrap forms record customer receipts and explicit supplier funding", () => {
+  const app = fs.readFileSync(path.join(root, "assets/app.js"), "utf8");
+  assert.doesNotThrow(() => new vm.Script(app));
+  assert.match(app, /showCustomerReceiptForm/);
+  assert.match(app, /api\.save\("customerReceipts",payload\)/);
+  assert.match(app, /showSupplierAllocationForm/);
+  assert.match(app, /api\.save\("supplierPaymentAllocations",payload\)/);
+  assert.match(app, /supplierStatement/);
+  assert.match(app, /params\.supplierId=state\.ledgerSupplierId/);
+  assert.match(app, /"purchaseHistory","salesHistory","dayBook"/);
+});

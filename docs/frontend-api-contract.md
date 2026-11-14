@@ -147,3 +147,9 @@ Admin can open an Issued RA Bill and use **Credit adjustment** to post a pre-tax
 ### Cash and Bank Account Foundation
 
 The existing `#cash` and `#bank` screens now show real accounts from `/api/money-accounts?type=Cash|Bank` rather than placeholder cash/bank vouchers. Admin/Accountant can create opening accounts using the existing Bootstrap drawer, change active status and make internal transfers to another active account from account details. Transfer amount is validated by the server under account locks. The `#moneyTransfers` screen lists immutable internal transfer vouchers. No external bank action or payment reconciliation is performed.
+
+### Customer Collections, Supplier Funding and Day Book
+
+- `#sales`: Admin/Accountant can open an issued RA Bill with positive outstanding and choose **Record receipt**. Active Cash/Bank accounts are loaded, with mandatory receipt reference, date and amount. API validates all limits and posts the receipt atomically; the billed amount remains immutable and open amount is reduced.
+- `#purchasePayments`: recorded payments show **Unallocated** or **Funded** based on a persisted funding allocation. Admin/Accountant can open Unallocated entries, choose an active matching account with sufficient balance and post an immutable allocation. The original supplier payable is **not** subtracted twice.
+- Supplier details open `#supplierLedger` for the selected numeric supplier ID; customer details still open `#customerLedger`. `#dayBook` reads real posted Cash/Bank movements and provides date filters. These are read-only derived registers, not GST registers or real bank statements.
