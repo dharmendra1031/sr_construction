@@ -17,7 +17,8 @@
     purchaseReturns: "/api/purchase-returns",
     purchasePayments: "/api/purchase-payments",
     supplierOutstanding: "/api/supplier-outstanding",
-    sales: "/api/ra-bills"
+    sales: "/api/ra-bills",
+    salesHistory: "/api/sales-history"
   });
 
   const status = active => active ? "Active" : "Inactive";
@@ -136,16 +137,22 @@
       id: item.id,
       number: item.billNumber,
       date: item.billDate,
-      customer: item.clientName,
+      customer: item.issuedCustomerName || item.clientName,
+      customerId: item.customerId ?? null,
       project: item.projectName,
       description: item.lines.map(line => line.description).join(", "),
       amount: item.amount,
       balance: null,
-      status: "Draft",
+      status: item.status,
+      issuedUtc: item.issuedUtc ?? null,
       lines: item.lines,
       periodStart: item.periodStart,
       periodEnd: item.periodEnd,
       notes: item.notes
+    }),
+    salesHistory: item => ({
+      ...display.sales(item),
+      received: null
     }),
     purchaseReturns: item => ({
       id: item.id,

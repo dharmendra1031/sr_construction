@@ -72,6 +72,12 @@
         method: id ? "PUT" : "POST", body
       });
     },
+    issueRaBill(billId, customerId) {
+      return request(routes.sales + "/" + billId + "/issue", {
+        method: "POST",
+        body: { customerId, measurementVerified: true }
+      });
+    },
     receivePurchase(invoiceId) {
       return request(routes.purchase + "/" + invoiceId + "/receive", {
         method: "POST"

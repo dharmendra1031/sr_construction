@@ -135,3 +135,7 @@ The `#sales` (RA Bills) screen now reads `GET /api/ra-bills`, and Admin/ProjectM
 The `#customers` page uses `GET/POST/PUT/PATCH /api/customers` via the existing master drawer. Only Admin/Accountant can edit; all authenticated roles can view. Customer balance is shown as unavailable pending certified sales posting.
 
 The `#purchaseHistory` page reads `GET /api/purchase-history`, with search, invoice date range and project filtering. It shows received invoice material lines, gross/returned/net quantities and value; drafts do not appear. Returns adjust the historical net rather than overwriting the original invoice.
+
+### Issue RA bill and sales history
+
+In `#sales`, only Admin can use **Issue RA bill** on a positive-value Draft. The drawer loads active Customer masters, requires explicit customer selection and verified-measurement confirmation, and sends `POST /api/ra-bills/{id}/issue`. Issued bills show their saved customer identity and status. The `#salesHistory` page lists only issued records from `GET /api/sales-history` and allows search, date range and project filtering. Amount is a pre-tax measured-work value, with no invented customer payment or ledger balance.
