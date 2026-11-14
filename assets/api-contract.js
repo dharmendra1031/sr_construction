@@ -10,7 +10,8 @@
     opening: "/api/opening-stock",
     valuation: "/api/stock/balances",
     adjustment: "/api/stock-adjustments",
-    siteIssues: "/api/site-material-issues"
+    siteIssues: "/api/site-material-issues",
+    purchase: "/api/purchase-invoices"
   });
 
   const status = active => active ? "Active" : "Inactive";
@@ -84,6 +85,19 @@
       issuedTo: item.issuedTo,
       status: "Issued"
     }),
+    purchase: item => ({
+      id: item.id,
+      number: item.invoiceNumber,
+      date: item.invoiceDate,
+      supplier: item.supplierName,
+      project: item.projectName + " / " + item.siteName,
+      material: item.lines.map(line => line.materialName).join(", "),
+      amount: item.amount,
+      balance: null,
+      status: "Draft",
+      lines: item.lines,
+      notes: item.notes
+    }),
     valuation: item => ({
       id: item.id,
       code: item.materialCode,
@@ -130,6 +144,18 @@
       contactName: fields.contact || "",
       phone: fields.phone || "",
       city: fields.city || ""
+    }),
+    purchase: fields => ({
+      supplierId: Number(fields.supplierId),
+      siteId: Number(fields.siteId),
+      invoiceNumber: fields.invoiceNumber.trim(),
+      invoiceDate: fields.invoiceDate,
+      notes: fields.notes.trim(),
+      lines: fields.lines.map(line => ({
+        materialId: Number(line.materialId),
+        quantity: Number(line.quantity),
+        unitPrice: Number(line.unitPrice)
+      }))
     }),
     adjustment: fields => ({
       siteId: Number(fields.siteId),

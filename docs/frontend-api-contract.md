@@ -113,3 +113,7 @@ Opening Stock and Stock Valuation screens read paginated authenticated API resul
 ### Stock adjustments and issues
 
 `#adjustment` uses `GET/POST /api/stock-adjustments` with numeric `siteId`, `materialId`, verified `physicalQuantity`, and `reason`. `#siteIssues` uses `GET/POST /api/site-material-issues` with numeric IDs, `quantity`, `workFront` and `issuedTo`. Both pages show posted immutable records. The drawer checks the current `GET /api/stock/balances?siteId=...&materialId=...` before enabling submission, while the API remains authoritative and rejects insufficient quantities. Stock valuation shows opening unit cost until purchasing/weighted average cost is implemented.
+
+### Purchase invoice draft UI
+
+`#purchase` lists authenticated `GET /api/purchase-invoices` data. Admin and Accountant can create via `POST /api/purchase-invoices` with numeric supplier/site/material IDs and an array of invoice lines. Each material may occur once. The UI shows Draft status, server-calculated amount and a blank balance (not a payable). It does **not** trigger inventory receipt, supplier outstanding, cash/bank posting, or payment allocations.

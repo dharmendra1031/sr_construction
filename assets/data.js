@@ -16,7 +16,7 @@
       columns:columns(["code","Material code"],["name","Material"],["project","Project / site"],["qty","On-hand qty","number"],["unit","UOM"],["rate","Average cost","money"],["value","Stock value","money"]),rows:[]},
     suppliers:{title:"Supplier Management",subtitle:"Material vendors, contact details and account balances.",action:"Add supplier",
       columns:columns(["code","Supplier code"],["name","Supplier name"],["contact","Contact person"],["phone","Phone"],["city","City"],["balance","Outstanding","money"],["status","Status","status"]),rows:[]},
-    purchase:{title:"Purchase Invoices",subtitle:"Material purchases allocated to projects and suppliers.",action:"New purchase invoice",
+    purchase:{title:"Purchase Invoice Drafts",subtitle:"Record supplier invoices for review. No inventory or payable posting yet.",action:"New draft invoice",
       columns:columns(["number","Invoice no."],["date","Date"],["supplier","Supplier"],["project","Project / site"],["material","Material"],["amount","Invoice value","money"],["balance","Balance","money"],["status","Status","status"]),rows:[]},
     purchaseReturns:{title:"Purchase Returns",subtitle:"Material returns to suppliers with linked purchase invoice references.",action:"New purchase return",
       columns:columns(["number","Return no."],["date","Date"],["supplier","Supplier"],["project","Project / site"],["reference","Purchase invoice"],["material","Material"],["qty","Return qty","number"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
