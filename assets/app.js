@@ -522,7 +522,7 @@ async function showPurchaseDraftForm() {
   }
 }
 
-async function showMoneyAccountForm() {
+function showMoneyAccountForm() {
   const page=state.page;
   if(!["cash","bank"].includes(page)||!canEdit(page))return;
   state.editId=null;
@@ -586,7 +586,7 @@ async function showMoneyTransferForm(account) {
   }catch(error){fields.textContent=error.message;submit.disabled=true;}
 }
 
-function showRaIssueForm(bill) {
+async function showRaIssueForm(bill) {
   if(state.page!=="sales" || state.user?.role!=="Admin" ||
      bill.status!=="Draft" || bill.amount<=0)return;
   state.editId=null;
