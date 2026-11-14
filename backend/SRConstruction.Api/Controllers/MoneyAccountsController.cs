@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -12,7 +13,8 @@ namespace SRConstruction.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/money-accounts")]
-public sealed class MoneyAccountsController(ConstructionDbContext db) : ControllerBase
+public sealed class MoneyAccountsController(
+    ConstructionDbContext db, StockPostingService posting) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<PagedResult<MoneyAccountResponse>>> List(
@@ -123,11 +125,15 @@ public sealed class MoneyAccountsController(ConstructionDbContext db) : Controll
     public async Task<IActionResult> ChangeStatus(
         int id, StatusRequest request, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
+        await posting.LockAsync($"SRMoney:{id}", cancellationToken);
         var account = await db.MoneyAccounts.FindAsync([id], cancellationToken);
         if (account is null)
             return NotFound();
         account.IsActive = request.IsActive;
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return NoContent();
     }
 
