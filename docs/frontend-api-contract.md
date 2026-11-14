@@ -143,3 +143,7 @@ In `#sales`, only Admin can use **Issue RA bill** on a positive-value Draft. The
 ### Sales Credit and Customer Billing Statement
 
 Admin can open an Issued RA Bill and use **Credit adjustment** to post a pre-tax partial/full credit note against its remaining open amount. The `#salesReturns` view lists posted credits from `GET /api/sales-credit-notes`. Customer Management details offer **Billing statement**, opening `#customerLedger` with the selected numeric Customer ID; the page reads `GET /api/customer-ledger?customerId=...` and shows issued RA debits and credit adjustments. This does not represent cash receipts, GST credit notes, stock returns or a balanced general ledger.
+
+### Cash and Bank Account Foundation
+
+The existing `#cash` and `#bank` screens now show real accounts from `/api/money-accounts?type=Cash|Bank` rather than placeholder cash/bank vouchers. Admin/Accountant can create opening accounts using the existing Bootstrap drawer, change active status and make internal transfers to another active account from account details. Transfer amount is validated by the server under account locks. The `#moneyTransfers` screen lists immutable internal transfer vouchers. No external bank action or payment reconciliation is performed.

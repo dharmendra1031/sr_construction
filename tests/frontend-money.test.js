@@ -1,0 +1,103 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const root = path.resolve(__dirname, "..");
+const context = vm.createContext({ window: {} });
+vm.runInContext(fs.readFileSync(path.join(root, "assets/data.js"), "utf8"), context);
+vm.runInContext(fs.readFileSync(path.join(root, "assets/api-contract.js"), "utf8"), context);
+const { SR_DATA, SR_API_CONTRACT: contract } = context.window;
+
+test("cash and bank screens map real balances without invented transactions", () => {
+  const response = {
+    items: [{
+      id: 10, code: "CASH-01", name: "Office Cash",
+      type: "Cash", bankName: "", accountLast4: "",
+      openingDate: "2026-11-01", openingBalance: 1200,
+      balance: 950, isActive: true, createdUtc: "2026-11-14T10:00:00Z"
+    }], total: 1, page: 1, pageSize: 20
+  };
+  const cash = contract.mapList("cash", response).items[0];
+  assert.equal(cash.balance, 950);
+  assert.equal(cash.opening, 1200);
+  assert.equal(cash.type, "Cash");
+  for (const column of SR_DATA.screens.cash.columns)
+    assert.ok(Object.hasOwn(cash, column.key), column.key);
+
+  const bank = contract.mapList("bank", {
+    ...response,
+    items: [{
+      ...response.items[0],
+      id: 11, type: "Bank", bankName: "Test Bank",
+      accountLast4: "1234", openingBalance: 3000, balance: 3250
+    }]
+  }).items[0];
+  assert.equal(bank.maskedAccount, "••••1234");
+  assert.equal(bank.balance, 3250);
+  assert.ok(!Object.hasOwn(bank, "accountNumber"));
+  for (const column of SR_DATA.screens.bank.columns)
+    assert.ok(Object.hasOwn(bank, column.key), column.key);
+});
+
+test("account requests use numeric account type and avoid storing full bank details", () => {
+  const cash = contract.createRequest("cash", {
+    code: " CASH-01 ", name: " Office Cash ",
+    openingDate: "2026-11-01", openingBalance: "1200"
+  });
+  assert.equal(cash.type, 1);
+  assert.equal(cash.bankName, "");
+  assert.equal(cash.openingBalance, 1200);
+
+  const bank = contract.createRequest("bank", {
+    code: " BANK-01 ", name: " Main Bank ",
+    bankName: " Test Bank ", accountLast4: "1234",
+    openingDate: "2026-11-01", openingBalance: "3000"
+  });
+  assert.equal(bank.type, 2);
+  assert.equal(bank.bankName, "Test Bank");
+  assert.equal(bank.accountLast4, "1234");
+  assert.ok(!Object.hasOwn(bank, "accountNumber"));
+  assert.equal(contract.routes.cash, "/api/money-accounts");
+  assert.equal(contract.routes.bank, "/api/money-accounts");
+});
+
+test("transfer voucher is one request, not two separate debits and credits", () => {
+  const req = contract.createRequest("moneyTransfers", {
+    fromAccountId: "10", toAccountId: "11",
+    reference: " TR-100 ", transferDate: "2026-11-14",
+    amount: "250.50", notes: " Office transfer "
+  });
+  assert.equal(req.fromAccountId, 10);
+  assert.equal(req.toAccountId, 11);
+  assert.equal(req.amount, 250.5);
+  assert.equal(req.reference, "TR-100");
+  assert.equal(req.notes, "Office transfer");
+
+  const row = contract.mapList("moneyTransfers", {
+    items: [{
+      id: 5, reference: "TR-100", transferDate: "2026-11-14",
+      fromAccountId: 10, fromAccountName: "Office Cash",
+      toAccountId: 11, toAccountName: "Main Bank",
+      amount: 250.5, notes: "Office transfer"
+    }], total: 1, page: 1, pageSize: 20
+  }).items[0];
+  assert.equal(row.from, "Office Cash");
+  assert.equal(row.to, "Main Bank");
+  assert.equal(row.amount, 250.5);
+  for (const column of SR_DATA.screens.moneyTransfers.columns)
+    assert.ok(Object.hasOwn(row, column.key), column.key);
+  assert.equal(contract.routes.moneyTransfers, "/api/money-transfers");
+});
+
+test("Bootstrap forms use shared API and display unreconciled transfer warning", () => {
+  const app = fs.readFileSync(path.join(root, "assets/app.js"), "utf8");
+  assert.doesNotThrow(() => new vm.Script(app));
+  assert.match(app, /showMoneyAccountForm/);
+  assert.match(app, /showMoneyTransferForm/);
+  assert.match(app, /api\.save\("moneyTransfers",payload\)/);
+  assert.match(app, /params\.type=page==="cash"\?"Cash":"Bank"/);
+  assert.match(app, /does not execute or reconcile a bank transfer/);
+  assert.match(app, /cash:\["Admin","Accountant"\]/);
+});

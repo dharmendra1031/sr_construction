@@ -55,6 +55,7 @@ public sealed class SqlServerIntegrationTests
             Assert.Contains("20261114001100_AddCustomerMaster", applied);
             Assert.Contains("20261114001200_AddRaBillIssues", applied);
             Assert.Contains("20261114001300_AddSalesCreditNotes", applied);
+            Assert.Contains("20261114001400_AddMoneyAccounts", applied);
 
             var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
             const string email = "sqladmin@srconstruction.test";
@@ -265,6 +266,53 @@ public sealed class SqlServerIntegrationTests
         Assert.Contains(results, x => x.StatusCode == HttpStatusCode.Created);
         Assert.Contains(results, x => x.StatusCode == HttpStatusCode.Conflict);
         Assert.Equal(5m, (await StockBalance(client, site.Id, material.Id)).Quantity);
+
+        var cashAccount = await Create<MoneyAccountResponse>(client,
+            "/api/money-accounts", new MoneyAccountRequest
+            {
+                Code = "SQL-CASH-01", Name = "SQL Office Cash",
+                Type = MoneyAccountType.Cash,
+                OpeningDate = new DateOnly(2026, 11, 1),
+                OpeningBalance = 100
+            });
+        var bankAccount = await Create<MoneyAccountResponse>(client,
+            "/api/money-accounts", new MoneyAccountRequest
+            {
+                Code = "SQL-BANK-01", Name = "SQL Company Bank",
+                Type = MoneyAccountType.Bank, BankName = "Test Bank",
+                AccountLast4 = "1234", OpeningDate = new DateOnly(2026, 11, 1),
+                OpeningBalance = 20
+            });
+        Assert.True(cashAccount.Id > 0 && bankAccount.Id > 0);
+        var firstTransfer = new MoneyTransferRequest
+        {
+            FromAccountId = cashAccount.Id, ToAccountId = bankAccount.Id,
+            Reference = "SQL-TR-001", TransferDate = new DateOnly(2026, 11, 14),
+            Amount = 80
+        };
+        var secondTransfer = new MoneyTransferRequest
+        {
+            FromAccountId = cashAccount.Id, ToAccountId = bankAccount.Id,
+            Reference = "SQL-TR-002", TransferDate = new DateOnly(2026, 11, 14),
+            Amount = 80
+        };
+        var transferResults = await Task.WhenAll(
+            client.PostAsJsonAsync("/api/money-transfers", firstTransfer),
+            client.PostAsJsonAsync("/api/money-transfers", secondTransfer));
+        Assert.Single(transferResults.Where(
+            x => x.StatusCode == HttpStatusCode.Created));
+        Assert.Single(transferResults.Where(
+            x => x.StatusCode == HttpStatusCode.Conflict));
+
+        var afterCash = await client.GetFromJsonAsync<MoneyAccountResponse>(
+            $"/api/money-accounts/{cashAccount.Id}");
+        var afterBank = await client.GetFromJsonAsync<MoneyAccountResponse>(
+            $"/api/money-accounts/{bankAccount.Id}");
+        Assert.NotNull(afterCash);
+        Assert.NotNull(afterBank);
+        Assert.Equal(20m, afterCash.Balance);
+        Assert.Equal(100m, afterBank.Balance);
+        Assert.Equal(120m, afterCash.Balance + afterBank.Balance);
     }
 
     private static async Task<T> Create<T>(
