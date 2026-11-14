@@ -215,7 +215,8 @@ public sealed class PurchaseInvoicesController(
 
     private static IQueryable<PurchaseInvoice> WithDetails(
         IQueryable<PurchaseInvoice> query) =>
-        query.Include(x => x.Receipt)
+        query.AsSplitQuery().Include(x => x.Payments)
+            .Include(x => x.Receipt)
             .Include(x => x.Supplier)
             .Include(x => x.Site).ThenInclude(x => x.Project)
             .Include(x => x.Lines).ThenInclude(x => x.Material);
@@ -235,6 +236,8 @@ public sealed class PurchaseInvoicesController(
             invoice.Site.Project.Name, invoice.InvoiceNumber,
             invoice.InvoiceDate, invoice.Notes,
             invoice.Receipt is null ? "Draft" : "Received",
-            lines.Sum(x => x.Amount), invoice.CreatedUtc, lines);
+            lines.Sum(x => x.Amount), invoice.CreatedUtc, lines,
+            invoice.Receipt is null ? null :
+                lines.Sum(x => x.Amount) - invoice.Payments.Sum(x => x.Amount));
     }
 }
