@@ -13,4 +13,5 @@ public sealed class PurchasePayment
     public int RecordedByUserId { get; set; }
 
     public PurchaseInvoice Invoice { get; set; } = null!;
+    public SupplierPaymentAllocation? Allocation { get; set; }
 }

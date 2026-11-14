@@ -25,6 +25,8 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<SalesCreditNote> SalesCreditNotes => Set<SalesCreditNote>();
     public DbSet<MoneyAccount> MoneyAccounts => Set<MoneyAccount>();
     public DbSet<MoneyTransfer> MoneyTransfers => Set<MoneyTransfer>();
+    public DbSet<CustomerReceipt> CustomerReceipts => Set<CustomerReceipt>();
+    public DbSet<SupplierPaymentAllocation> SupplierPaymentAllocations => Set<SupplierPaymentAllocation>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -287,6 +289,45 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<AppUser>().WithMany()
                 .HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CustomerReceipt>(entity =>
+        {
+            entity.ToTable("CustomerReceipts", table =>
+                table.HasCheckConstraint("CK_CustomerReceipts_Amount", "[Amount] > 0"));
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => x.Reference).IsUnique();
+            entity.HasIndex(x => x.RaBillIssueId);
+            entity.HasIndex(x => x.MoneyAccountId);
+            entity.Property(x => x.Reference).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.ReceiptDate).HasColumnType("date");
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.Notes).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.PostedUtc).HasColumnType("datetime2");
+            entity.HasOne(x => x.Issue).WithMany(x => x.Receipts)
+                .HasForeignKey(x => x.RaBillIssueId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Account).WithMany()
+                .HasForeignKey(x => x.MoneyAccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.PostedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SupplierPaymentAllocation>(entity =>
+        {
+            entity.ToTable("SupplierPaymentAllocations");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => x.PurchasePaymentId).IsUnique();
+            entity.HasIndex(x => x.MoneyAccountId);
+            entity.Property(x => x.AllocatedUtc).HasColumnType("datetime2");
+            entity.HasOne(x => x.Payment).WithOne(x => x.Allocation)
+                .HasForeignKey<SupplierPaymentAllocation>(x => x.PurchasePaymentId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Account).WithMany()
+                .HasForeignKey(x => x.MoneyAccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.AllocatedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<MoneyAccount>(entity =>

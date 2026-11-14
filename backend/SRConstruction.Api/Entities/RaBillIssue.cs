@@ -13,4 +13,5 @@ public sealed class RaBillIssue
     public RaBill RaBill { get; set; } = null!;
     public Customer Customer { get; set; } = null!;
     public List<SalesCreditNote> CreditNotes { get; set; } = [];
+    public List<CustomerReceipt> Receipts { get; set; } = [];
 }

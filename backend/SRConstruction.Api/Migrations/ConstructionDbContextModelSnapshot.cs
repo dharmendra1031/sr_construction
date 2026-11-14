@@ -238,6 +238,45 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             });
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.CustomerReceipt", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
+                .UseIdentityColumn();
+            entity.Property<decimal>("Amount").HasPrecision(18, 2)
+                .HasColumnType("decimal(18,2)");
+            entity.Property<int>("MoneyAccountId").HasColumnType("int");
+            entity.Property<string>("Notes").IsRequired().HasMaxLength(300)
+                .HasColumnType("nvarchar(300)");
+            entity.Property<int>("PostedByUserId").HasColumnType("int");
+            entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
+            entity.Property<int>("RaBillIssueId").HasColumnType("int");
+            entity.Property<DateOnly>("ReceiptDate").HasColumnType("date");
+            entity.Property<string>("Reference").IsRequired().HasMaxLength(100)
+                .HasColumnType("nvarchar(100)");
+            entity.HasKey("Id");
+            entity.HasIndex("MoneyAccountId");
+            entity.HasIndex("PostedByUserId");
+            entity.HasIndex("RaBillIssueId");
+            entity.HasIndex("Reference").IsUnique();
+            entity.ToTable("CustomerReceipts", table =>
+                table.HasCheckConstraint("CK_CustomerReceipts_Amount", "[Amount] > 0"));
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.SupplierPaymentAllocation", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
+                .UseIdentityColumn();
+            entity.Property<DateTime>("AllocatedUtc").HasColumnType("datetime2");
+            entity.Property<int>("AllocatedByUserId").HasColumnType("int");
+            entity.Property<int>("MoneyAccountId").HasColumnType("int");
+            entity.Property<int>("PurchasePaymentId").HasColumnType("int");
+            entity.HasKey("Id");
+            entity.HasIndex("AllocatedByUserId");
+            entity.HasIndex("MoneyAccountId");
+            entity.HasIndex("PurchasePaymentId").IsUnique();
+            entity.ToTable("SupplierPaymentAllocations");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.Customer", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
@@ -478,6 +517,37 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.ToTable("Sites");
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.CustomerReceipt", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.MoneyAccount", "Account")
+                .WithMany().HasForeignKey("MoneyAccountId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("PostedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.RaBillIssue", "Issue")
+                .WithMany("Receipts").HasForeignKey("RaBillIssueId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Account");
+            entity.Navigation("Issue");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.SupplierPaymentAllocation", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("AllocatedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.MoneyAccount", "Account")
+                .WithMany().HasForeignKey("MoneyAccountId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.PurchasePayment", "Payment")
+                .WithOne("Allocation")
+                .HasForeignKey("SRConstruction.Api.Entities.SupplierPaymentAllocation", "PurchasePaymentId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Account");
+            entity.Navigation("Payment");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.MoneyAccount", entity =>
         {
             entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
@@ -636,9 +706,15 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Navigation("Site");
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.PurchasePayment", entity =>
+        {
+            entity.Navigation("Allocation");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.RaBillIssue", entity =>
         {
             entity.Navigation("CreditNotes");
+            entity.Navigation("Receipts");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.RaBill", entity =>
