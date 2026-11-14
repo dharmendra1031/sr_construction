@@ -67,7 +67,7 @@ function details(r,s) {
   footer.querySelectorAll(".master-action").forEach(x=>x.remove());
   if(canEdit(state.page)){
     footer.insertAdjacentHTML("beforeend",`<button type="button" class="btn btn-outline-primary master-action" id="editRecord">Edit</button><button type="button" class="btn btn-outline-secondary master-action" id="statusRecord">${r.status==="Active"?"Deactivate":"Activate"}</button>`);
-    footer.querySelector("#editRecord").addEventListener("click",()=>{modal.hide();showForm(s,r);});
+    footer.querySelector("#editRecord").addEventListener("click",()=>{document.getElementById("detailModal").addEventListener("hidden.bs.modal",()=>showForm(s,r),{once:true});modal.hide();});
     footer.querySelector("#statusRecord").addEventListener("click",async()=>{
       const button=footer.querySelector("#statusRecord");button.disabled=true;
       try {

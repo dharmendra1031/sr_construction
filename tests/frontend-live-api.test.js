@@ -68,3 +68,12 @@ test("frontend loads API adapters before app and does not persist tokens",()=>{
   assert.match(html,/id="loginForm"/);
   assert.match(html,/id="appShell" hidden/);
 });
+
+test("frontend JavaScript parses and hides preview transactions",()=>{
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  const clientCode=fs.readFileSync(path.join(root,"assets/api-client.js"),"utf8");
+  assert.doesNotThrow(()=>new vm.Script(app));
+  assert.doesNotThrow(()=>new vm.Script(clientCode));
+  assert.match(app,/Object\.values\(screens\)\.forEach\(screen=>\{screen\.rows=\[\]\}\)/);
+  assert.match(app,/Module not available yet/);
+});
