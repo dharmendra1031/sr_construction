@@ -10,7 +10,7 @@ namespace SRConstruction.Api.Controllers;
 
 [Authorize]
 [ApiController]
-[Route("api/suppliers")]
+[Route("api/customers")]
 public sealed class CustomersController(ConstructionDbContext db) : ControllerBase
 {
     [HttpGet]

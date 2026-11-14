@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace SRConstruction.Api.Contracts;
 
-public sealed class SupplierRequest
+public sealed class CustomerRequest
 {
     [Required, MaxLength(30)]
     public string Code { get; set; } = "";
@@ -20,7 +20,7 @@ public sealed class SupplierRequest
     public string City { get; set; } = "";
 }
 
-public sealed record SupplierResponse(
+public sealed record CustomerResponse(
     int Id, string Code, string Name, string ContactName,
     string Phone, string City, bool IsActive,
     decimal? ReceivableBalance);
