@@ -179,6 +179,21 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             });
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.Customer", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
+                .UseIdentityColumn();
+            entity.Property<string>("Code").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+            entity.Property<string>("Name").IsRequired().HasMaxLength(150).HasColumnType("nvarchar(150)");
+            entity.Property<string>("ContactName").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
+            entity.Property<string>("Phone").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+            entity.Property<string>("City").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+            entity.Property<bool>("IsActive").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(true);
+            entity.HasKey("Id");
+            entity.HasIndex("Code").IsUnique();
+            entity.ToTable("Customers");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.Supplier", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
