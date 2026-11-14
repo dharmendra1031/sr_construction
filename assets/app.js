@@ -8,7 +8,7 @@ const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maxim
 const number=new Intl.NumberFormat("en-IN",{maximumFractionDigits:2});
 const api=window.SR_API, contract=window.SR_API_CONTRACT;
 const liveScreens=new Set(Object.keys(contract.routes));
-const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null};
+const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,historyFrom:"",historyTo:""};
 let requestVersion=0, searchTimer;
 Object.values(screens).forEach(screen=>{screen.rows=[]});
 const labels=new Map(data.groups.flatMap(g=>g.items.map(item=>[item[0],{group:g.label,label:item[1]}])));
@@ -44,16 +44,26 @@ function table() {
 }
 function list() {
   const s=screens[state.page], report=["opening","valuation","adjustment","siteIssues","purchaseReturns","purchasePayments","supplierOutstanding"].includes(state.page);
-  const filters=["purchase","supplierOutstanding","sales"].includes(state.page)
-    ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="purchase"?"Invoice no. or supplier":state.page==="sales"?"RA bill no. or project":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="purchase"?"Draft and received invoices":state.page==="sales"?"Measurement drafts only — no customer ledger posting":"Received invoices less recorded payments"}</span>`
+  const filters=["purchase","supplierOutstanding","sales","purchaseHistory"].includes(state.page)
+    ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="purchase"?"Invoice no. or supplier":state.page==="sales"?"RA bill no. or project":state.page==="purchaseHistory"?"Invoice, supplier or material":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="purchase"?"Draft and received invoices":state.page==="sales"?"Measurement drafts only — no customer ledger posting":state.page==="purchaseHistory"?"Received material lines only · returns netted":"Received invoices less recorded payments"}</span>`
     : report
     ? `<span class="text-secondary small">${({opening:"Posted opening entries — one per site and material",valuation:"Current stock after adjustments and issues — opening unit cost",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",purchasePayments:"Supplier payment records, without bank ledger posting",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
     : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="Inactive" ${state.status==="Inactive"?"selected":""}>Inactive</option></select>`;
-  content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar">${filters}<div class="toolbar-spacer"></div><span class="toolbar-info">Live database records</span></div><div id="results"></div></section>`;
+  const dateFilters=state.page==="purchaseHistory"
+    ? `<label class="small text-secondary">From <input type="date" class="form-control form-control-sm" id="historyFrom" value="${e(state.historyFrom)}"></label><label class="small text-secondary">To <input type="date" class="form-control form-control-sm" id="historyTo" value="${e(state.historyTo)}"></label>`
+    : "";
+  content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar">${filters}${dateFilters}<div class="toolbar-spacer"></div><span class="toolbar-info">Live database records</span></div><div id="results"></div></section>`;
   document.getElementById("tableSearch")?.addEventListener("input",event=>{
     state.query=event.target.value;state.current=1;
     clearTimeout(searchTimer);searchTimer=setTimeout(loadMaster,300);
   });
+  for(const [id,key] of [["historyFrom","historyFrom"],["historyTo","historyTo"]]){
+    document.getElementById(id)?.addEventListener("change",event=>{
+      state[key]=event.target.value;
+      state.current=1;
+      loadMaster();
+    });
+  }
   document.getElementById("statusFilter")?.addEventListener("change",event=>{
     state.status=event.target.value;state.current=1;loadMaster();
   });
@@ -78,13 +88,17 @@ function details(r,s) {
     document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
       `<h3 class="h6 mt-4">Invoice lines</h3><div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Material</th><th>Quantity</th><th>Returned</th><th>Returnable</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${r.lines.map(line=>`<tr><td>${e(line.materialName)} (${e(line.unit)})</td><td>${number.format(line.quantity)}</td><td>${number.format(line.returnedQuantity||0)}</td><td>${number.format(line.returnableQuantity??line.quantity)}</td><td>${money.format(line.unitPrice)}</td><td>${money.format(line.amount)}</td></tr>`).join("")}</tbody></table></div><p class="text-secondary small">${r.status==="Draft"?"Draft — no material receipt or supplier payable posted.":"Received — stock and supplier payable updated. Returns: "+money.format(r.returnedAmount)} Cash/bank ledger posting is not yet available.</p>`);
   }
+  if(state.page==="purchaseHistory"){
+    document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
+      `<p class="small text-secondary mt-3">Gross material value: ${money.format(r.gross)}. Returned: ${money.format(r.returnedAmount)}. Net: ${money.format(r.amount)}. Amount is based on the supplier invoice rate, not a cash ledger.</p>`);
+  }
   if(state.page==="sales" && Array.isArray(r.lines)){
     document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
       `<p class="small text-secondary mt-3">Period: ${e(r.periodStart)} to ${e(r.periodEnd)}</p><h3 class="h6">Measured work</h3><div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${r.lines.map(line=>`<tr><td>${e(line.description)}</td><td>${number.format(line.quantity)}</td><td>${e(line.unit)}</td><td>${money.format(line.rate)}</td><td>${money.format(line.amount)}</td></tr>`).join("")}</tbody></table></div><p class="text-secondary small">Draft only. No certification, customer receivable, tax or account journal has been posted.</p>`);
   }
   const footer=document.querySelector("#detailModal .modal-footer");
   footer.querySelectorAll(".master-action").forEach(x=>x.remove());
-  if(["projects","sites","items","suppliers"].includes(state.page) && canEdit(state.page)){
+  if(["projects","sites","items","suppliers","customers"].includes(state.page) && canEdit(state.page)){
     footer.insertAdjacentHTML("beforeend",`<button type="button" class="btn btn-outline-primary master-action" id="editRecord">Edit</button><button type="button" class="btn btn-outline-secondary master-action" id="statusRecord">${r.status==="Active"?"Deactivate":"Activate"}</button>`);
     footer.querySelector("#editRecord").addEventListener("click",()=>{document.getElementById("detailModal").addEventListener("hidden.bs.modal",()=>showForm(s,r),{once:true});modal.hide();});
     footer.querySelector("#statusRecord").addEventListener("click",async()=>{
@@ -134,7 +148,7 @@ function details(r,s) {
   modal.show();
 }
 function showForm(s,row=null) {
-  if(!s || !["projects","sites","items","suppliers"].includes(state.page) || !canEdit(state.page))return;
+  if(!s || !["projects","sites","items","suppliers","customers"].includes(state.page) || !canEdit(state.page))return;
   state.editId=row?.id||null;
   document.querySelector(".form-preview-message").textContent="Master changes are saved to SQL Server.";
   const key=state.page;
@@ -142,7 +156,8 @@ function showForm(s,row=null) {
     projects:["code","name","client","location","manager","budget","progress"],
     sites:["projectId","code","site","location","supervisor","stage"],
     items:["code","name","category","unit","rate","min"],
-    suppliers:["code","name","contact","phone","city"]
+    suppliers:["code","name","contact","phone","city"],
+    customers:["code","name","contact","phone","city"]
   }[key];
   const labelsMap={projectId:"Project",min:"Reorder level",budget:"Contract value",progress:"Progress (%)"};
   document.getElementById("recordDrawerGroup").textContent=s.title;
@@ -152,7 +167,7 @@ function showForm(s,row=null) {
     const column=s.columns.find(c=>c.key===name);
     const numeric=["budget","progress","rate","min"].includes(name);
     const required=!["contact","phone","city"].includes(name);
-    const max=name==="code"?30:name==="category"?80:name==="unit"?30:name==="location"?200:150;
+    const max=name==="code"||name==="unit"?30:name==="category"?80:name==="location"?200:name==="contact"?120:name==="phone"?20:name==="city"?100:150;
     return `<div class="${numeric?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" ${name==="progress"?'max="100"':""}`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"></div>`;
   }).join("");
   const form=document.getElementById("recordForm");form.reset();
@@ -171,13 +186,13 @@ function render() {
   const next=page==="overview"||screens[page]?page:"overview";
   if(state.page!==next){
     requestVersion++;
-    state.page=next;state.query="";state.status="";state.current=1;
+    state.page=next;state.query="";state.status="";state.current=1;state.historyFrom="";state.historyTo="";
     state.total=0;state.loading=false;state.error="";
   }
   renderNavigation();
   document.getElementById("topbarLocation").textContent=labels.get(next)?`${labels.get(next).group} / ${labels.get(next).label}`:"Workspace / Overview";
   document.title=(labels.get(next)?.label||"Overview")+" | SR Construction";
-  document.querySelector(".topbar-project").hidden=!["sites","opening","valuation","adjustment","siteIssues","purchase","sales"].includes(next);
+  document.querySelector(".topbar-project").hidden=!["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales"].includes(next);
   if(next==="overview")overview();
   else if(liveScreens.has(next)){list();loadMaster();}
   else content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">${e(labels.get(next)?.group||"Workspace")}</div><h1 class="page-title">${e(screens[next].title)}</h1></div></div><section class="panel p-4"><h2 class="h6">Module not available yet</h2><p class="text-secondary mb-0">This module has no live posting API. Demo transactions and financial balances are intentionally hidden.</p></section>`;
@@ -190,6 +205,7 @@ function canEdit(page) {
     sites:["Admin","ProjectManager"],
     items:["Admin","ProjectManager","StoreKeeper"],
     suppliers:["Admin","Accountant"],
+    customers:["Admin","Accountant"],
     opening:["Admin","StoreKeeper"],
     adjustment:["Admin","StoreKeeper"],
     siteIssues:["Admin","StoreKeeper"],
@@ -232,7 +248,9 @@ async function loadMaster() {
   const params={page:state.current,pageSize:20};
   if(state.query.trim())params.search=state.query.trim();
   if(state.status)params.active=state.status==="Active";
-  if(["sites","opening","valuation","adjustment","siteIssues","purchase","sales"].includes(page)&&state.project)params.projectId=Number(state.project);
+  if(page==="purchaseHistory"&&state.historyFrom)params.fromDate=state.historyFrom;
+  if(page==="purchaseHistory"&&state.historyTo)params.toDate=state.historyTo;
+  if(["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales"].includes(page)&&state.project)params.projectId=Number(state.project);
   try {
     const result=contract.mapList(page,await api.list(page,params));
     if(version!==requestVersion||state.page!==page)return;

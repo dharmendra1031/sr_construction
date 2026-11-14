@@ -7,6 +7,8 @@
     sites: "/api/sites",
     items: "/api/materials",
     suppliers: "/api/suppliers",
+    customers: "/api/customers",
+    purchaseHistory: "/api/purchase-history",
     opening: "/api/opening-stock",
     valuation: "/api/stock/balances",
     adjustment: "/api/stock-adjustments",
@@ -52,6 +54,32 @@
       city: item.city,
       balance: item.outstandingBalance,
       status: status(item.isActive)
+    }),
+    customers: item => ({
+      id: item.id,
+      code: item.code,
+      name: item.name,
+      contact: item.contactName,
+      phone: item.phone,
+      city: item.city,
+      balance: item.receivableBalance,
+      status: status(item.isActive)
+    }),
+    purchaseHistory: item => ({
+      id: item.id,
+      invoiceId: item.purchaseInvoiceId,
+      number: item.invoiceNumber,
+      date: item.invoiceDate,
+      supplier: item.supplierName,
+      material: item.materialName + " (" + item.unit + ")",
+      project: item.projectName + " / " + item.siteName,
+      qty: item.netQuantity,
+      returned: item.returnedQuantity,
+      rate: item.unitPrice,
+      gross: item.grossAmount,
+      returnedAmount: item.returnedAmount,
+      amount: item.netAmount,
+      status: "Received"
     }),
     opening: item => ({
       id: item.id,
@@ -188,6 +216,13 @@
       location: fields.location,
       supervisorName: fields.supervisor,
       workStage: fields.stage
+    }),
+    customers: fields => ({
+      code: fields.code,
+      name: fields.name,
+      contactName: fields.contact || "",
+      phone: fields.phone || "",
+      city: fields.city || ""
     }),
     suppliers: fields => ({
       code: fields.code,
