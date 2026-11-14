@@ -200,7 +200,7 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
     private static IQueryable<RaBill> WithDetails(IQueryable<RaBill> query) =>
         query.Include(x => x.Project).Include(x => x.Lines).Include(x => x.Issue);
 
-    private static RaBillResponse Map(RaBill bill)
+    internal static RaBillResponse Map(RaBill bill)
     {
         var lines = bill.Lines.OrderBy(x => x.Id)
             .Select(x => new RaBillLineResponse(
