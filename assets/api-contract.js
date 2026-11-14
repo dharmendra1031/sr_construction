@@ -20,7 +20,10 @@
     sales: "/api/ra-bills",
     salesHistory: "/api/sales-history",
     salesReturns: "/api/sales-credit-notes",
-    customerLedger: "/api/customer-ledger"
+    customerLedger: "/api/customer-ledger",
+    cash: "/api/money-accounts",
+    bank: "/api/money-accounts",
+    moneyTransfers: "/api/money-transfers"
   });
 
   const status = active => active ? "Active" : "Inactive";
@@ -164,6 +167,37 @@
       amount: item.amount,
       status: "Posted"
     }),
+    cash: item => ({
+      id: item.id,
+      code: item.code,
+      name: item.name,
+      openingDate: item.openingDate,
+      opening: item.openingBalance,
+      balance: item.balance,
+      status: status(item.isActive),
+      type: item.type
+    }),
+    bank: item => ({
+      id: item.id,
+      code: item.code,
+      name: item.name,
+      bankName: item.bankName,
+      maskedAccount: item.accountLast4 ? "••••" + item.accountLast4 : "—",
+      openingDate: item.openingDate,
+      opening: item.openingBalance,
+      balance: item.balance,
+      status: status(item.isActive),
+      type: item.type
+    }),
+    moneyTransfers: item => ({
+      id: item.id,
+      reference: item.reference,
+      date: item.transferDate,
+      from: item.fromAccountName,
+      to: item.toAccountName,
+      amount: item.amount,
+      status: "Posted"
+    }),
     customerLedger: item => ({
       id: item.type + "-" + item.id,
       date: item.date,
@@ -262,6 +296,32 @@
       contactName: fields.contact || "",
       phone: fields.phone || "",
       city: fields.city || ""
+    }),
+    cash: fields => ({
+      code: fields.code.trim(),
+      name: fields.name.trim(),
+      type: 1,
+      bankName: "",
+      accountLast4: "",
+      openingDate: fields.openingDate,
+      openingBalance: Number(fields.openingBalance)
+    }),
+    bank: fields => ({
+      code: fields.code.trim(),
+      name: fields.name.trim(),
+      type: 2,
+      bankName: fields.bankName.trim(),
+      accountLast4: (fields.accountLast4 || "").trim(),
+      openingDate: fields.openingDate,
+      openingBalance: Number(fields.openingBalance)
+    }),
+    moneyTransfers: fields => ({
+      fromAccountId: Number(fields.fromAccountId),
+      toAccountId: Number(fields.toAccountId),
+      reference: fields.reference.trim(),
+      transferDate: fields.transferDate,
+      amount: Number(fields.amount),
+      notes: (fields.notes || "").trim()
     }),
     salesReturns: fields => ({
       raBillId: Number(fields.raBillId),

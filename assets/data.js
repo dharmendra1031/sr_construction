@@ -34,10 +34,12 @@
       columns:columns(["number","Credit note"],["date","Date"],["customer","Client"],["project","Project"],["reference","Invoice"],["reason","Reason"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
     salesHistory:{title:"Sales History",subtitle:"Issued RA bill register only. Customer payments and tax treatment pending.",action:null,
       columns:columns(["number","RA bill no."],["date","Bill date"],["customer","Customer"],["project","Project"],["description","Measured work"],["amount","Issued amount","money"],["status","Status","status"]),rows:[]},
-    cash:{title:"Cash Account",subtitle:"Site petty cash and head-office cash balances.",action:"Record cash voucher",
-      columns:columns(["number","Voucher"],["date","Date"],["account","Cash account"],["description","Narration"],["project","Project / site"],["receipt","Cash in","money"],["payment","Cash out","money"],["balance","Balance","money"]),rows:[]},
-    bank:{title:"Bank Account",subtitle:"Bank-ledger register with payment references and running balances.",action:"Record bank transaction",
-      columns:columns(["number","Reference"],["date","Date"],["account","Bank account"],["description","Narration"],["project","Project"],["receipt","Credit","money"],["payment","Debit","money"],["balance","Balance","money"]),rows:[]},
+    cash:{title:"Cash Accounts",subtitle:"Cash account opening balances and internal transfers only.",action:"Add cash account",
+      columns:columns(["code","Code"],["name","Cash account"],["openingDate","Opening date"],["opening","Opening balance","money"],["balance","Current balance","money"],["status","Status","status"]),rows:[]},
+    bank:{title:"Bank Accounts",subtitle:"Bank opening balances and internal transfers; not a reconciled bank statement.",action:"Add bank account",
+      columns:columns(["code","Code"],["name","Account name"],["bankName","Bank"],["maskedAccount","Account last 4"],["opening","Opening balance","money"],["balance","Current balance","money"],["status","Status","status"]),rows:[]},
+    moneyTransfers:{title:"Internal Transfers",subtitle:"Cash-to-bank, bank-to-cash and between active accounts; no external reconciliation.",action:null,
+      columns:columns(["reference","Transfer reference"],["date","Date"],["from","From account"],["to","To account"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
     customerLedger:{title:"Customer Billing Statement",subtitle:"Issued RA bills and credit notes only; customer receipts and tax ledger pending.",action:null,
       columns:columns(["date","Date"],["number","Document"],["customer","Client"],["project","Project"],["description","Transaction"],["debit","Debit","money"],["credit","Credit","money"],["balance","Balance","money"]),rows:[]},
     supplierLedger:{title:"Supplier Ledger",subtitle:"Supplier-wise invoice charges, payments and current outstanding.",action:null,
@@ -54,7 +56,7 @@
     {label:"Inventory",items:[["items","Material / Item Master","bi-box-seam"],["opening","Opening Stock","bi-box-arrow-in-down"],["adjustment","Stock Adjustment","bi-sliders"],["valuation","Stock Valuation","bi-bar-chart-line"],["siteIssues","Site Material Issues","bi-box-arrow-right"]]},
     {label:"Purchase",items:[["suppliers","Supplier Management","bi-truck"],["purchase","Purchase Invoices","bi-receipt"],["purchaseReturns","Purchase Returns","bi-arrow-return-left"],["purchasePayments","Purchase Payments","bi-wallet2"],["supplierOutstanding","Supplier Outstanding","bi-hourglass-split"],["purchaseHistory","Purchase History","bi-clock-history"]]},
     {label:"Sales & Billing",items:[["customers","Customer Management","bi-people"],["sales","Sales Invoices / RA Bills","bi-file-earmark-text"],["salesReturns","Credit Notes","bi-arrow-counterclockwise"],["salesHistory","Sales History","bi-journal-text"]]},
-    {label:"Accounts",items:[["cash","Cash Account","bi-cash-stack"],["bank","Bank Account","bi-bank"],["customerLedger","Customer Ledger","bi-journal-bookmark"],["supplierLedger","Supplier Ledger","bi-journal-check"],["dayBook","Day Book","bi-calendar3"],["outstanding","Outstanding Report","bi-clipboard-data"]]}
+    {label:"Accounts",items:[["cash","Cash Account","bi-cash-stack"],["bank","Bank Account","bi-bank"],["moneyTransfers","Internal Transfers","bi-arrow-left-right"],["customerLedger","Customer Ledger","bi-journal-bookmark"],["supplierLedger","Supplier Ledger","bi-journal-check"],["dayBook","Day Book","bi-calendar3"],["outstanding","Outstanding Report","bi-clipboard-data"]]}
   ];
   window.SR_DATA={groups,screens};
 })();
