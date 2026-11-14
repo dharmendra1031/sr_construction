@@ -1,0 +1,166 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using SRConstruction.Api.Contracts;
+using SRConstruction.Api.Data;
+using SRConstruction.Api.Entities;
+using SRConstruction.Api.Services;
+
+namespace SRConstruction.Api.Controllers;
+
+[ApiController]
+[Authorize]
+[Route("api/money-accounts")]
+public sealed class MoneyAccountsController(ConstructionDbContext db) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<PagedResult<MoneyAccountResponse>>> List(
+        [FromQuery] MoneyAccountType? type, [FromQuery] string? search,
+        [FromQuery] bool? active, [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
+    {
+        if (page < 1 || pageSize is < 1 or > 100 ||
+            (type.HasValue && !Enum.IsDefined(type.Value)))
+            return BadRequest("Invalid filters or pagination.");
+
+        var query = db.MoneyAccounts.AsNoTracking();
+        if (type.HasValue)
+            query = query.Where(x => x.Type == type.Value);
+        if (active.HasValue)
+            query = query.Where(x => x.IsActive == active.Value);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x => x.Code.Contains(term) ||
+                                     x.Name.Contains(term) ||
+                                     x.BankName.Contains(term));
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+        var accounts = await query.OrderBy(x => x.Code).ThenBy(x => x.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .ToListAsync(cancellationToken);
+        var balances = await MoneyAccountBalance.ReadAsync(
+            db, accounts, cancellationToken);
+        return Ok(new PagedResult<MoneyAccountResponse>(
+            accounts.Select(x => Map(x, balances[x.Id])).ToList(),
+            total, page, pageSize));
+    }
+
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<MoneyAccountResponse>> Get(
+        int id, CancellationToken cancellationToken)
+    {
+        var account = await db.MoneyAccounts.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (account is null)
+            return NotFound();
+        var balances = await MoneyAccountBalance.ReadAsync(
+            db, [account], cancellationToken);
+        return Ok(Map(account, balances[id]));
+    }
+
+    [Authorize(Roles = UserRoles.SupplierEditors)]
+    [HttpPost]
+    public async Task<ActionResult<MoneyAccountResponse>> Create(
+        MoneyAccountRequest request, CancellationToken cancellationToken)
+    {
+        if (!Enum.IsDefined(request.Type) ||
+            request.OpeningDate == default ||
+            string.IsNullOrWhiteSpace(request.Code) ||
+            string.IsNullOrWhiteSpace(request.Name) ||
+            request.OpeningBalance != decimal.Round(request.OpeningBalance, 2))
+            return BadRequest("Valid type, code, name, opening date and two-decimal amount are required.");
+
+        if (request.Type == MoneyAccountType.Bank &&
+            (string.IsNullOrWhiteSpace(request.BankName) ||
+             (request.AccountLast4.Length != 0 && request.AccountLast4.Length != 4)))
+            return BadRequest("Bank name is required, with optional last four account digits.");
+
+        if (request.Type == MoneyAccountType.Cash &&
+            (!string.IsNullOrWhiteSpace(request.BankName) ||
+             !string.IsNullOrWhiteSpace(request.AccountLast4)))
+            return BadRequest("Cash accounts cannot contain bank details.");
+
+        var code = request.Code.Trim().ToUpperInvariant();
+        if (await db.MoneyAccounts.AnyAsync(x => x.Code == code, cancellationToken))
+            return Conflict("Account code already exists.");
+
+        var userId = StockPostingService.GetUserId(User);
+        if (userId is null)
+            return Unauthorized();
+
+        var account = new MoneyAccount
+        {
+            Code = code, Name = request.Name.Trim(), Type = request.Type,
+            BankName = request.Type == MoneyAccountType.Bank
+                ? request.BankName.Trim() : "",
+            AccountLast4 = request.Type == MoneyAccountType.Bank
+                ? request.AccountLast4 : "",
+            OpeningDate = request.OpeningDate,
+            OpeningBalance = request.OpeningBalance,
+            CreatedByUserId = userId.Value,
+            CreatedUtc = DateTime.UtcNow
+        };
+        db.MoneyAccounts.Add(account);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            return Conflict("Account code already exists.");
+        }
+
+        return CreatedAtAction(nameof(Get),
+            new { id = account.Id }, Map(account, account.OpeningBalance));
+    }
+
+    [Authorize(Roles = UserRoles.SupplierEditors)]
+    [HttpPatch("{id:int}/status")]
+    public async Task<IActionResult> ChangeStatus(
+        int id, StatusRequest request, CancellationToken cancellationToken)
+    {
+        var account = await db.MoneyAccounts.FindAsync([id], cancellationToken);
+        if (account is null)
+            return NotFound();
+        account.IsActive = request.IsActive;
+        await db.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    internal static MoneyAccountResponse Map(MoneyAccount item, decimal balance) =>
+        new(item.Id, item.Code, item.Name, item.Type.ToString(),
+            item.BankName, item.AccountLast4, item.OpeningDate,
+            item.OpeningBalance, balance, item.IsActive, item.CreatedUtc);
+}
+
+internal static class MoneyAccountBalance
+{
+    internal static async Task<Dictionary<int, decimal>> ReadAsync(
+        ConstructionDbContext db, IReadOnlyCollection<MoneyAccount> accounts,
+        CancellationToken cancellationToken)
+    {
+        var ids = accounts.Select(x => x.Id).ToArray();
+        var balances = accounts.ToDictionary(x => x.Id, x => x.OpeningBalance);
+        if (ids.Length == 0)
+            return balances;
+
+        var transfers = await db.MoneyTransfers.AsNoTracking()
+            .Where(x => ids.Contains(x.FromAccountId) ||
+                        ids.Contains(x.ToAccountId))
+            .Select(x => new { x.FromAccountId, x.ToAccountId, x.Amount })
+            .ToListAsync(cancellationToken);
+
+        foreach (var transfer in transfers)
+        {
+            if (balances.ContainsKey(transfer.FromAccountId))
+                balances[transfer.FromAccountId] -= transfer.Amount;
+            if (balances.ContainsKey(transfer.ToAccountId))
+                balances[transfer.ToAccountId] += transfer.Amount;
+        }
+        return balances;
+    }
+}
