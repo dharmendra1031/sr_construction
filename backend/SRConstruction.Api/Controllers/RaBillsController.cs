@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -12,7 +13,7 @@ namespace SRConstruction.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/ra-bills")]
-public sealed class RaBillsController(ConstructionDbContext db) : ControllerBase
+public sealed class RaBillsController(ConstructionDbContext db, StockPostingService posting) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<PagedResult<RaBillResponse>>> List(
@@ -120,8 +121,84 @@ public sealed class RaBillsController(ConstructionDbContext db) : ControllerBase
         return CreatedAtAction(nameof(Get), new { id = bill.Id }, Map(bill));
     }
 
+
+    [Authorize(Roles = UserRoles.Admin)]
+    [HttpPost("{id:int}/issue")]
+    public async Task<ActionResult<RaBillIssueResponse>> Issue(
+        int id, RaBillIssueRequest request, CancellationToken cancellationToken)
+    {
+        if (!request.MeasurementVerified)
+            return BadRequest("Confirm the measured work before issuing this bill.");
+
+        var userId = StockPostingService.GetUserId(User);
+        if (userId is null)
+            return Unauthorized();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
+        await posting.LockAsync($"SRRaBill:{id}", cancellationToken);
+
+        var bill = await db.RaBills.Include(x => x.Project)
+            .Include(x => x.Lines).Include(x => x.Issue)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (bill is null)
+            return NotFound();
+        if (bill.Issue is not null)
+            return Conflict("RA bill has already been issued.");
+        if (!bill.Project.IsActive)
+            return Conflict("Project is inactive.");
+
+        var customer = await db.Customers.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == request.CustomerId, cancellationToken);
+        if (customer is null)
+            return BadRequest("Customer does not exist.");
+        if (!customer.IsActive)
+            return Conflict("Customer is inactive.");
+
+        var amount = bill.Lines.Sum(x => decimal.Round(x.Quantity * x.Rate, 2,
+            MidpointRounding.AwayFromZero));
+        if (amount <= 0)
+            return Conflict("RA bill must contain billable measured work.");
+
+        var issue = new RaBillIssue
+        {
+            RaBillId = id,
+            CustomerId = customer.Id,
+            CustomerName = customer.Name,
+            Amount = amount,
+            IssuedUtc = DateTime.UtcNow,
+            IssuedByUserId = userId.Value
+        };
+        db.RaBillIssues.Add(issue);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            return Conflict("RA bill has already been issued.");
+        }
+
+        return CreatedAtAction(nameof(GetIssue), new { id = issue.Id },
+            new RaBillIssueResponse(issue.Id, id, issue.CustomerId,
+                issue.CustomerName, issue.Amount, issue.IssuedUtc));
+    }
+
+    [HttpGet("issues/{id:int}")]
+    public async Task<ActionResult<RaBillIssueResponse>> GetIssue(
+        int id, CancellationToken cancellationToken)
+    {
+        var issue = await db.RaBillIssues.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        return issue is null ? NotFound() : Ok(new RaBillIssueResponse(
+            issue.Id, issue.RaBillId, issue.CustomerId,
+            issue.CustomerName, issue.Amount, issue.IssuedUtc));
+    }
+
     private static IQueryable<RaBill> WithDetails(IQueryable<RaBill> query) =>
-        query.Include(x => x.Project).Include(x => x.Lines);
+        query.Include(x => x.Project).Include(x => x.Lines).Include(x => x.Issue);
 
     private static RaBillResponse Map(RaBill bill)
     {
@@ -134,7 +211,10 @@ public sealed class RaBillsController(ConstructionDbContext db) : ControllerBase
         return new RaBillResponse(
             bill.Id, bill.ProjectId, bill.Project.Name,
             bill.Project.ClientName, bill.BillNumber, bill.BillDate,
-            bill.PeriodStart, bill.PeriodEnd, bill.Notes, "Draft",
-            lines.Sum(x => x.Amount), bill.CreatedUtc, lines);
+            bill.PeriodStart, bill.PeriodEnd, bill.Notes,
+            bill.Issue is null ? "Draft" : "Issued",
+            lines.Sum(x => x.Amount), bill.CreatedUtc, lines,
+            bill.Issue?.CustomerId, bill.Issue?.CustomerName,
+            bill.Issue?.IssuedUtc);
     }
 }
