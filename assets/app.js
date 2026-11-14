@@ -8,7 +8,7 @@ const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maxim
 const number=new Intl.NumberFormat("en-IN",{maximumFractionDigits:2});
 const api=window.SR_API, contract=window.SR_API_CONTRACT;
 const liveScreens=new Set(Object.keys(contract.routes));
-const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:""};
+const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null};
 let requestVersion=0, searchTimer;
 Object.values(screens).forEach(screen=>{screen.rows=[]});
 const labels=new Map(data.groups.flatMap(g=>g.items.map(item=>[item[0],{group:g.label,label:item[1]}])));
@@ -43,11 +43,11 @@ function table() {
   }));
 }
 function list() {
-  const s=screens[state.page], report=["opening","valuation","adjustment","siteIssues","purchaseReturns","purchasePayments","supplierOutstanding","customerLedger"].includes(state.page);
+  const s=screens[state.page], report=["opening","valuation","adjustment","siteIssues","purchaseReturns","purchasePayments","supplierOutstanding","customerLedger","moneyTransfers"].includes(state.page);
   const filters=["purchase","supplierOutstanding","sales","salesHistory","purchaseHistory","salesReturns"].includes(state.page)
     ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="purchase"?"Invoice no. or supplier":["sales","salesHistory"].includes(state.page)?"RA bill no. or project or customer":state.page==="purchaseHistory"?"Invoice, supplier or material":state.page==="salesReturns"?"Credit or RA bill":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="purchase"?"Draft and received invoices":state.page==="sales"?"Draft and issued RA bills — no tax or customer ledger":state.page==="salesHistory"?"Issued RA bills only · no customer payments recorded":state.page==="purchaseHistory"?"Received material lines only · returns netted":state.page==="salesReturns"?"Pre-tax credit adjustments only":"Received invoices less recorded payments"}</span>`
     : report
-    ? `<span class="text-secondary small">${({opening:"Posted opening entries — one per site and material",valuation:"Current stock after adjustments and issues — opening unit cost",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",customerLedger:"Customer: "+state.ledgerCustomerName+" · issued work less credit notes (no receipts)",purchasePayments:"Supplier payment records, without bank ledger posting",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
+    ? `<span class="text-secondary small">${({opening:"Posted opening entries — one per site and material",valuation:"Current stock after adjustments and issues — opening unit cost",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",customerLedger:"Customer: "+state.ledgerCustomerName+" · issued work less credit notes (no receipts)",purchasePayments:"Supplier payment records, without bank ledger posting",moneyTransfers:"Only internal account transfers — no external reconciliation",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
     : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="Inactive" ${state.status==="Inactive"?"selected":""}>Inactive</option></select>`;
   const dateFilters=["purchaseHistory","salesHistory"].includes(state.page)
     ? `<label class="small text-secondary">From <input type="date" class="form-control form-control-sm" id="historyFrom" value="${e(state.historyFrom)}"></label><label class="small text-secondary">To <input type="date" class="form-control form-control-sm" id="historyTo" value="${e(state.historyTo)}"></label>`
@@ -73,13 +73,14 @@ function list() {
     else if(["adjustment","siteIssues"].includes(state.page))showStockForm();
     else if(state.page==="purchase")showPurchaseDraftForm();
     else if(state.page==="sales")showRaDraftForm();
+    else if(["cash","bank"].includes(state.page))showMoneyAccountForm();
     else showForm(s);
   });
   table();
 }
 function compact(n){return n>=10000000?`₹${(n/10000000).toFixed(2)} Cr`:n>=100000?`₹${(n/100000).toFixed(2)} L`:money.format(n)}
 function overview() {
-  content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">Operations workspace</div><h1 class="page-title">Construction Overview</h1><p class="page-subtitle">Project masters and site-wise inventory records.</p></div></div><section class="panel p-4"><h2 class="h6 mb-3">Available modules</h2><div class="d-flex flex-wrap gap-2"><a href="#projects" class="btn btn-outline-primary">Projects</a><a href="#sites" class="btn btn-outline-primary">Construction Sites</a><a href="#items" class="btn btn-outline-primary">Material Master</a><a href="#suppliers" class="btn btn-outline-primary">Suppliers</a><a href="#opening" class="btn btn-outline-primary">Opening Stock</a><a href="#adjustment" class="btn btn-outline-primary">Stock Adjustment</a><a href="#siteIssues" class="btn btn-outline-primary">Site Issues</a><a href="#valuation" class="btn btn-outline-primary">Stock Balance</a><a href="#purchase" class="btn btn-outline-primary">Purchase Invoices</a><a href="#purchaseReturns" class="btn btn-outline-primary">Purchase Returns</a><a href="#purchasePayments" class="btn btn-outline-primary">Payments</a><a href="#supplierOutstanding" class="btn btn-outline-primary">Supplier Outstanding</a><a href="#sales" class="btn btn-outline-primary">RA Bills</a><a href="#salesHistory" class="btn btn-outline-primary">Sales History</a><a href="#salesReturns" class="btn btn-outline-primary">Sales Credit Notes</a><a href="#customers" class="btn btn-outline-primary">Customer Statements</a></div><p class="text-secondary small mt-3 mb-0">Stock, purchases, RA issuing and internal credit notes are available. Customer receipts and cash/bank journals remain pending.</p></section>`;
+  content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">Operations workspace</div><h1 class="page-title">Construction Overview</h1><p class="page-subtitle">Project masters and site-wise inventory records.</p></div></div><section class="panel p-4"><h2 class="h6 mb-3">Available modules</h2><div class="d-flex flex-wrap gap-2"><a href="#projects" class="btn btn-outline-primary">Projects</a><a href="#sites" class="btn btn-outline-primary">Construction Sites</a><a href="#items" class="btn btn-outline-primary">Material Master</a><a href="#suppliers" class="btn btn-outline-primary">Suppliers</a><a href="#opening" class="btn btn-outline-primary">Opening Stock</a><a href="#adjustment" class="btn btn-outline-primary">Stock Adjustment</a><a href="#siteIssues" class="btn btn-outline-primary">Site Issues</a><a href="#valuation" class="btn btn-outline-primary">Stock Balance</a><a href="#purchase" class="btn btn-outline-primary">Purchase Invoices</a><a href="#purchaseReturns" class="btn btn-outline-primary">Purchase Returns</a><a href="#purchasePayments" class="btn btn-outline-primary">Payments</a><a href="#supplierOutstanding" class="btn btn-outline-primary">Supplier Outstanding</a><a href="#sales" class="btn btn-outline-primary">RA Bills</a><a href="#salesHistory" class="btn btn-outline-primary">Sales History</a><a href="#salesReturns" class="btn btn-outline-primary">Sales Credit Notes</a><a href="#cash" class="btn btn-outline-primary">Cash Accounts</a><a href="#bank" class="btn btn-outline-primary">Bank Accounts</a><a href="#moneyTransfers" class="btn btn-outline-primary">Internal Transfers</a><a href="#customers" class="btn btn-outline-primary">Customer Statements</a></div><p class="text-secondary small mt-3 mb-0">Stock, purchasing, RA billing and opening cash/bank accounts are available. Internal transfers are recorded; customer receipts, supplier cash allocations and bank reconciliation remain pending.</p></section>`;
 }
 function details(r,s) {
   document.getElementById("detailModalTitle").textContent=s.title;
@@ -108,6 +109,27 @@ function details(r,s) {
         modal.hide();toast("Status updated.");await refreshAfterSave(state.page);
       } catch(error) {toast(error.message);button.disabled=false;}
     });
+  }
+  if(["cash","bank"].includes(state.page) &&
+     ["Admin","Accountant"].includes(state.user?.role)){
+    footer.insertAdjacentHTML("beforeend",
+      '<button type="button" class="btn btn-outline-secondary master-action" id="statusAccount">'+(r.status==="Active"?"Deactivate":"Activate")+'</button>');
+    footer.querySelector("#statusAccount").addEventListener("click",async()=>{
+      const button=footer.querySelector("#statusAccount");button.disabled=true;
+      try{
+        await api.setStatus(state.page,r.id,r.status!=="Active");
+        modal.hide();toast("Account status updated.");await refreshAfterSave(state.page);
+      }catch(error){toast(error.message);button.disabled=false;}
+    });
+    if(r.status==="Active" && r.balance>0){
+      footer.insertAdjacentHTML("beforeend",
+        '<button type="button" class="btn btn-primary master-action" id="transferAccount">Transfer funds</button>');
+      footer.querySelector("#transferAccount").addEventListener("click",()=>{
+        document.getElementById("detailModal").addEventListener("hidden.bs.modal",
+          ()=>showMoneyTransferForm(r),{once:true});
+        modal.hide();
+      });
+    }
   }
   if(state.page==="customers"){
     footer.insertAdjacentHTML("beforeend",
@@ -244,14 +266,16 @@ function canEdit(page) {
     adjustment:["Admin","StoreKeeper"],
     siteIssues:["Admin","StoreKeeper"],
     purchase:["Admin","Accountant"],
-    sales:["Admin","ProjectManager"]
+    sales:["Admin","ProjectManager"],
+    cash:["Admin","Accountant"],
+    bank:["Admin","Accountant"]
   };
   return roles[page]?.includes(state.user?.role)||false;
 }
 
 function showLogin() {
   requestVersion++;
-  state.user=null;state.projects=[];state.project="";state.total=0;state.paymentInvoiceId=null;state.returnInvoiceId=null;state.issueRaId=null;state.creditRaId=null;state.ledgerCustomerId=null;state.ledgerCustomerName="";
+  state.user=null;state.projects=[];state.project="";state.total=0;state.paymentInvoiceId=null;state.returnInvoiceId=null;state.issueRaId=null;state.creditRaId=null;state.ledgerCustomerId=null;state.ledgerCustomerName="";state.transferFromAccountId=null;
   Object.values(screens).forEach(screen=>{screen.rows=[]});
   document.getElementById("appShell").hidden=true;
   document.getElementById("loginView").hidden=false;
@@ -285,6 +309,7 @@ async function loadMaster() {
   if(["purchaseHistory","salesHistory"].includes(page)&&state.historyFrom)params.fromDate=state.historyFrom;
   if(["purchaseHistory","salesHistory"].includes(page)&&state.historyTo)params.toDate=state.historyTo;
   if(page==="customerLedger")params.customerId=state.ledgerCustomerId;
+  if(page==="cash"||page==="bank")params.type=page==="cash"?"Cash":"Bank";
   if(["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales","salesHistory"].includes(page)&&state.project)params.projectId=Number(state.project);
   try {
     const result=contract.mapList(page,await api.list(page,params));
@@ -497,7 +522,71 @@ async function showPurchaseDraftForm() {
   }
 }
 
-async function showRaIssueForm(bill) {
+async function showMoneyAccountForm() {
+  const page=state.page;
+  if(!["cash","bank"].includes(page)||!canEdit(page))return;
+  state.editId=null;
+  state.transferFromAccountId=null;
+  document.getElementById("recordDrawerGroup").textContent="Accounts";
+  document.getElementById("recordDrawerTitle").textContent=
+    page==="cash"?"New cash account":"New bank account";
+  document.querySelector(".form-preview-message").textContent=
+    "Opening balance is recorded once and cannot be edited. Transfers are internal only; no supplier/customer payments or bank reconciliation.";
+  const bankFields=page==="bank"
+    ? '<div class="col-12"><label class="form-label" for="bankName">Bank name</label><input class="form-control" name="bankName" id="bankName" maxlength="120" required></div><div class="col-12"><label class="form-label" for="accountLast4">Account last 4 digits (optional)</label><input class="form-control" name="accountLast4" id="accountLast4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1234"></div>'
+    : "";
+  document.getElementById("recordFormFields").innerHTML=
+    '<div class="col-sm-6"><label class="form-label" for="accountCode">Account code</label><input class="form-control" name="code" id="accountCode" maxlength="30" required></div>'+
+    '<div class="col-sm-6"><label class="form-label" for="accountName">Account name</label><input class="form-control" name="name" id="accountName" maxlength="150" required></div>'+
+    bankFields+
+    '<div class="col-sm-6"><label class="form-label" for="accountOpeningDate">Opening date</label><input class="form-control" type="date" name="openingDate" id="accountOpeningDate" required></div>'+
+    '<div class="col-sm-6"><label class="form-label" for="accountOpeningBalance">Opening amount (₹)</label><input class="form-control" name="openingBalance" type="number" id="accountOpeningBalance" min="0" max="1000000000000" step="0.01" required></div>';
+  const form=document.getElementById("recordForm");form.reset();
+  const now=new Date();
+  form.elements.namedItem("openingDate").value=
+    [now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),
+      String(now.getDate()).padStart(2,"0")].join("-");
+  form.querySelector('[type="submit"]').disabled=false;
+  drawer.show();
+}
+
+async function showMoneyTransferForm(account) {
+  const page=state.page;
+  if(!["cash","bank"].includes(page) ||
+     !["Admin","Accountant"].includes(state.user?.role) ||
+     account.status!=="Active" || account.balance<=0)return;
+  state.transferFromAccountId=account.id;
+  document.getElementById("recordDrawerGroup").textContent="Accounts";
+  document.getElementById("recordDrawerTitle").textContent="Internal account transfer";
+  document.querySelector(".form-preview-message").textContent=
+    "A transfer reduces this account and increases another account. It does not execute or reconcile a bank transfer.";
+  const fields=document.getElementById("recordFormFields");
+  const form=document.getElementById("recordForm");
+  const submit=form.querySelector('[type="submit"]');
+  fields.innerHTML='<p class="small text-secondary">Loading active accounts…</p>';
+  submit.disabled=true;
+  drawer.show();
+  try{
+    const [cash,bank]=await Promise.all([
+      loadActiveOptions("cash",{type:"Cash"}),
+      loadActiveOptions("bank",{type:"Bank"})
+    ]);
+    if(state.page!==page||state.transferFromAccountId!==account.id)return;
+    const destinations=[...cash,...bank].filter(x=>x.id!==account.id);
+    fields.innerHTML=`<div class="col-12"><p class="small text-secondary mb-1">From ${e(account.name)}</p><p class="fw-semibold">Available: ${money.format(account.balance)}</p><input type="hidden" name="fromAccountId" value="${account.id}"></div><div class="col-12"><label class="form-label" for="transferDestination">To account</label><select class="form-select" name="toAccountId" id="transferDestination" required><option value="">Select destination</option>${destinations.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)}</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="transferReference">Voucher reference</label><input class="form-control" name="reference" id="transferReference" maxlength="80" required></div><div class="col-sm-6"><label class="form-label" for="transferDate">Transfer date</label><input class="form-control" type="date" name="transferDate" id="transferDate" required></div><div class="col-12"><label class="form-label" for="transferAmount">Amount (₹)</label><input class="form-control" name="amount" type="number" id="transferAmount" min="0.01" max="${account.balance}" step="0.01" required></div><div class="col-12"><label class="form-label" for="transferNotes">Notes</label><textarea class="form-control" name="notes" id="transferNotes" maxlength="300" rows="2"></textarea></div>`;
+    form.reset();
+    const today=new Date();
+    form.elements.namedItem("transferDate").value=
+      [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),
+        String(today.getDate()).padStart(2,"0")].join("-");
+    submit.disabled=!destinations.length;
+    if(!destinations.length)
+      fields.insertAdjacentHTML("beforeend",
+        '<p class="text-danger small">Create a second active account before transferring.</p>');
+  }catch(error){fields.textContent=error.message;submit.disabled=true;}
+}
+
+function showRaIssueForm(bill) {
   if(state.page!=="sales" || state.user?.role!=="Admin" ||
      bill.status!=="Draft" || bill.amount<=0)return;
   state.editId=null;
@@ -643,6 +732,14 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
   const page=state.page;
   try {
     const fields=Object.fromEntries(new FormData(form));
+    if(["cash","bank"].includes(page) && state.transferFromAccountId){
+      const payload=contract.createRequest("moneyTransfers",fields);
+      await api.save("moneyTransfers",payload);
+      state.transferFromAccountId=null;
+      drawer.hide();toast("Internal transfer posted to both account balances.");
+      await refreshAfterSave(page);
+      return;
+    }
     if(page==="purchase" && state.returnInvoiceId){
       const payload=contract.createRequest("purchaseReturns",fields);
       await api.save("purchaseReturns",payload);
