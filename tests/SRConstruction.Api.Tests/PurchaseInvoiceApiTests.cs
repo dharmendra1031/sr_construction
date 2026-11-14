@@ -156,6 +156,129 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
             (await anonymous.GetAsync("/api/purchase-invoices")).StatusCode);
     }
 
+
+    [Fact]
+    public async Task ReceivedInvoiceAddsStockAndBlocksDuplicateReceipt()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (supplierId, siteId, materials) = await CreateMasters(client);
+        var request = NewInvoice(supplierId, siteId, materials);
+        var draft = await client.PostAsJsonAsync("/api/purchase-invoices", request);
+        Assert.Equal(HttpStatusCode.Created, draft.StatusCode);
+        var invoice = await draft.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>();
+        Assert.NotNull(invoice);
+        Assert.Equal("Draft", invoice.Status);
+
+        var received = await client.PostAsync(
+            $"/api/purchase-invoices/{invoice.Id}/receive", null);
+        Assert.Equal(HttpStatusCode.Created, received.StatusCode);
+        var receipt = await received.Content.ReadFromJsonAsync<PurchaseReceiptResponse>();
+        Assert.NotNull(receipt);
+        Assert.True(receipt.Id > 0);
+        Assert.Equal(invoice.Id, receipt.PurchaseInvoiceId);
+        Assert.Equal(invoice.Amount, receipt.Amount);
+
+        var duplicate = await client.PostAsync(
+            $"/api/purchase-invoices/{invoice.Id}/receive", null);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+
+        var receivedInvoice = await client.GetFromJsonAsync<PurchaseInvoiceResponse>(
+            $"/api/purchase-invoices/{invoice.Id}");
+        Assert.NotNull(receivedInvoice);
+        Assert.Equal("Received", receivedInvoice.Status);
+
+        var receiptDetails = await client.GetFromJsonAsync<PurchaseReceiptResponse>(
+            $"/api/purchase-invoices/receipts/{receipt.Id}");
+        Assert.NotNull(receiptDetails);
+        Assert.Equal(receipt.PurchaseInvoiceId, receiptDetails.PurchaseInvoiceId);
+
+        var balances = await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}");
+        Assert.NotNull(balances);
+        Assert.Equal(2, balances.Items.Count);
+        Assert.Equal(10m, balances.Items.Single(x => x.MaterialId == materials[0]).Quantity);
+        Assert.Equal(2m, balances.Items.Single(x => x.MaterialId == materials[1]).Quantity);
+        Assert.Equal(100m, balances.Items.Single(x => x.MaterialId == materials[0]).AverageCost);
+
+        var issue = await client.PostAsJsonAsync("/api/site-material-issues",
+            new SiteMaterialIssueRequest
+            {
+                SiteId = siteId, MaterialId = materials[0], Quantity = 6,
+                WorkFront = "Block A", IssuedTo = "Supervisor"
+            });
+        Assert.Equal(HttpStatusCode.Created, issue.StatusCode);
+        var balanceAfterIssue = await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}&materialId={materials[0]}");
+        Assert.NotNull(balanceAfterIssue);
+        Assert.Equal(4m, Assert.Single(balanceAfterIssue.Items).Quantity);
+    }
+
+    [Fact]
+    public async Task ReceiptCombinesOpeningStockAndPurchaseUnitCost()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (supplierId, siteId, materials) = await CreateMasters(client);
+        var opening = await client.PostAsJsonAsync("/api/opening-stock",
+            new OpeningStockRequest
+            {
+                SiteId = siteId, MaterialId = materials[0],
+                Quantity = 5, UnitCost = 50
+            });
+        Assert.Equal(HttpStatusCode.Created, opening.StatusCode);
+
+        var request = NewInvoice(supplierId, siteId, materials);
+        request.Lines[0].Quantity = 5;
+        request.Lines[0].UnitPrice = 150;
+        var draft = await client.PostAsJsonAsync("/api/purchase-invoices", request);
+        var invoice = await draft.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>();
+        Assert.NotNull(invoice);
+
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null))
+                .StatusCode);
+        var balance = await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}&materialId={materials[0]}");
+        Assert.NotNull(balance);
+        var item = Assert.Single(balance.Items);
+        Assert.Equal(10m, item.Quantity);
+        Assert.Equal(100m, item.AverageCost);
+        Assert.Equal(1000m, item.Value);
+    }
+
+    [Fact]
+    public async Task ReceiptPermissionAndInactiveMaterialAreChecked()
+    {
+        using var admin = _factory.CreateAuthenticatedClient();
+        var (supplierId, siteId, materials) = await CreateMasters(admin);
+        var created = await admin.PostAsJsonAsync("/api/purchase-invoices",
+            NewInvoice(supplierId, siteId, materials));
+        var invoice = await created.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>();
+        Assert.NotNull(invoice);
+
+        using var accountant = _factory.CreateAuthenticatedClient(UserRoles.Accountant);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await accountant.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null))
+                .StatusCode);
+
+        using var viewer = _factory.CreateAuthenticatedClient(UserRoles.Viewer);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await viewer.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null))
+                .StatusCode);
+
+        await admin.PatchAsJsonAsync($"/api/materials/{materials[0]}/status",
+            new StatusRequest { IsActive = false });
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await admin.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null))
+                .StatusCode);
+
+        await admin.PatchAsJsonAsync($"/api/materials/{materials[0]}/status",
+            new StatusRequest { IsActive = true });
+        using var store = _factory.CreateAuthenticatedClient(UserRoles.StoreKeeper);
+        Assert.Equal(HttpStatusCode.Created,
+            (await store.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null))
+                .StatusCode);
+    }
+
     private static PurchaseInvoiceDraftRequest NewInvoice(
         int supplierId, int siteId, int[] materials) => new()
     {
