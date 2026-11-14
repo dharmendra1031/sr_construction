@@ -2,7 +2,7 @@ name: Backend CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, development]
     paths:
       - 'backend/**'
       - 'tests/**'
@@ -35,6 +35,6 @@ jobs:
           dotnet tool install --global dotnet-ef --version 10.0.15
           dotnet ef migrations has-pending-model-changes --project backend/SRConstruction.Api --configuration Release --no-build
       - name: Frontend API contract tests
-        run: node --test tests/frontend-api-contract.test.js
+        run: node --test tests/*.test.js
       - name: Test
         run: dotnet test SRConstruction.slnx --configuration Release --no-build --verbosity normal
