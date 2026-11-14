@@ -213,7 +213,7 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
             bill.Project.ClientName, bill.BillNumber, bill.BillDate,
             bill.PeriodStart, bill.PeriodEnd, bill.Notes,
             bill.Issue is null ? "Draft" : "Issued",
-            lines.Sum(x => x.Amount), bill.CreatedUtc, lines,
+            bill.Issue?.Amount ?? lines.Sum(x => x.Amount), bill.CreatedUtc, lines,
             bill.Issue?.CustomerId, bill.Issue?.CustomerName,
             bill.Issue?.IssuedUtc);
     }
