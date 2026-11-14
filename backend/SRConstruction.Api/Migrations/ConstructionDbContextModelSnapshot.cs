@@ -302,6 +302,50 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             });
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.RaBill", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
+                .UseIdentityColumn();
+            entity.Property<string>("BillNumber").IsRequired().HasMaxLength(50)
+                .HasColumnType("nvarchar(50)");
+            entity.Property<DateOnly>("BillDate").HasColumnType("date");
+            entity.Property<int>("CreatedByUserId").HasColumnType("int");
+            entity.Property<DateTime>("CreatedUtc").HasColumnType("datetime2");
+            entity.Property<string>("Notes").IsRequired().HasMaxLength(500)
+                .HasColumnType("nvarchar(500)");
+            entity.Property<DateOnly>("PeriodEnd").HasColumnType("date");
+            entity.Property<DateOnly>("PeriodStart").HasColumnType("date");
+            entity.Property<int>("ProjectId").HasColumnType("int");
+            entity.HasKey("Id");
+            entity.HasIndex("CreatedByUserId");
+            entity.HasIndex("ProjectId", "BillNumber").IsUnique();
+            entity.ToTable("RaBills");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.RaBillLine", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
+                .UseIdentityColumn();
+            entity.Property<string>("Description").IsRequired().HasMaxLength(200)
+                .HasColumnType("nvarchar(200)");
+            entity.Property<decimal>("Quantity").HasPrecision(18, 3)
+                .HasColumnType("decimal(18,3)");
+            entity.Property<int>("RaBillId").HasColumnType("int");
+            entity.Property<decimal>("Rate").HasPrecision(18, 2)
+                .HasColumnType("decimal(18,2)");
+            entity.Property<string>("Unit").IsRequired().HasMaxLength(30)
+                .HasColumnType("nvarchar(30)");
+            entity.HasKey("Id");
+            entity.HasIndex("RaBillId");
+            entity.ToTable("RaBillLines", table =>
+            {
+                table.HasCheckConstraint("CK_RaBillLines_Quantity",
+                    "CAST([Quantity] AS decimal(18,3)) > 0");
+                table.HasCheckConstraint("CK_RaBillLines_Rate",
+                    "CAST([Rate] AS decimal(18,2)) >= 0");
+            });
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.Site", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
@@ -393,6 +437,25 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Navigation("PurchaseInvoice");
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.RaBill", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("CreatedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.Project", "Project")
+                .WithMany().HasForeignKey("ProjectId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Project");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.RaBillLine", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.RaBill", "RaBill")
+                .WithMany("Lines").HasForeignKey("RaBillId")
+                .OnDelete(DeleteBehavior.Cascade).IsRequired();
+            entity.Navigation("RaBill");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.StockMovement", entity =>
         {
             entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
@@ -406,6 +469,11 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.Navigation("Material");
             entity.Navigation("Site");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.RaBill", entity =>
+        {
+            entity.Navigation("Lines");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseInvoiceLine", entity =>

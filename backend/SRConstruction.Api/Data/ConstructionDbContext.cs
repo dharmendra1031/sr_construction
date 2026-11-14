@@ -18,6 +18,8 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<PurchaseReceipt> PurchaseReceipts => Set<PurchaseReceipt>();
     public DbSet<PurchasePayment> PurchasePayments => Set<PurchasePayment>();
     public DbSet<PurchaseReturn> PurchaseReturns => Set<PurchaseReturn>();
+    public DbSet<RaBill> RaBills => Set<RaBill>();
+    public DbSet<RaBillLine> RaBillLines => Set<RaBillLine>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -248,6 +250,44 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .HasForeignKey(x => x.PurchaseInvoiceId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(x => x.Material).WithMany()
                 .HasForeignKey(x => x.MaterialId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<RaBill>(entity =>
+        {
+            entity.ToTable("RaBills");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => new { x.ProjectId, x.BillNumber }).IsUnique();
+            entity.Property(x => x.BillNumber).HasMaxLength(50).IsRequired();
+            entity.Property(x => x.BillDate).HasColumnType("date");
+            entity.Property(x => x.PeriodStart).HasColumnType("date");
+            entity.Property(x => x.PeriodEnd).HasColumnType("date");
+            entity.Property(x => x.Notes).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.CreatedUtc).HasColumnType("datetime2");
+            entity.HasOne(x => x.Project).WithMany()
+                .HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<RaBillLine>(entity =>
+        {
+            entity.ToTable("RaBillLines", table =>
+            {
+                table.HasCheckConstraint("CK_RaBillLines_Quantity",
+                    "CAST([Quantity] AS decimal(18,3)) > 0");
+                table.HasCheckConstraint("CK_RaBillLines_Rate",
+                    "CAST([Rate] AS decimal(18,2)) >= 0");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => x.RaBillId);
+            entity.Property(x => x.Description).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Unit).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.Quantity).HasPrecision(18, 3);
+            entity.Property(x => x.Rate).HasPrecision(18, 2);
+            entity.HasOne(x => x.RaBill).WithMany(x => x.Lines)
+                .HasForeignKey(x => x.RaBillId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Material>(entity =>
