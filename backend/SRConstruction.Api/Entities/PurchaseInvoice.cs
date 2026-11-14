@@ -29,4 +29,5 @@ public sealed class PurchaseInvoiceLine
 
     public PurchaseInvoice PurchaseInvoice { get; set; } = null!;
     public Material Material { get; set; } = null!;
+    public List<PurchaseReturn> Returns { get; set; } = [];
 }

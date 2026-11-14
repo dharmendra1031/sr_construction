@@ -17,6 +17,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<PurchaseInvoiceLine> PurchaseInvoiceLines => Set<PurchaseInvoiceLine>();
     public DbSet<PurchaseReceipt> PurchaseReceipts => Set<PurchaseReceipt>();
     public DbSet<PurchasePayment> PurchasePayments => Set<PurchasePayment>();
+    public DbSet<PurchaseReturn> PurchaseReturns => Set<PurchaseReturn>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -184,6 +185,30 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<AppUser>().WithMany()
                 .HasForeignKey(x => x.RecordedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PurchaseReturn>(entity =>
+        {
+            entity.ToTable("PurchaseReturns", table =>
+            {
+                table.HasCheckConstraint("CK_PurchaseReturns_Quantity",
+                    "CAST([Quantity] AS decimal(18,3)) > 0");
+                table.HasCheckConstraint("CK_PurchaseReturns_Amount",
+                    "CAST([Amount] AS decimal(18,2)) >= 0");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.Property(x => x.Quantity).HasPrecision(18, 3);
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.Reason).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.PostedUtc).HasColumnType("datetime2");
+            entity.HasIndex(x => new { x.PurchaseInvoiceLineId, x.Id });
+            entity.HasOne(x => x.Line).WithMany(x => x.Returns)
+                .HasForeignKey(x => x.PurchaseInvoiceLineId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.PostedByUserId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 

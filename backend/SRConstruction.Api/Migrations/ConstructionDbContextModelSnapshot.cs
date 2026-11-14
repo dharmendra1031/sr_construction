@@ -238,6 +238,31 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                     "CAST([Amount] AS decimal(18,2)) > 0"));
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseReturn", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
+                .UseIdentityColumn();
+            entity.Property<decimal>("Amount").HasPrecision(18, 2)
+                .HasColumnType("decimal(18,2)");
+            entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
+            entity.Property<int>("PostedByUserId").HasColumnType("int");
+            entity.Property<int>("PurchaseInvoiceLineId").HasColumnType("int");
+            entity.Property<decimal>("Quantity").HasPrecision(18, 3)
+                .HasColumnType("decimal(18,3)");
+            entity.Property<string>("Reason").IsRequired().HasMaxLength(200)
+                .HasColumnType("nvarchar(200)");
+            entity.HasKey("Id");
+            entity.HasIndex("PostedByUserId");
+            entity.HasIndex("PurchaseInvoiceLineId", "Id");
+            entity.ToTable("PurchaseReturns", table =>
+            {
+                table.HasCheckConstraint("CK_PurchaseReturns_Quantity",
+                    "CAST([Quantity] AS decimal(18,3)) > 0");
+                table.HasCheckConstraint("CK_PurchaseReturns_Amount",
+                    "CAST([Amount] AS decimal(18,2)) >= 0");
+            });
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseReceipt", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
@@ -334,6 +359,17 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Navigation("Invoice");
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseReturn", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("PostedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.PurchaseInvoiceLine", "Line")
+                .WithMany("Returns").HasForeignKey("PurchaseInvoiceLineId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Line");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseReceipt", entity =>
         {
             entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
@@ -370,6 +406,11 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.Navigation("Material");
             entity.Navigation("Site");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseInvoiceLine", entity =>
+        {
+            entity.Navigation("Returns");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseInvoice", entity =>
