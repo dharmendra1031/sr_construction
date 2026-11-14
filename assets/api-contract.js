@@ -59,7 +59,7 @@
       status: "Posted"
     }),
     valuation: item => ({
-      id: item.siteId * 100000000 + item.materialId,
+      id: item.id,
       code: item.materialCode,
       name: item.materialName,
       project: item.projectName + " / " + item.siteName,

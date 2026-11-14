@@ -37,9 +37,9 @@ public sealed class StockBalancesController(ConstructionDbContext db) : Controll
             .ToListAsync(cancellationToken);
 
         var balances = entries.Select(x => new SiteStockBalanceResponse(
-            x.SiteId, x.Site.Name, x.Site.ProjectId, x.Site.Project.Name,
+            x.Id, x.SiteId, x.Site.Name, x.Site.ProjectId, x.Site.Project.Name,
             x.MaterialId, x.Material.Code, x.Material.Name, x.Material.Unit,
-            x.Quantity, x.UnitCost, decimal.Round(x.Quantity * x.UnitCost, 2)))
+            x.Quantity, x.UnitCost, decimal.Round(x.Quantity * x.UnitCost, 2, MidpointRounding.AwayFromZero)))
             .ToList();
         return Ok(new PagedResult<SiteStockBalanceResponse>(
             balances, total, page, pageSize));

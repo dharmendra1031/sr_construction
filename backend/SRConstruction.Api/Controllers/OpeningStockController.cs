@@ -111,5 +111,5 @@ public sealed class OpeningStockController(ConstructionDbContext db) : Controlle
         new(entry.Id, entry.SiteId, entry.Site.Name, entry.Site.ProjectId,
             entry.Site.Project.Name, entry.MaterialId, entry.Material.Name,
             entry.Material.Unit, entry.Quantity, entry.UnitCost,
-            decimal.Round(entry.Quantity * entry.UnitCost, 2), entry.PostedUtc);
+            decimal.Round(entry.Quantity * entry.UnitCost, 2, MidpointRounding.AwayFromZero), entry.PostedUtc);
 }

@@ -34,10 +34,11 @@ test("opening API records have the approved table fields",()=>{
 
 test("valuation maps opening-only site balances without fake values",()=>{
   const mapped=contract.mapList("valuation",{items:[{
-    siteId:8,materialId:12,materialCode:"MAT-12",materialName:"Cement",
+    id:19,siteId:8,materialId:12,materialCode:"MAT-12",materialName:"Cement",
     siteName:"Yard",projectName:"Tower A",quantity:4.5,unit:"Bag",
     averageCost:420,value:1890
   }],total:1,page:1,pageSize:20});
+  assert.equal(mapped.items[0].id,19);
   assert.equal(mapped.items[0].code,"MAT-12");
   assert.equal(mapped.items[0].value,1890);
   for(const column of ctx.window.SR_DATA.screens.valuation.columns)

@@ -23,6 +23,6 @@ public sealed record OpeningStockResponse(
     decimal Quantity, decimal UnitCost, decimal Value, DateTime PostedUtc);
 
 public sealed record SiteStockBalanceResponse(
-    int SiteId, string SiteName, int ProjectId, string ProjectName,
+    int Id, int SiteId, string SiteName, int ProjectId, string ProjectName,
     int MaterialId, string MaterialCode, string MaterialName, string Unit,
     decimal Quantity, decimal AverageCost, decimal Value);
