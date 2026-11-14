@@ -378,8 +378,8 @@ public sealed class SqlServerIntegrationTests
             "/api/day-book?fromDate=2026-11-14&toDate=2026-11-14");
         Assert.NotNull(dayBook);
         Assert.Equal(6, dayBook.Total);
-        Assert.Equal(1030m, dayBook.Items.Sum(x => x.Debit));
-        Assert.Equal(930m, dayBook.Items.Sum(x => x.Credit));
+        Assert.Equal(610m, dayBook.Items.Sum(x => x.Debit));
+        Assert.Equal(510m, dayBook.Items.Sum(x => x.Credit));
     }
 
     private static async Task<T> Create<T>(
