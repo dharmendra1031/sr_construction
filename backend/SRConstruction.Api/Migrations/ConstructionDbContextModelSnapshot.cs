@@ -381,6 +381,28 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             });
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.SalesCreditNote", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
+                .UseIdentityColumn();
+            entity.Property<decimal>("Amount").HasPrecision(18, 2)
+                .HasColumnType("decimal(18,2)");
+            entity.Property<DateOnly>("CreditDate").HasColumnType("date");
+            entity.Property<string>("CreditNumber").IsRequired().HasMaxLength(50)
+                .HasColumnType("nvarchar(50)");
+            entity.Property<int>("PostedByUserId").HasColumnType("int");
+            entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
+            entity.Property<int>("RaBillIssueId").HasColumnType("int");
+            entity.Property<string>("Reason").IsRequired().HasMaxLength(200)
+                .HasColumnType("nvarchar(200)");
+            entity.HasKey("Id");
+            entity.HasIndex("CreditNumber").IsUnique();
+            entity.HasIndex("PostedByUserId");
+            entity.HasIndex("RaBillIssueId");
+            entity.ToTable("SalesCreditNotes", table =>
+                table.HasCheckConstraint("CK_SalesCreditNotes_Amount", "[Amount] > 0"));
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.Site", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
@@ -507,6 +529,17 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Navigation("RaBill");
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.SalesCreditNote", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("PostedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.RaBillIssue", "Issue")
+                .WithMany("CreditNotes").HasForeignKey("RaBillIssueId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Issue");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.StockMovement", entity =>
         {
             entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
@@ -520,6 +553,11 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.Navigation("Material");
             entity.Navigation("Site");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.RaBillIssue", entity =>
+        {
+            entity.Navigation("CreditNotes");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.RaBill", entity =>
