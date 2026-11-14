@@ -130,3 +130,36 @@ test("receipt confirmation and partial payment UI are wired to API",()=>{
   assert.equal(contract.routes.purchasePayments,"/api/purchase-payments");
   assert.equal(contract.routes.supplierOutstanding,"/api/supplier-outstanding");
 });
+
+test("supplier return maps posted records and numeric invoice line",()=>{
+  const row=contract.mapList("purchaseReturns",{
+    items:[{
+      id:7,purchaseInvoiceId:9,purchaseInvoiceLineId:13,
+      supplierName:"Vendor A",invoiceNumber:"INV-9",siteName:"Site A",
+      materialName:"Cement",quantity:3,amount:300,
+      reason:"Damaged",postedUtc:"2026-11-14T10:00:00Z"
+    }],total:1,page:1,pageSize:20
+  }).items[0];
+  assert.equal(row.number,"RET-000007");
+  assert.equal(row.qty,3);
+  assert.equal(row.amount,300);
+  for(const column of context.window.SR_DATA.screens.purchaseReturns.columns)
+    assert.ok(Object.hasOwn(row,column.key),column.key);
+
+  const payload=contract.createRequest("purchaseReturns",{
+    purchaseInvoiceLineId:"13",quantity:"1.250",reason:"  Supplier damage  "
+  });
+  assert.equal(payload.purchaseInvoiceLineId,13);
+  assert.equal(payload.quantity,1.25);
+  assert.equal(payload.reason,"Supplier damage");
+});
+
+test("return action is only linked from received invoice details",()=>{
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  assert.doesNotThrow(()=>new vm.Script(app));
+  assert.match(app,/showPurchaseReturnForm/);
+  assert.match(app,/state\.user\?\.role==="Admin"/);
+  assert.match(app,/api\.save\("purchaseReturns",payload\)/);
+  assert.equal(contract.routes.purchaseReturns,"/api/purchase-returns");
+});
+

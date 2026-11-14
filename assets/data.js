@@ -18,7 +18,7 @@
       columns:columns(["code","Supplier code"],["name","Supplier name"],["contact","Contact person"],["phone","Phone"],["city","City"],["balance","Outstanding","money"],["status","Status","status"]),rows:[]},
     purchase:{title:"Purchase Invoice Drafts",subtitle:"Record supplier invoices for review. No inventory or payable posting yet.",action:"New draft invoice",
       columns:columns(["number","Invoice no."],["date","Date"],["supplier","Supplier"],["project","Project / site"],["material","Material"],["amount","Invoice value","money"],["balance","Balance","money"],["status","Status","status"]),rows:[]},
-    purchaseReturns:{title:"Purchase Returns",subtitle:"Material returns to suppliers with linked purchase invoice references.",action:"New purchase return",
+    purchaseReturns:{title:"Purchase Returns",subtitle:"Posted supplier returns linked to received purchase invoices.",action:null,
       columns:columns(["number","Return no."],["date","Date"],["supplier","Supplier"],["project","Project / site"],["reference","Purchase invoice"],["material","Material"],["qty","Return qty","number"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
     purchasePayments:{title:"Purchase Payments",subtitle:"Recorded supplier payments; cash and bank ledger posting pending.",action:null,
       columns:columns(["number","Payment no."],["date","Payment date"],["supplier","Supplier"],["reference","Against invoice"],["mode","Mode"],["amount","Amount paid","money"],["status","Status","status"]),rows:[]},

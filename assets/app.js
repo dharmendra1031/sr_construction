@@ -8,7 +8,7 @@ const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maxim
 const number=new Intl.NumberFormat("en-IN",{maximumFractionDigits:2});
 const api=window.SR_API, contract=window.SR_API_CONTRACT;
 const liveScreens=new Set(Object.keys(contract.routes));
-const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null};
+const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null};
 let requestVersion=0, searchTimer;
 Object.values(screens).forEach(screen=>{screen.rows=[]});
 const labels=new Map(data.groups.flatMap(g=>g.items.map(item=>[item[0],{group:g.label,label:item[1]}])));
@@ -43,11 +43,11 @@ function table() {
   }));
 }
 function list() {
-  const s=screens[state.page], report=["opening","valuation","adjustment","siteIssues","purchasePayments","supplierOutstanding"].includes(state.page);
+  const s=screens[state.page], report=["opening","valuation","adjustment","siteIssues","purchaseReturns","purchasePayments","supplierOutstanding"].includes(state.page);
   const filters=["purchase","supplierOutstanding"].includes(state.page)
     ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="purchase"?"Invoice no. or supplier":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="purchase"?"Draft and received invoices":"Received invoices less recorded payments"}</span>`
     : report
-    ? `<span class="text-secondary small">${({opening:"Posted opening entries — one per site and material",valuation:"Current stock after adjustments and issues — opening unit cost",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchasePayments:"Supplier payment records, without bank ledger posting",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
+    ? `<span class="text-secondary small">${({opening:"Posted opening entries — one per site and material",valuation:"Current stock after adjustments and issues — opening unit cost",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",purchasePayments:"Supplier payment records, without bank ledger posting",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
     : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="Inactive" ${state.status==="Inactive"?"selected":""}>Inactive</option></select>`;
   content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar">${filters}<div class="toolbar-spacer"></div><span class="toolbar-info">Live database records</span></div><div id="results"></div></section>`;
   document.getElementById("tableSearch")?.addEventListener("input",event=>{
@@ -68,14 +68,14 @@ function list() {
 }
 function compact(n){return n>=10000000?`₹${(n/10000000).toFixed(2)} Cr`:n>=100000?`₹${(n/100000).toFixed(2)} L`:money.format(n)}
 function overview() {
-  content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">Operations workspace</div><h1 class="page-title">Construction Overview</h1><p class="page-subtitle">Project masters and site-wise inventory records.</p></div></div><section class="panel p-4"><h2 class="h6 mb-3">Available modules</h2><div class="d-flex flex-wrap gap-2"><a href="#projects" class="btn btn-outline-primary">Projects</a><a href="#sites" class="btn btn-outline-primary">Construction Sites</a><a href="#items" class="btn btn-outline-primary">Material Master</a><a href="#suppliers" class="btn btn-outline-primary">Suppliers</a><a href="#opening" class="btn btn-outline-primary">Opening Stock</a><a href="#adjustment" class="btn btn-outline-primary">Stock Adjustment</a><a href="#siteIssues" class="btn btn-outline-primary">Site Issues</a><a href="#valuation" class="btn btn-outline-primary">Stock Balance</a><a href="#purchase" class="btn btn-outline-primary">Purchase Invoices</a><a href="#purchasePayments" class="btn btn-outline-primary">Payments</a><a href="#supplierOutstanding" class="btn btn-outline-primary">Supplier Outstanding</a></div><p class="text-secondary small mt-3 mb-0">Purchase receipts and supplier payment records are available. Cash/bank journal and RA posting remain pending.</p></section>`;
+  content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">Operations workspace</div><h1 class="page-title">Construction Overview</h1><p class="page-subtitle">Project masters and site-wise inventory records.</p></div></div><section class="panel p-4"><h2 class="h6 mb-3">Available modules</h2><div class="d-flex flex-wrap gap-2"><a href="#projects" class="btn btn-outline-primary">Projects</a><a href="#sites" class="btn btn-outline-primary">Construction Sites</a><a href="#items" class="btn btn-outline-primary">Material Master</a><a href="#suppliers" class="btn btn-outline-primary">Suppliers</a><a href="#opening" class="btn btn-outline-primary">Opening Stock</a><a href="#adjustment" class="btn btn-outline-primary">Stock Adjustment</a><a href="#siteIssues" class="btn btn-outline-primary">Site Issues</a><a href="#valuation" class="btn btn-outline-primary">Stock Balance</a><a href="#purchase" class="btn btn-outline-primary">Purchase Invoices</a><a href="#purchaseReturns" class="btn btn-outline-primary">Purchase Returns</a><a href="#purchasePayments" class="btn btn-outline-primary">Payments</a><a href="#supplierOutstanding" class="btn btn-outline-primary">Supplier Outstanding</a></div><p class="text-secondary small mt-3 mb-0">Purchase receipts and supplier payment records are available. Cash/bank journal and RA posting remain pending.</p></section>`;
 }
 function details(r,s) {
   document.getElementById("detailModalTitle").textContent=s.title;
   document.getElementById("detailModalBody").innerHTML=`<div class="detail-banner"><strong>${e(r.name||r.site||r.code||s.title)}</strong><span>${state.page==="valuation"?"Current calculated stock balance":state.page==="supplierOutstanding"?"Derived supplier outstanding":"Live database record #"+r.id}</span></div><div class="detail-grid">${s.columns.map(c=>`<div class="detail-cell"><label>${e(c.label)}</label><strong>${format(r[c.key],c)}</strong></div>`).join("")}</div>`;
   if(state.page==="purchase" && Array.isArray(r.lines)){
     document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
-      `<h3 class="h6 mt-4">Invoice lines</h3><div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Material</th><th>Quantity</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${r.lines.map(line=>`<tr><td>${e(line.materialName)} (${e(line.unit)})</td><td>${number.format(line.quantity)}</td><td>${money.format(line.unitPrice)}</td><td>${money.format(line.amount)}</td></tr>`).join("")}</tbody></table></div><p class="text-secondary small">${r.status==="Draft"?"Draft — no material receipt or supplier payable posted.":"Received — stock and supplier payable updated."} Cash/bank ledger posting is not yet available.</p>`);
+      `<h3 class="h6 mt-4">Invoice lines</h3><div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Material</th><th>Quantity</th><th>Returned</th><th>Returnable</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${r.lines.map(line=>`<tr><td>${e(line.materialName)} (${e(line.unit)})</td><td>${number.format(line.quantity)}</td><td>${number.format(line.returnedQuantity||0)}</td><td>${number.format(line.returnableQuantity??line.quantity)}</td><td>${money.format(line.unitPrice)}</td><td>${money.format(line.amount)}</td></tr>`).join("")}</tbody></table></div><p class="text-secondary small">${r.status==="Draft"?"Draft — no material receipt or supplier payable posted.":"Received — stock and supplier payable updated. Returns: "+money.format(r.returnedAmount)} Cash/bank ledger posting is not yet available.</p>`);
   }
   const footer=document.querySelector("#detailModal .modal-footer");
   footer.querySelectorAll(".master-action").forEach(x=>x.remove());
@@ -103,6 +103,16 @@ function details(r,s) {
           modal.hide();toast("Materials received into site stock.");
           await refreshAfterSave("purchase");
         }catch(error){toast(error.message);button.disabled=false;}
+      });
+    }
+    if(r.status==="Received" && r.lines.some(line =>
+         (line.returnableQuantity??line.quantity)>0) && state.user?.role==="Admin"){
+      footer.insertAdjacentHTML("beforeend",
+        '<button type="button" class="btn btn-outline-primary master-action" id="returnMaterial">Return material</button>');
+      footer.querySelector("#returnMaterial").addEventListener("click",()=>{
+        document.getElementById("detailModal").addEventListener("hidden.bs.modal",
+          ()=>showPurchaseReturnForm(r),{once:true});
+        modal.hide();
       });
     }
     if(r.status==="Received" && r.balance>0 &&
@@ -185,7 +195,7 @@ function canEdit(page) {
 
 function showLogin() {
   requestVersion++;
-  state.user=null;state.projects=[];state.project="";state.total=0;state.paymentInvoiceId=null;
+  state.user=null;state.projects=[];state.project="";state.total=0;state.paymentInvoiceId=null;state.returnInvoiceId=null;
   Object.values(screens).forEach(screen=>{screen.rows=[]});
   document.getElementById("appShell").hidden=true;
   document.getElementById("loginView").hidden=false;
@@ -373,6 +383,7 @@ async function showPurchaseDraftForm() {
   if(state.page!=="purchase"||!canEdit("purchase"))return;
   state.editId=null;
   state.paymentInvoiceId=null;
+  state.returnInvoiceId=null;
   document.getElementById("recordDrawerGroup").textContent="Purchase";
   document.getElementById("recordDrawerTitle").textContent="Create invoice draft";
   document.querySelector(".form-preview-message").textContent=
@@ -427,10 +438,38 @@ async function showPurchaseDraftForm() {
   }
 }
 
+function showPurchaseReturnForm(invoice) {
+  if(state.page!=="purchase" || state.user?.role!=="Admin" ||
+     invoice.status!=="Received")return;
+  const lines=invoice.lines.filter(line =>
+    (line.returnableQuantity??line.quantity)>0);
+  if(!lines.length)return;
+  state.editId=null;
+  state.paymentInvoiceId=null;
+  state.returnInvoiceId=invoice.id;
+  document.getElementById("recordDrawerGroup").textContent="Purchase Return";
+  document.getElementById("recordDrawerTitle").textContent="Return material to supplier";
+  document.querySelector(".form-preview-message").textContent=
+    "The return reduces site stock and supplier outstanding. Available stock and prior payments are checked again before posting.";
+  document.getElementById("recordFormFields").innerHTML=`<div class="col-12"><p class="small text-secondary mb-1">${e(invoice.number)} — ${e(invoice.supplier)}</p></div><div class="col-12"><label class="form-label" for="returnLine">Invoice material</label><select class="form-select" id="returnLine" name="purchaseInvoiceLineId" required><option value="">Select material</option>${lines.map(line=>`<option value="${line.id}">${e(line.materialName)} · ${number.format(line.returnableQuantity??line.quantity)} ${e(line.unit)} returnable</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="returnQuantity">Return quantity</label><input type="number" class="form-control" id="returnQuantity" name="quantity" min="0.001" step="0.001" required></div><div class="col-12"><label class="form-label" for="returnReason">Return reason</label><input class="form-control" id="returnReason" name="reason" maxlength="200" required></div>`;
+  const form=document.getElementById("recordForm");
+  form.reset();
+  const selected=form.elements.namedItem("purchaseInvoiceLineId");
+  const quantity=form.elements.namedItem("quantity");
+  selected.addEventListener("change",()=>{
+    const line=lines.find(x=>x.id===Number(selected.value));
+    quantity.max=String(line?.returnableQuantity??line?.quantity??0);
+    quantity.value="";
+  });
+  form.querySelector('[type="submit"]').disabled=false;
+  drawer.show();
+}
+
 function showPurchasePaymentForm(invoice) {
   if(state.page!=="purchase" || !["Admin","Accountant"].includes(state.user?.role) ||
      invoice.status!=="Received" || !(invoice.balance>0))return;
   state.editId=null;
+  state.returnInvoiceId=null;
   state.paymentInvoiceId=invoice.id;
   document.getElementById("recordDrawerGroup").textContent="Supplier Payment";
   document.getElementById("recordDrawerTitle").textContent="Record partial payment";
@@ -456,6 +495,14 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
   const page=state.page;
   try {
     const fields=Object.fromEntries(new FormData(form));
+    if(page==="purchase" && state.returnInvoiceId){
+      const payload=contract.createRequest("purchaseReturns",fields);
+      await api.save("purchaseReturns",payload);
+      state.returnInvoiceId=null;
+      drawer.hide();toast("Supplier return posted. Stock and payable updated.");
+      await refreshAfterSave("purchase");
+      return;
+    }
     if(page==="purchase" && state.paymentInvoiceId){
       const payment=contract.createRequest("purchasePayments",fields);
       await api.save("purchasePayments",payment);

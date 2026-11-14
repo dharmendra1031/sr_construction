@@ -12,6 +12,7 @@
     adjustment: "/api/stock-adjustments",
     siteIssues: "/api/site-material-issues",
     purchase: "/api/purchase-invoices",
+    purchaseReturns: "/api/purchase-returns",
     purchasePayments: "/api/purchase-payments",
     supplierOutstanding: "/api/supplier-outstanding"
   });
@@ -98,7 +99,21 @@
       balance: item.outstanding ?? null,
       status: item.status,
       lines: item.lines,
-      notes: item.notes
+      notes: item.notes,
+      siteId: item.siteId,
+      returnedAmount: item.returnedAmount ?? 0
+    }),
+    purchaseReturns: item => ({
+      id: item.id,
+      number: "RET-" + String(item.id).padStart(6, "0"),
+      date: new Date(item.postedUtc).toLocaleDateString("en-IN"),
+      supplier: item.supplierName,
+      project: item.siteName,
+      reference: item.invoiceNumber,
+      material: item.materialName,
+      qty: item.quantity,
+      amount: item.amount,
+      status: "Posted"
     }),
     purchasePayments: item => ({
       id: item.id,
@@ -164,6 +179,11 @@
       contactName: fields.contact || "",
       phone: fields.phone || "",
       city: fields.city || ""
+    }),
+    purchaseReturns: fields => ({
+      purchaseInvoiceLineId: Number(fields.purchaseInvoiceLineId),
+      quantity: Number(fields.quantity),
+      reason: fields.reason.trim()
     }),
     purchasePayments: fields => ({
       purchaseInvoiceId: Number(fields.purchaseInvoiceId),

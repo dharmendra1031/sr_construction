@@ -121,3 +121,7 @@ Opening Stock and Stock Valuation screens read paginated authenticated API resul
 ### Received purchase invoices, payment history and outstanding
 
 The purchase detail modal offers **Receive all materials** only to Admin/StoreKeeper on draft invoices, after confirmation. Received invoices show actual supplier outstanding. Admin/Accountant may record payments against that outstanding with a payment date, mode and unique reference. The `#purchasePayments` and `#supplierOutstanding` views use the live API and show no invented bank account or due date. The payment record is a payable allocation, not evidence that an external bank transfer was reconciled.
+
+### Purchase returns
+
+The `#purchaseReturns` screen lists actual `GET /api/purchase-returns` records. Admin can open a received Purchase Invoice, choose a still-returnable material line, quantity and reason, then `POST /api/purchase-returns`. The invoice details show returned and returnable quantities and returned amount. Site stock and supplier outstanding are recalculated from posted records. No refund or supplier credit note is silently posted.
