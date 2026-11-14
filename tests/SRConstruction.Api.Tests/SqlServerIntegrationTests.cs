@@ -1,0 +1,239 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using SRConstruction.Api.Contracts;
+using SRConstruction.Api.Data;
+using SRConstruction.Api.Entities;
+using Xunit;
+
+namespace SRConstruction.Api.Tests;
+
+public sealed class SqlServerIntegrationTests
+{
+    [Fact]
+    public async Task RealSqlServer_EnforcesReceiptReturnPaymentAndConcurrentStockIssues()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("SR_SQL_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(connectionString))
+            return; // CI's SQL Server job supplies this; regular SQLite tests remain local-friendly.
+
+        await WaitForSqlServer(connectionString);
+
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Testing");
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Auth:SigningKey"] = "SRConstructionSQLIntegrationSecretKeyForTestingOnly2026"
+                }));
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<DbContextOptions<ConstructionDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<ConstructionDbContext>>();
+                services.AddDbContext<ConstructionDbContext>(
+                    options => options.UseSqlServer(connectionString));
+            });
+        });
+
+        using var client = factory.CreateClient();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ConstructionDbContext>();
+            await db.Database.MigrateAsync();
+            var applied = await db.Database.GetAppliedMigrationsAsync();
+            Assert.Contains("20261114001000_AddRaBillDrafts", applied);
+
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+            const string email = "sqladmin@srconstruction.test";
+            var user = await users.FindByEmailAsync(email);
+            if (user is null)
+            {
+                var created = await users.CreateAsync(new AppUser
+                {
+                    UserName = email, Email = email, FullName = "SQL Test Admin",
+                    Role = UserRoles.Admin
+                }, "StrongSqlTestPassword#42");
+                Assert.True(created.Succeeded,
+                    string.Join("; ", created.Errors.Select(e => e.Description)));
+            }
+        }
+
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login",
+            new LoginRequest
+            {
+                Email = "sqladmin@srconstruction.test",
+                Password = "StrongSqlTestPassword#42"
+            });
+        loginResponse.EnsureSuccessStatusCode();
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
+        Assert.NotNull(login);
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", login.AccessToken);
+
+        var project = await Create<ProjectResponse>(client, "/api/projects",
+            new ProjectRequest
+            {
+                Code = "SQL-PROJECT-01", Name = "SQL Construction",
+                ClientName = "SQL Test Client", Location = "Kanpur",
+                ManagerName = "Site Manager", ContractValue = 1000000
+            });
+        var site = await Create<SiteResponse>(client, "/api/sites",
+            new SiteRequest
+            {
+                ProjectId = project.Id, Code = "SQL-SITE-01",
+                Name = "SQL Site", Location = "Kanpur",
+                SupervisorName = "Supervisor", WorkStage = "Foundation"
+            });
+        var material = await Create<MaterialResponse>(client, "/api/materials",
+            new MaterialRequest
+            {
+                Code = "SQL-MATERIAL-01", Name = "Cement",
+                Category = "Civil", Unit = "Bag",
+                StandardRate = 75, ReorderLevel = 2
+            });
+        var supplier = await Create<SupplierResponse>(client, "/api/suppliers",
+            new SupplierRequest
+            {
+                Code = "SQL-SUPPLIER-01", Name = "SQL Supplier",
+                ContactName = "Contact", Phone = "9000000000", City = "Kanpur"
+            });
+
+        await Create<OpeningStockResponse>(client, "/api/opening-stock",
+            new OpeningStockRequest
+            {
+                SiteId = site.Id, MaterialId = material.Id,
+                Quantity = 10, UnitCost = 50
+            });
+
+        var invoice = await Create<PurchaseInvoiceResponse>(client, "/api/purchase-invoices",
+            new PurchaseInvoiceDraftRequest
+            {
+                SiteId = site.Id, SupplierId = supplier.Id,
+                InvoiceNumber = "SQL-INVOICE-01",
+                InvoiceDate = new DateOnly(2026, 11, 14),
+                Lines =
+                [
+                    new() { MaterialId = material.Id, Quantity = 10, UnitPrice = 100 }
+                ]
+            });
+        var received = await client.PostAsync(
+            $"/api/purchase-invoices/{invoice.Id}/receive", null);
+        Assert.Equal(HttpStatusCode.Created, received.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsync(
+                $"/api/purchase-invoices/{invoice.Id}/receive", null)).StatusCode);
+
+        var openingAndReceipt = await StockBalance(client, site.Id, material.Id);
+        Assert.Equal(20m, openingAndReceipt.Quantity);
+        Assert.Equal(75m, openingAndReceipt.AverageCost);
+
+        await Create<SiteMaterialIssueResponse>(client, "/api/site-material-issues",
+            new SiteMaterialIssueRequest
+            {
+                SiteId = site.Id, MaterialId = material.Id, Quantity = 3,
+                WorkFront = "Floor 1", IssuedTo = "Foreman"
+            });
+
+        var returned = await Create<PurchaseReturnResponse>(client,
+            "/api/purchase-returns", new PurchaseReturnRequest
+            {
+                PurchaseInvoiceLineId = Assert.Single(invoice.Lines).Id,
+                Quantity = 4, Reason = "Verified vendor return"
+            });
+        Assert.Equal(400m, returned.Amount);
+
+        var payment = await Create<PurchasePaymentResponse>(client, "/api/purchase-payments",
+            new PurchasePaymentRequest
+            {
+                PurchaseInvoiceId = invoice.Id, Amount = 200,
+                PaymentDate = new DateOnly(2026, 11, 14),
+                Method = "Cash", Reference = "SQL-PAY-001"
+            });
+        Assert.True(payment.Id > 0);
+        var payable = await client.GetFromJsonAsync<PurchaseInvoiceResponse>(
+            $"/api/purchase-invoices/{invoice.Id}");
+        Assert.NotNull(payable);
+        Assert.Equal(400m, payable.Outstanding);
+        Assert.Equal(13m, (await StockBalance(client, site.Id, material.Id)).Quantity);
+
+        var raBill = await Create<RaBillResponse>(client, "/api/ra-bills",
+            new RaBillDraftRequest
+            {
+                ProjectId = project.Id,
+                BillNumber = "SQL-RA-001",
+                BillDate = new DateOnly(2026, 11, 14),
+                PeriodStart = new DateOnly(2026, 11, 1),
+                PeriodEnd = new DateOnly(2026, 11, 12),
+                Lines =
+                [
+                    new() { Description = "Concrete work", Unit = "m3",
+                            Quantity = 2, Rate = 500 }
+                ]
+            });
+        Assert.Equal("Draft", raBill.Status);
+        Assert.Equal(1000m, raBill.Amount);
+
+        // Both calls see 13 before posting; transactional locks must allow only one.
+        var issue = new SiteMaterialIssueRequest
+        {
+            SiteId = site.Id, MaterialId = material.Id, Quantity = 8,
+            WorkFront = "Floor 2", IssuedTo = "Foreman"
+        };
+        var results = await Task.WhenAll(
+            client.PostAsJsonAsync("/api/site-material-issues", issue),
+            client.PostAsJsonAsync("/api/site-material-issues", issue));
+        Assert.Contains(results, x => x.StatusCode == HttpStatusCode.Created);
+        Assert.Contains(results, x => x.StatusCode == HttpStatusCode.Conflict);
+        Assert.Equal(5m, (await StockBalance(client, site.Id, material.Id)).Quantity);
+    }
+
+    private static async Task<T> Create<T>(
+        HttpClient client, string route, object request)
+    {
+        var response = await client.PostAsJsonAsync(route, request);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<T>())!;
+    }
+
+    private static async Task<SiteStockBalanceResponse> StockBalance(
+        HttpClient client, int siteId, int materialId)
+    {
+        var page = await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}&materialId={materialId}");
+        Assert.NotNull(page);
+        return Assert.Single(page.Items);
+    }
+
+    private static async Task WaitForSqlServer(string connectionString)
+    {
+        var builder = new SqlConnectionStringBuilder(connectionString)
+        {
+            InitialCatalog = "master",
+            ConnectTimeout = 3
+        };
+
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            try
+            {
+                await using var connection = new SqlConnection(builder.ConnectionString);
+                await connection.OpenAsync();
+                return;
+            }
+            catch (SqlException) when (attempt < 39)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2));
+            }
+        }
+    }
+}
