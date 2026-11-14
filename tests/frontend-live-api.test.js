@@ -1,0 +1,70 @@
+const assert=require("node:assert/strict");
+const test=require("node:test");
+const fs=require("node:fs");
+const path=require("node:path");
+const vm=require("node:vm");
+
+const root=path.resolve(__dirname,"..");
+function client(fetchImpl) {
+  const window={SR_API_CONTRACT:{routes:{
+    projects:"/api/projects",sites:"/api/sites",items:"/api/materials",suppliers:"/api/suppliers"
+  }}};
+  const context=vm.createContext({window,location:{hostname:"localhost",port:"5500"},fetch:fetchImpl,URLSearchParams});
+  vm.runInContext(fs.readFileSync(path.join(root,"assets/api-client.js"),"utf8"),context);
+  return window.SR_API;
+}
+const reply=(status,body)=>({ok:status>=200&&status<300,status,json:async()=>body});
+
+test("login authorizes list and preserves numeric site filter",async()=>{
+  const calls=[];
+  const api=client(async(url,options)=>{
+    calls.push({url,options});
+    return calls.length===1?reply(200,{accessToken:"test-token",user:{role:"Admin"}}):
+      reply(200,{items:[],total:0,page:1,pageSize:20});
+  });
+  await api.login("a@example.com","password");
+  await api.list("sites",{projectId:7,page:1,pageSize:20});
+  assert.equal(calls[0].options.headers.Authorization,undefined);
+  assert.equal(calls[1].options.headers.Authorization,"Bearer test-token");
+  assert.match(calls[1].url,/projectId=7/);
+  assert.match(calls[1].url,/http:\/\/localhost:5055\/api\/sites/);
+});
+
+test("write methods and conflict errors use API messages",async()=>{
+  const calls=[];
+  const api=client(async(url,options)=>{
+    calls.push({url,options});
+    return calls.length===1?reply(200,{accessToken:"token",user:{role:"Admin"}}):
+      reply(409,{title:"Supplier code already exists."});
+  });
+  await api.login("a@example.com","password");
+  await assert.rejects(api.save("suppliers",{code:"SUP-1"},12),/Supplier code already exists/);
+  assert.equal(calls[1].options.method,"PUT");
+  assert.match(calls[1].url,/\/api\/suppliers\/12$/);
+});
+
+test("unauthorized request clears bearer token",async()=>{
+  const calls=[];
+  const api=client(async(url,options)=>{
+    calls.push(options.headers.Authorization);
+    return calls.length===1?reply(200,{accessToken:"token",user:{role:"Admin"}}):
+      reply(401,{message:"Unauthorized"});
+  });
+  await api.login("a@example.com","password");
+  let invalidated=false;
+  api.onUnauthorized=()=>{invalidated=true;};
+  await assert.rejects(api.list("projects"),/Unauthorized/);
+  assert.equal(invalidated,true);
+  await assert.rejects(api.list("projects"),/Unauthorized/);
+  assert.equal(calls[2],undefined);
+});
+
+test("frontend loads API adapters before app and does not persist tokens",()=>{
+  const html=fs.readFileSync(path.join(root,"index.html"),"utf8");
+  const clientCode=fs.readFileSync(path.join(root,"assets/api-client.js"),"utf8");
+  assert.ok(html.indexOf('src="assets/api-contract.js"')<html.indexOf('src="assets/api-client.js"'));
+  assert.ok(html.indexOf('src="assets/api-client.js"')<html.indexOf('src="assets/app.js"'));
+  assert.doesNotMatch(clientCode,/localStorage|sessionStorage|document\.cookie/);
+  assert.match(html,/id="loginForm"/);
+  assert.match(html,/id="appShell" hidden/);
+});

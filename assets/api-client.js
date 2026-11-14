@@ -1,0 +1,81 @@
+(function (root) {
+  "use strict";
+
+  const localFrontend = ["localhost", "127.0.0.1"].includes(location.hostname) &&
+    location.port === "5500";
+  const baseUrl = localFrontend ? "http://localhost:5055" : "";
+  let token = "";
+
+  async function request(path, options = {}) {
+    const headers = { Accept: "application/json" };
+    if (options.body !== undefined) headers["Content-Type"] = "application/json";
+    if (!options.anonymous && token) headers.Authorization = "Bearer " + token;
+
+    let response;
+    try {
+      response = await fetch(baseUrl + path, {
+        method: options.method || "GET",
+        headers,
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        cache: "no-store"
+      });
+    } catch {
+      throw new Error("Cannot reach the API. Check that the backend is running.");
+    }
+
+    const data = response.status === 204 ? null :
+      await response.json().catch(() => null);
+
+    if (!response.ok) {
+      if (response.status === 401 && !options.anonymous && token) {
+        token = "";
+        root.SR_API.onUnauthorized?.();
+      }
+      const validation = data?.errors &&
+        Object.values(data.errors).flat().join(" ");
+      const message = validation || data?.message || data?.title ||
+        (typeof data === "string" ? data : null);
+      const error = new Error(message || "Request failed (" + response.status + ").");
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  }
+
+  const routes = root.SR_API_CONTRACT.routes;
+  root.SR_API = {
+    onUnauthorized: null,
+    async login(email, password) {
+      const response = await request("/api/auth/login", {
+        method: "POST", body: { email, password }, anonymous: true
+      });
+      if (!response?.accessToken || !response?.user)
+        throw new Error("Invalid login response.");
+      token = response.accessToken;
+      return response.user;
+    },
+    async logout() {
+      try {
+        if (token) await request("/api/auth/logout", { method: "POST" });
+      } finally {
+        token = "";
+      }
+    },
+    list(screen, params = {}) {
+      const url = new URLSearchParams();
+      for (const [key, value] of Object.entries(params))
+        if (value !== "" && value != null) url.set(key, String(value));
+      return request(routes[screen] + "?" + url.toString());
+    },
+    save(screen, body, id) {
+      return request(routes[screen] + (id ? "/" + id : ""), {
+        method: id ? "PUT" : "POST", body
+      });
+    },
+    setStatus(screen, id, isActive) {
+      return request(routes[screen] + "/" + id + "/status", {
+        method: "PATCH", body: { isActive }
+      });
+    }
+  };
+})(window);

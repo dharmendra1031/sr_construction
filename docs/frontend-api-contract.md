@@ -96,3 +96,12 @@ All API list endpoints currently return `{items,total,page,pageSize}`, not an ar
 ## Implementation order
 
 **Auth → 3 master screen integration → Suppliers → site opening stock → receiving/adjustments/issues → purchase returns/payments → RA billing/credit notes → cash/bank/ledgers/reports.** Keep each feature vertical (UI read/write, API, schema, tests). Never mark a screen complete merely because a sample table renders.
+
+## Phase 4 integration note
+
+The four master screens use live authenticated APIs, and the project filter sends numeric `projectId`
+to the site list endpoint. Forms use the contract mappers, not table-field payloads.
+Other screens deliberately show a not-yet-available message rather than demo financial data.
+The overview no longer displays preview aggregates. Login is held in memory; a reload requires
+re-authentication. UI CRUD and live SQL Server end-to-end verification remain to be performed
+before any production release.

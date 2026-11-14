@@ -6,55 +6,242 @@ const drawer=bootstrap.Offcanvas.getOrCreateInstance(document.getElementById("re
 const modal=bootstrap.Modal.getOrCreateInstance(document.getElementById("detailModal"));
 const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:0});
 const number=new Intl.NumberFormat("en-IN",{maximumFractionDigits:2});
-const state={page:"overview",project:"",query:"",status:"",sort:"",direction:1,current:1};
+const api=window.SR_API, contract=window.SR_API_CONTRACT;
+const liveScreens=new Set(Object.keys(contract.routes));
+const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null};
+let requestVersion=0, searchTimer;
+Object.values(screens).forEach(screen=>{screen.rows=[]});
 const labels=new Map(data.groups.flatMap(g=>g.items.map(item=>[item[0],{group:g.label,label:item[1]}])));
 const e=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function format(value,c){if(value===null||value===undefined||value==="")return "—";if(c.type==="money")return money.format(value);if(c.type==="number")return number.format(value);if(c.type==="percent")return `${number.format(value)}%`;if(c.type==="status"){const klass=String(value).toLowerCase().replace(/[^a-z]/g,"");return `<span class="status ${e(klass)}">${e(value)}</span>`;}return e(value)}
 function go(page,form=false){if(!screens[page]&&page!=="overview")page="overview";if(location.hash!=="#"+page){location.hash=page;if(form)setTimeout(()=>showForm(screens[page]),90)}else if(form)showForm(screens[page])}
 function renderNavigation(){navigation.innerHTML=data.groups.map(group=>`<section class="nav-group"><h3 class="nav-group-label">${e(group.label)}</h3>${group.items.map(([id,title,icon])=>`<a href="#${id}" class="side-link ${state.page===id?"active":""}" ${state.page===id?'aria-current="page"':""}><i class="bi ${e(icon)}" aria-hidden="true"></i><span>${e(title)}</span></a>`).join("")}</section>`).join("")}
-function head(s,section){return `<div class="page-head"><div><div class="section-eyebrow">${e(section)}</div><h1 class="page-title">${e(s.title)}</h1><p class="page-subtitle">${e(s.subtitle)}</p></div><div class="page-actions"><button type="button" class="btn btn-outline-secondary" id="exportButton"><i class="bi bi-download me-2"></i>Export CSV</button>${s.action?`<button type="button" class="btn btn-primary" id="createButton"><i class="bi bi-plus-lg me-2"></i>${e(s.action)}</button>`:""}</div></div>`}
-function filtered(){const s=screens[state.page],query=state.query.toLowerCase().trim();let out=s.rows.filter(r=>(!state.project||!r.project||r.project===state.project)&&(!state.status||r.status===state.status)&&(!query||Object.values(r).some(v=>String(v??"").toLowerCase().includes(query))));if(state.sort)out=[...out].sort((a,b)=>{const x=a[state.sort],y=b[state.sort];return(typeof x==="number"&&typeof y==="number"?x-y:String(x??"").localeCompare(String(y??""),"en",{numeric:true}))*state.direction});return out}
-function table(){const s=screens[state.page],rows=filtered(),count=Math.max(1,Math.ceil(rows.length/8));state.current=Math.max(1,Math.min(count,state.current));const start=(state.current-1)*8,visible=rows.slice(start,start+8);const result=document.getElementById("results");result.innerHTML=`<div class="table-responsive"><table class="data-table" aria-label="${e(s.title)}"><thead><tr>${s.columns.map(c=>`<th scope="col" data-sort="${e(c.key)}" class="${["money","number","percent"].includes(c.type)?"text-end":""}">${e(c.label)} ${state.sort===c.key?(state.direction===1?"↑":"↓"):""}</th>`).join("")}<th scope="col">Details</th></tr></thead><tbody>${visible.length?visible.map(row=>`<tr>${s.columns.map((c,i)=>`<td class="${i===0?"primary-cell ":""}${["money","number","percent"].includes(c.type)?"numeric-cell":""}">${format(row[c.key],c)}</td>`).join("")}<td><button type="button" class="row-action" data-record="${row.id}">View <i class="bi bi-arrow-up-right"></i></button></td></tr>`).join(""):`<tr><td colspan="${s.columns.length+1}"><div class="empty-state"><i class="bi bi-search"></i>No matching records. Adjust your search or filters.</div></td></tr>`}</tbody></table></div><div class="table-bottom"><span>${rows.length?`${start+1}–${Math.min(start+8,rows.length)}`:"0"} of ${rows.length} records</span><div class="table-pages"><button type="button" class="page-number" data-page="${state.current-1}" ${state.current===1?"disabled":""} aria-label="Previous page">‹</button>${Array.from({length:count},(_,i)=>`<button type="button" class="page-number ${state.current===i+1?"active":""}" data-page="${i+1}">${i+1}</button>`).join("")}<button type="button" class="page-number" data-page="${state.current+1}" ${state.current===count?"disabled":""} aria-label="Next page">›</button></div></div>`;
-result.querySelectorAll("[data-sort]").forEach(th=>th.addEventListener("click",()=>{const key=th.dataset.sort;state.direction=state.sort===key?state.direction*-1:1;state.sort=key;state.current=1;table()}));
-result.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>{state.current=Number(b.dataset.page);table()}));
-result.querySelectorAll("[data-record]").forEach(b=>b.addEventListener("click",()=>{const row=s.rows.find(r=>r.id===Number(b.dataset.record));if(row)details(row,s)}))}
-function list(){const s=screens[state.page],statuses=[...new Set(s.rows.map(r=>r.status).filter(Boolean))];content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar"><label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label>${statuses.length?`<select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option>${statuses.map(x=>`<option value="${e(x)}" ${state.status===x?"selected":""}>${e(x)}</option>`).join("")}</select>`:""}<div class="toolbar-spacer"></div><span class="toolbar-info">${state.project?e(state.project):"All projects"} · ${s.rows.length} records</span></div><div id="results"></div></section>`;
-document.getElementById("tableSearch").addEventListener("input",ev=>{state.query=ev.target.value;state.current=1;table()});
-document.getElementById("statusFilter")?.addEventListener("change",ev=>{state.status=ev.target.value;state.current=1;table()});
-document.getElementById("exportButton").addEventListener("click",exportCsv);
-document.getElementById("createButton")?.addEventListener("click",()=>showForm(s));
-table()}
+function head(s,section) {
+  const write = canEdit(state.page) && liveScreens.has(state.page);
+  return `<div class="page-head"><div><div class="section-eyebrow">${e(section)}</div><h1 class="page-title">${e(s.title)}</h1><p class="page-subtitle">${e(s.subtitle)}</p></div><div class="page-actions"><button type="button" class="btn btn-outline-secondary" id="exportButton"><i class="bi bi-download me-2"></i>Export page CSV</button>${write?`<button type="button" class="btn btn-primary" id="createButton"><i class="bi bi-plus-lg me-2"></i>${e(s.action)}</button>`:""}</div></div>`;
+}
+function filtered() {
+  return screens[state.page].rows;
+}
+function table() {
+  const s=screens[state.page], rows=filtered(), count=Math.max(1,Math.ceil(state.total/20));
+  const result=document.getElementById("results");
+  if(!result)return;
+  if(state.loading){result.innerHTML='<div class="empty-state">Loading database records…</div>';return;}
+  if(state.error){
+    result.innerHTML=`<div class="alert alert-danger m-3" role="alert">${e(state.error)} <button type="button" class="btn btn-outline-danger btn-sm ms-2" id="retryButton">Retry</button></div>`;
+    result.querySelector("#retryButton").addEventListener("click",loadMaster);
+    return;
+  }
+  const start=(state.current-1)*20;
+  result.innerHTML=`<div class="table-responsive"><table class="data-table" aria-label="${e(s.title)}"><thead><tr>${s.columns.map(c=>`<th scope="col" class="${["money","number","percent"].includes(c.type)?"text-end":""}">${e(c.label)}</th>`).join("")}<th scope="col">Details</th></tr></thead><tbody>${rows.length?rows.map(row=>`<tr>${s.columns.map((c,i)=>`<td class="${i===0?"primary-cell ":""}${["money","number","percent"].includes(c.type)?"numeric-cell":""}">${format(row[c.key],c)}</td>`).join("")}<td><button type="button" class="row-action" data-record="${row.id}">View <i class="bi bi-arrow-up-right"></i></button></td></tr>`).join(""):`<tr><td colspan="${s.columns.length+1}"><div class="empty-state">No database records found.</div></td></tr>`}</tbody></table></div><div class="table-bottom"><span>${state.total?`${start+1}–${start+rows.length}`:"0"} of ${state.total} records</span><div class="table-pages"><button type="button" class="page-number" id="previousPage" ${state.current===1?"disabled":""} aria-label="Previous page">‹</button><span class="mx-2">Page ${state.current} / ${count}</span><button type="button" class="page-number" id="nextPage" ${state.current===count?"disabled":""} aria-label="Next page">›</button></div></div>`;
+  result.querySelector("#previousPage").addEventListener("click",()=>{state.current--;loadMaster();});
+  result.querySelector("#nextPage").addEventListener("click",()=>{state.current++;loadMaster();});
+  result.querySelectorAll("[data-record]").forEach(button=>button.addEventListener("click",()=>{
+    const row=rows.find(item=>item.id===Number(button.dataset.record));
+    if(row)details(row,s);
+  }));
+}
+function list() {
+  const s=screens[state.page];
+  content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar"><label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="Inactive" ${state.status==="Inactive"?"selected":""}>Inactive</option></select><div class="toolbar-spacer"></div><span class="toolbar-info">Live SQL Server records</span></div><div id="results"></div></section>`;
+  document.getElementById("tableSearch").addEventListener("input",event=>{
+    state.query=event.target.value;state.current=1;
+    clearTimeout(searchTimer);searchTimer=setTimeout(loadMaster,300);
+  });
+  document.getElementById("statusFilter").addEventListener("change",event=>{
+    state.status=event.target.value;state.current=1;loadMaster();
+  });
+  document.getElementById("exportButton").addEventListener("click",exportCsv);
+  document.getElementById("createButton")?.addEventListener("click",()=>showForm(s));
+  table();
+}
 function compact(n){return n>=10000000?`₹${(n/10000000).toFixed(2)} Cr`:n>=100000?`₹${(n/100000).toFixed(2)} L`:money.format(n)}
-function overview(){const projects=data.projects.filter(p=>!state.project||p.name===state.project),materials=data.materials.filter(m=>!state.project||m.project===state.project),purchases=data.purchaseInvoices.filter(m=>!state.project||m.project===state.project),sales=data.salesInvoices.filter(m=>!state.project||m.project===state.project);
-const metric=(title,value,desc,icon)=>`<div class="metric"><div class="metric-label">${e(title)}<i class="bi ${icon}"></i></div><div class="metric-value">${e(value)}</div><div class="metric-note">${e(desc)}</div></div>`;
-content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">Operations workspace</div><h1 class="page-title">Construction Overview</h1><p class="page-subtitle">Site execution, material movement, purchases and billing in one workspace.</p></div><div class="page-actions"><button type="button" class="btn btn-outline-secondary" id="openOutstanding"><i class="bi bi-file-earmark-spreadsheet me-2"></i>Outstanding report</button><button type="button" class="btn btn-primary" id="newPurchase"><i class="bi bi-plus-lg me-2"></i>Purchase invoice</button></div></div>
-<div class="metric-grid">${metric("Active construction sites",String(projects.length).padStart(2,"0"),"Sites currently under execution","bi-buildings")}${metric("Material stock value",compact(materials.reduce((n,m)=>n+m.qty*m.rate,0)),"At average material cost","bi-box-seam")}${metric("Supplier payables",compact(purchases.reduce((n,x)=>n+x.balance,0)),"Open purchase invoice value","bi-arrow-up-right-circle")}${metric("Client receivables",compact(sales.reduce((n,x)=>n+x.balance,0)),"RA bill collection pending","bi-arrow-down-left-circle")}</div>
-<div class="dashboard-columns"><div><section class="panel"><div class="panel-head"><div><h2 class="panel-title">Active projects</h2><p class="panel-desc">Building progress and current execution</p></div><a href="#projects" class="row-action">View all <i class="bi bi-arrow-right"></i></a></div>${projects.map(p=>`<div class="site-row"><div><div class="site-name">${e(p.name)}</div><div class="site-meta">${e(p.site)} · ${e(p.location)}</div><div class="progress site-progress" role="progressbar" aria-label="${e(p.name)}" aria-valuenow="${p.progress}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:${p.progress}%"></div></div></div><div class="site-right">${p.progress}%<div class="site-meta mt-1">Complete</div></div></div>`).join("")}</section>
-<section class="panel"><div class="panel-head"><div><h2 class="panel-title">Recent material purchases</h2><p class="panel-desc">Purchases against active construction sites</p></div><a href="#purchase" class="row-action">Register <i class="bi bi-arrow-right"></i></a></div><div class="table-responsive"><table class="data-table"><thead><tr><th>Invoice</th><th>Supplier</th><th>Project</th><th class="text-end">Amount</th><th>Status</th></tr></thead><tbody>${purchases.slice(0,5).map(p=>`<tr><td class="primary-cell">${e(p.number)}</td><td>${e(p.supplier)}</td><td>${e(p.project)}</td><td class="numeric-cell">${money.format(p.amount)}</td><td>${format(p.status,{type:"status"})}</td></tr>`).join("")||'<tr><td colspan="5" class="text-center py-4">No purchases found</td></tr>'}</tbody></table></div></section></div>
-<section class="panel"><div class="panel-head"><div><h2 class="panel-title">Site activity</h2><p class="panel-desc">Latest updates from site and accounts</p></div></div>${[
-{icon:"bi-receipt",title:"PI-2026-0182 · Steel purchase",details:"Prime Steel Traders · Metro Tower Phase II",project:data.projects[1].name,time:"Today"},
-{icon:"bi-box-arrow-right",title:"ISS-2026-0081 · Material issued",details:"Cement · Greenfield Residences",project:data.projects[0].name,time:"Today"},
-{icon:"bi-wallet2",title:"PAY-2026-0140 · Bank payment",details:"Prime Steel Traders · NEFT",project:data.projects[1].name,time:"Today"},
-{icon:"bi-file-earmark-text",title:"RA-2026-0071 · Work billing",details:"Greenfield Residences · Masonry & plaster",project:data.projects[0].name,time:"03 Nov"},
-{icon:"bi-arrow-repeat",title:"ADJ-2026-0019 · Stock correction",details:"AAC blocks · Lakeside Villas",project:data.projects[2].name,time:"31 Oct"}
-].filter(x=>!state.project||x.project===state.project).map(x=>`<div class="activity-item"><div class="activity-icon"><i class="bi ${x.icon}"></i></div><div class="activity-copy"><strong>${e(x.title)}</strong><span>${e(x.details)}</span></div><span class="activity-time">${x.time}</span></div>`).join("")||'<div class="empty-state">No recent activities found</div>'}</section></div>`;
-document.getElementById("openOutstanding").addEventListener("click",()=>go("outstanding"));
-document.getElementById("newPurchase").addEventListener("click",()=>go("purchase",true))}
-function details(r,s){document.getElementById("detailModalTitle").textContent=s.title;document.getElementById("detailModalBody").innerHTML=`<div class="detail-banner"><strong>${e(r.name||r.number||r.code||s.title)}</strong><span>Record information</span></div><div class="detail-grid">${s.columns.map(c=>`<div class="detail-cell"><label>${e(c.label)}</label><strong>${format(r[c.key],c)}</strong></div>`).join("")}</div>`;modal.show()}
-function showForm(s){if(!s?.action)return;document.getElementById("recordDrawerGroup").textContent=s.title;document.getElementById("recordDrawerTitle").textContent=s.action;const columns=s.columns.filter(c=>!["status","balance","value","progress","system","difference","invoiceCount","oldestDue","lastDate","min"].includes(c.key)).slice(0,7);
-document.getElementById("recordFormFields").innerHTML=columns.map(c=>{const name=c.key,id="field_"+name,optionLists={project:data.projects.map(x=>x.name),supplier:data.suppliers.map(x=>x.name),customer:data.customers.map(x=>x.name),material:data.materials.map(x=>x.name)};return optionLists[name]?`<div class="col-12"><label class="form-label" for="${id}">${e(c.label)}</label><select class="form-select" id="${id}" name="${name}" required><option value="">Select ${e(c.label.toLowerCase())}</option>${optionLists[name].map(x=>`<option value="${e(x)}">${e(x)}</option>`).join("")}</select></div>`:`<div class="${["money","number"].includes(c.type)?"col-sm-6":"col-12"}"><label class="form-label" for="${id}">${e(c.label)}</label><input class="form-control" id="${id}" name="${name}" type="${["money","number"].includes(c.type)?"number":name==="date"?"date":"text"}" ${["money","number"].includes(c.type)?'min="0" step="0.01"':""} ${name==="number"?'placeholder="Generated at posting"':"required"} autocomplete="off"></div>`}).join("");
-document.getElementById("recordForm").reset();drawer.show();document.getElementById("recordDrawer").addEventListener("shown.bs.offcanvas",()=>document.querySelector("#recordFormFields input:not([name=number]),#recordFormFields select")?.focus(),{once:true})}
+function overview() {
+  content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">Operations workspace</div><h1 class="page-title">Construction Overview</h1><p class="page-subtitle">Live records are available for the first four masters.</p></div></div><section class="panel p-4"><h2 class="h6 mb-3">Available modules</h2><div class="d-flex flex-wrap gap-2"><a href="#projects" class="btn btn-outline-primary">Projects</a><a href="#sites" class="btn btn-outline-primary">Construction Sites</a><a href="#items" class="btn btn-outline-primary">Material Master</a><a href="#suppliers" class="btn btn-outline-primary">Suppliers</a></div><p class="text-secondary small mt-3 mb-0">Stock, purchases, accounts and billing totals will appear after transaction posting is implemented. No sample financial balances are shown.</p></section>`;
+}
+function details(r,s) {
+  document.getElementById("detailModalTitle").textContent=s.title;
+  document.getElementById("detailModalBody").innerHTML=`<div class="detail-banner"><strong>${e(r.name||r.site||r.code||s.title)}</strong><span>Live database record #${r.id}</span></div><div class="detail-grid">${s.columns.map(c=>`<div class="detail-cell"><label>${e(c.label)}</label><strong>${format(r[c.key],c)}</strong></div>`).join("")}</div>`;
+  const footer=document.querySelector("#detailModal .modal-footer");
+  footer.querySelectorAll(".master-action").forEach(x=>x.remove());
+  if(canEdit(state.page)){
+    footer.insertAdjacentHTML("beforeend",`<button type="button" class="btn btn-outline-primary master-action" id="editRecord">Edit</button><button type="button" class="btn btn-outline-secondary master-action" id="statusRecord">${r.status==="Active"?"Deactivate":"Activate"}</button>`);
+    footer.querySelector("#editRecord").addEventListener("click",()=>{modal.hide();showForm(s,r);});
+    footer.querySelector("#statusRecord").addEventListener("click",async()=>{
+      const button=footer.querySelector("#statusRecord");button.disabled=true;
+      try {
+        await api.setStatus(state.page,r.id,r.status!=="Active");
+        modal.hide();toast("Status updated.");await refreshAfterSave(state.page);
+      } catch(error) {toast(error.message);button.disabled=false;}
+    });
+  }
+  modal.show();
+}
+function showForm(s,row=null) {
+  if(!s || !liveScreens.has(state.page) || !canEdit(state.page))return;
+  state.editId=row?.id||null;
+  const key=state.page;
+  const fields={
+    projects:["code","name","client","location","manager","budget","progress"],
+    sites:["projectId","code","site","location","supervisor","stage"],
+    items:["code","name","category","unit","rate","min"],
+    suppliers:["code","name","contact","phone","city"]
+  }[key];
+  const labelsMap={projectId:"Project",min:"Reorder level",budget:"Contract value",progress:"Progress (%)"};
+  document.getElementById("recordDrawerGroup").textContent=s.title;
+  document.getElementById("recordDrawerTitle").textContent=row?"Edit "+s.title:s.action;
+  document.getElementById("recordFormFields").innerHTML=fields.map(name=>{
+    if(name==="projectId")return `<div class="col-12"><label class="form-label" for="field_projectId">Project</label><select class="form-select" id="field_projectId" name="projectId" required><option value="">Select a project</option>${state.projects.filter(p=>p.isActive||p.id===row?.projectId).map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div>`;
+    const column=s.columns.find(c=>c.key===name);
+    const numeric=["budget","progress","rate","min"].includes(name);
+    const required=!["contact","phone","city"].includes(name);
+    const max=name==="code"?30:name==="category"?80:name==="unit"?30:name==="location"?200:150;
+    return `<div class="${numeric?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" ${name==="progress"?'max="100"':""}`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"></div>`;
+  }).join("");
+  const form=document.getElementById("recordForm");form.reset();
+  if(row)fields.forEach(name=>{
+    const element=form.elements.namedItem(name);
+    if(element)element.value=row[name]??"";
+  });
+  drawer.show();
+  document.getElementById("recordDrawer").addEventListener("shown.bs.offcanvas",()=>form.querySelector("input,select")?.focus(),{once:true});
+}
 function exportCsv(){const s=screens[state.page],quote=v=>`"${String(v??"").replaceAll('"','""')}"`,lines=[s.columns.map(c=>quote(c.label)).join(","),...filtered().map(r=>s.columns.map(c=>quote(r[c.key])).join(","))];const url=URL.createObjectURL(new Blob(["\uFEFF"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"})),a=document.createElement("a");a.href=url;a.download=`sr-construction-${state.page}.csv`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url)}
 function toast(message){const parent=document.getElementById("toastContainer"),node=document.createElement("div");node.className="toast align-items-center border-0 shadow-sm";node.setAttribute("role","status");node.innerHTML=`<div class="d-flex"><div class="toast-body">${e(message)}</div><button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button></div>`;parent.appendChild(node);node.addEventListener("hidden.bs.toast",()=>node.remove(),{once:true});bootstrap.Toast.getOrCreateInstance(node,{delay:4200}).show()}
-function render(){const page=location.hash.slice(1),next=page==="overview"||screens[page]?page:"overview";if(state.page!==next){state.page=next;state.query="";state.status="";state.sort="";state.current=1}renderNavigation();document.getElementById("topbarLocation").textContent=labels.get(next)?`${labels.get(next).group} / ${labels.get(next).label}`:"Workspace / Overview";document.title=(labels.get(next)?.label||"Overview")+" | SR Construction";if(next==="overview")overview();else list();closeMenu()}
+function render() {
+  if(!state.user)return;
+  const page=location.hash.slice(1);
+  const next=page==="overview"||screens[page]?page:"overview";
+  if(state.page!==next){
+    requestVersion++;
+    state.page=next;state.query="";state.status="";state.current=1;
+    state.total=0;state.loading=false;state.error="";
+  }
+  renderNavigation();
+  document.getElementById("topbarLocation").textContent=labels.get(next)?`${labels.get(next).group} / ${labels.get(next).label}`:"Workspace / Overview";
+  document.title=(labels.get(next)?.label||"Overview")+" | SR Construction";
+  document.querySelector(".topbar-project").hidden=next!=="sites";
+  if(next==="overview")overview();
+  else if(liveScreens.has(next)){list();loadMaster();}
+  else content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">${e(labels.get(next)?.group||"Workspace")}</div><h1 class="page-title">${e(screens[next].title)}</h1></div></div><section class="panel p-4"><h2 class="h6">Module not available yet</h2><p class="text-secondary mb-0">This module has no live posting API. Demo transactions and financial balances are intentionally hidden.</p></section>`;
+  closeMenu();
+}
 function closeMenu(){document.getElementById("sidebar").classList.remove("open");document.getElementById("menuScrim").classList.remove("show")}
-document.getElementById("recordForm").addEventListener("submit",event=>{event.preventDefault();if(event.currentTarget.reportValidity())toast("Fields validated. Records cannot be saved until the backend is connected.")});
-document.getElementById("openMenu").addEventListener("click",()=>{document.getElementById("sidebar").classList.add("open");document.getElementById("menuScrim").classList.add("show")});
+function canEdit(page) {
+  const roles={
+    projects:["Admin","ProjectManager"],
+    sites:["Admin","ProjectManager"],
+    items:["Admin","ProjectManager","StoreKeeper"],
+    suppliers:["Admin","Accountant"]
+  };
+  return roles[page]?.includes(state.user?.role)||false;
+}
+
+function showLogin() {
+  requestVersion++;
+  state.user=null;state.projects=[];state.project="";state.total=0;
+  Object.values(screens).forEach(screen=>{screen.rows=[]});
+  document.getElementById("appShell").hidden=true;
+  document.getElementById("loginView").hidden=false;
+  document.getElementById("loginPassword").value="";
+}
+
+async function refreshProjects() {
+  const projects=[];
+  let page=1,total=0;
+  do {
+    const response=await api.list("projects",{page,pageSize:100});
+    if(!Array.isArray(response?.items)||!Number.isInteger(response.total))
+      throw new Error("Invalid projects response.");
+    projects.push(...response.items);total=response.total;page++;
+  } while(projects.length<total);
+  state.projects=projects;
+  if(state.project&&!projects.some(p=>p.id===Number(state.project)))state.project="";
+  projectControl.innerHTML='<option value="">All projects</option>'+
+    projects.map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("");
+  projectControl.value=state.project;
+}
+
+async function loadMaster() {
+  const page=state.page;
+  if(!liveScreens.has(page)||!state.user)return;
+  const version=++requestVersion;
+  state.error="";state.loading=true;table();
+  const params={page:state.current,pageSize:20};
+  if(state.query.trim())params.search=state.query.trim();
+  if(state.status)params.active=state.status==="Active";
+  if(page==="sites"&&state.project)params.projectId=Number(state.project);
+  try {
+    const result=contract.mapList(page,await api.list(page,params));
+    if(version!==requestVersion||state.page!==page)return;
+    screens[page].rows=result.items;
+    state.total=result.total;
+  } catch(error) {
+    if(version!==requestVersion||state.page!==page)return;
+    screens[page].rows=[];state.total=0;state.error=error.message;
+  } finally {
+    if(version===requestVersion&&state.page===page){
+      state.loading=false;table();
+    }
+  }
+}
+
+async function refreshAfterSave(page) {
+  if(page==="projects"){
+    try{await refreshProjects();}catch(error){toast(error.message);}
+  }
+  await loadMaster();
+}
+
+document.getElementById("loginForm").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const button=document.getElementById("loginButton");
+  const errorBox=document.getElementById("loginError");
+  errorBox.textContent="";button.disabled=true;
+  try {
+    const user=await api.login(document.getElementById("loginEmail").value,
+      document.getElementById("loginPassword").value);
+    state.user=user;
+    document.getElementById("staffName").textContent=user.fullName;
+    document.getElementById("staffRole").textContent=user.role;
+    document.getElementById("loginView").hidden=true;
+    document.getElementById("appShell").hidden=false;
+    try{await refreshProjects();}catch(error){toast(error.message);}
+    render();
+  } catch(error){errorBox.textContent=error.message;}
+  finally{button.disabled=false;}
+});
+api.onUnauthorized=showLogin;
+document.getElementById("logoutButton").addEventListener("click",async()=>{
+  try{await api.logout();}catch(error){toast(error.message);}
+  finally{showLogin();}
+});
+document.getElementById("recordForm").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const form=event.currentTarget;
+  if(!form.reportValidity()||!liveScreens.has(state.page))return;
+  const button=form.querySelector('[type="submit"]');
+  button.disabled=true;
+  const page=state.page;
+  try {
+    const fields=Object.fromEntries(new FormData(form));
+    const payload=contract.createRequest(page,fields);
+    await api.save(page,payload,state.editId);
+    drawer.hide();toast("Record saved.");state.editId=null;
+    await refreshAfterSave(page);
+  } catch(error){toast(error.message);}
+  finally{button.disabled=false;}
+});
+document.getElementById("openMenu").addEventListener("click",()=>{
+  document.getElementById("sidebar").classList.add("open");
+  document.getElementById("menuScrim").classList.add("show");
+});
 document.getElementById("closeMenu").addEventListener("click",closeMenu);
 document.getElementById("menuScrim").addEventListener("click",closeMenu);
-document.getElementById("helpButton").addEventListener("click",()=>toast("Frontend-only workspace; records are illustrative and not live transactions."));
-projectControl.addEventListener("change",event=>{state.project=event.target.value;state.current=1;render()});
+document.getElementById("helpButton").addEventListener("click",()=>toast("Four master modules are live. Financial posting is not available yet."));
+projectControl.addEventListener("change",event=>{state.project=event.target.value;state.current=1;loadMaster();});
 window.addEventListener("hashchange",render);
 if(!location.hash)location.hash="#overview";
-render();
+showLogin();
 })();

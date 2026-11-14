@@ -129,3 +129,18 @@ A supplier master endpoint is now available: `GET/POST /api/suppliers`, `GET/PUT
 A supplier stores `Id` (numeric identity), code, name, contact name, phone, city and active state. Only Admin and Accountant can create or change supplier records; authenticated users can read. Supplier **outstanding is not stored in the master**: until financial ledger transactions exist, API `outstandingBalance` is `null`, not a fictional zero. The frontend adapter maps that to the current screen's `balance` field without allowing users to post their own balance.
 
 The `AddSupplierMaster` migration must be applied locally with `dotnet ef database update --project backend/SRConstruction.Api`. Production UI integration is still pending login and API wiring.
+
+## Phase 4 — Live master frontend
+
+Serve the frontend over HTTP on `http://localhost:5500` (not `file://`), and run the API at `http://localhost:5055`.
+For other hosts, the browser uses same-origin `/api/*` routes; configure the hosting reverse proxy accordingly.
+Apply all migrations and create the first administrator using the local-only setup above before signing in.
+
+The staff login uses an **in-memory access token**: refreshing the browser requires signing in again.
+Projects, Sites, Materials and Suppliers now read/write live SQL records with server pagination, search,
+status filter, role-aware create/edit/activate/deactivate and proper numeric `projectId` selection for sites.
+The server still authorizes every change. API errors are displayed without substituting sample records.
+CSV export covers the current results page. Other screens are visibly marked unavailable, not financial demos.
+
+The frontend is not yet ready for deployment: run end-to-end tests against a real SQL Server,
+configure HTTPS and hosting, and complete the remaining construction transaction modules.
