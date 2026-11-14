@@ -1,0 +1,219 @@
+using System.Net;
+using System.Net.Http.Json;
+using SRConstruction.Api.Contracts;
+using SRConstruction.Api.Entities;
+using Xunit;
+
+namespace SRConstruction.Api.Tests;
+
+public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
+{
+    private static int _sequence;
+    private readonly ConstructionApiFactory _factory;
+
+    public OpeningStockApiTests(ConstructionApiFactory factory)
+    {
+        _factory = factory;
+        factory.Initialize();
+    }
+
+    [Fact]
+    public async Task Posting_UsesNumericIdsAndComputesValue()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(client);
+        var response = await client.PostAsJsonAsync("/api/opening-stock",
+            new OpeningStockRequest
+            {
+                SiteId = siteId, MaterialId = materialId,
+                Quantity = 12.500m, UnitCost = 410.25m
+            });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var record = await response.Content.ReadFromJsonAsync<OpeningStockResponse>();
+        Assert.NotNull(record);
+        Assert.True(record.Id > 0);
+        Assert.Equal(12.500m, record.Quantity);
+        Assert.Equal(5128.13m, record.Value);
+        Assert.True(record.PostedUtc <= DateTime.UtcNow);
+
+        var balance = await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}");
+        Assert.NotNull(balance);
+        Assert.Single(balance.Items);
+        Assert.Equal(12.500m, balance.Items[0].Quantity);
+        Assert.Equal(5128.13m, balance.Items[0].Value);
+
+        var details = await client.GetFromJsonAsync<OpeningStockResponse>(
+            $"/api/opening-stock/{record.Id}");
+        Assert.NotNull(details);
+        Assert.Equal(siteId, details.SiteId);
+        Assert.Equal(materialId, details.MaterialId);
+    }
+
+    [Fact]
+    public async Task OpeningStock_RejectsDuplicateButAllowsDifferentSites()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(client);
+        var request = new OpeningStockRequest
+        {
+            SiteId = siteId, MaterialId = materialId,
+            Quantity = 5, UnitCost = 100
+        };
+
+        var first = await client.PostAsJsonAsync("/api/opening-stock", request);
+        var duplicate = await client.PostAsJsonAsync("/api/opening-stock", request);
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+
+        var projectResponse = await client.GetFromJsonAsync<SiteResponse>(
+            $"/api/sites/{siteId}");
+        Assert.NotNull(projectResponse);
+        var site = await CreateSite(client, projectResponse.ProjectId);
+        request.SiteId = site.Id;
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/opening-stock", request)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(0, 100)]
+    [InlineData(-1, 100)]
+    [InlineData(1, -5)]
+    [InlineData(1000001, 1)]
+    public async Task Posting_RejectsInvalidQuantityOrUnitCost(
+        int quantity, int unitCost)
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(client);
+        var response = await client.PostAsJsonAsync("/api/opening-stock",
+            new OpeningStockRequest
+            {
+                SiteId = siteId, MaterialId = materialId,
+                Quantity = quantity, UnitCost = unitCost
+            });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Posting_RejectsMissingOrInactiveReferences()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(client);
+        var request = new OpeningStockRequest
+        {
+            SiteId = 99999999, MaterialId = materialId,
+            Quantity = 1, UnitCost = 1
+        };
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PostAsJsonAsync("/api/opening-stock", request)).StatusCode);
+
+        request.SiteId = siteId;
+        request.MaterialId = 99999999;
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PostAsJsonAsync("/api/opening-stock", request)).StatusCode);
+
+        request.MaterialId = materialId;
+        await client.PatchAsJsonAsync($"/api/materials/{materialId}/status",
+            new StatusRequest { IsActive = false });
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/opening-stock", request)).StatusCode);
+
+        await client.PatchAsJsonAsync($"/api/materials/{materialId}/status",
+            new StatusRequest { IsActive = true });
+        await client.PatchAsJsonAsync($"/api/sites/{siteId}/status",
+            new StatusRequest { IsActive = false });
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/opening-stock", request)).StatusCode);
+    }
+
+    [Fact]
+    public async Task StoreKeeperCanPost_ViewerCannotPost()
+    {
+        using var admin = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(admin);
+        var request = new OpeningStockRequest
+        {
+            SiteId = siteId, MaterialId = materialId,
+            Quantity = 10, UnitCost = 100
+        };
+
+        using var viewer = _factory.CreateAuthenticatedClient(UserRoles.Viewer);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await viewer.PostAsJsonAsync("/api/opening-stock", request)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,
+            (await viewer.GetAsync("/api/stock/balances")).StatusCode);
+
+        using var store = _factory.CreateAuthenticatedClient(UserRoles.StoreKeeper);
+        Assert.Equal(HttpStatusCode.Created,
+            (await store.PostAsJsonAsync("/api/opening-stock", request)).StatusCode);
+
+        using var anonymous = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await anonymous.GetAsync("/api/opening-stock")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Lists_FilterByNumericProjectAndSite()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(client);
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/opening-stock", new OpeningStockRequest
+            {
+                SiteId = siteId, MaterialId = materialId,
+                Quantity = 2, UnitCost = 50
+            })).StatusCode);
+
+        var site = await client.GetFromJsonAsync<SiteResponse>($"/api/sites/{siteId}");
+        Assert.NotNull(site);
+        var list = await client.GetFromJsonAsync<PagedResult<OpeningStockResponse>>(
+            $"/api/opening-stock?projectId={site.ProjectId}&siteId={siteId}&pageSize=5");
+        Assert.NotNull(list);
+        Assert.Single(list.Items);
+        Assert.Equal(siteId, list.Items[0].SiteId);
+        Assert.Equal(1, list.Total);
+
+        var wrong = await client.GetFromJsonAsync<PagedResult<OpeningStockResponse>>(
+            "/api/opening-stock?projectId=9999999");
+        Assert.NotNull(wrong);
+        Assert.Empty(wrong.Items);
+    }
+
+    private static async Task<(int SiteId, int MaterialId)> CreateMasters(HttpClient client)
+    {
+        var id = Interlocked.Increment(ref _sequence);
+        var projectResponse = await client.PostAsJsonAsync("/api/projects", new ProjectRequest
+        {
+            Code = $"STK-PRJ-{id}", Name = "Warehouse Project",
+            ClientName = "Construction Client", Location = "Kanpur",
+            ManagerName = "Project Manager", ContractValue = 10000,
+            ProgressPercentage = 0
+        });
+        projectResponse.EnsureSuccessStatusCode();
+        var project = (await projectResponse.Content.ReadFromJsonAsync<ProjectResponse>())!;
+        var site = await CreateSite(client, project.Id);
+
+        var materialResponse = await client.PostAsJsonAsync("/api/materials", new MaterialRequest
+        {
+            Code = $"STK-MAT-{id}", Name = "Cement", Category = "Civil",
+            Unit = "Bag", StandardRate = 420, ReorderLevel = 10
+        });
+        materialResponse.EnsureSuccessStatusCode();
+        var material = (await materialResponse.Content.ReadFromJsonAsync<MaterialResponse>())!;
+        return (site.Id, material.Id);
+    }
+
+    private static async Task<SiteResponse> CreateSite(HttpClient client, int projectId)
+    {
+        var id = Interlocked.Increment(ref _sequence);
+        var response = await client.PostAsJsonAsync("/api/sites", new SiteRequest
+        {
+            ProjectId = projectId, Code = $"STK-SIT-{id}",
+            Name = "Material Yard", Location = "Kanpur",
+            SupervisorName = "Store Supervisor", WorkStage = "Foundation"
+        });
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<SiteResponse>())!;
+    }
+}

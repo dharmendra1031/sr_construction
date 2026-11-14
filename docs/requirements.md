@@ -48,6 +48,14 @@ Project → Site → Material master → Opening stock or material receipt → S
 
 ## Current build status
 
-Project, Site, Material and Supplier Master backends exist. Staff authentication and role authorization exist in backend code and are being CI-verified. No stock/purchase/RA/account posting APIs are complete. Current frontend displays preview data and is not yet wired to authenticated live APIs.
+Project, Site, Material and Supplier Master APIs, staff authentication and the live master frontend exist. The first Phase 5 increment adds one-time site/material opening stock posting, with immutable quantity and cost, role restrictions, and an opening-only site balance report. No adjustments, issues, purchases, RA billing or account posting APIs are complete. The frontend is connected for master CRUD; Phase 5 inventory UI remains to be connected.
 
 Requirements should be updated **with user approval** if scope or rules change, and implementation should be feature-by-feature with contract tests.
+
+## Phase 5 — first inventory increment
+
+- `POST /api/opening-stock`: Admin or StoreKeeper posts one opening quantity and unit cost per `SiteId + MaterialId`. The SQL unique index also blocks concurrent duplicates. Entries are immutable; do not re-post an opening to alter stock.
+- `GET /api/opening-stock`: paginated opening history with numeric site/project filters.
+- `GET /api/stock/balances`: paginated, opening-only quantity/value per site and material. No stock deduction, transfer or adjustment is included yet.
+- All quantities and costs are checked server-side; inactive project/site/material and missing references are blocked. Value is derived on the server, not taken from the client.
+- SQLite-backed API integration tests cover initial posting, duplicate rejection, invalid references, access roles, and site scopes. SQL Server runtime validation remains pending.
