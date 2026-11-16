@@ -309,6 +309,154 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
             (await anonymous.GetAsync("/api/outstanding-report")).StatusCode);
     }
 
+
+    [Fact]
+    public async Task ReversalRestoresReceivableAndCorrectsCashWithoutDeletingReceipt()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (bill, customerId) = await IssueRaBill(client);
+        var cash = await MoneyAccountApiTests.Create(client,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Cash, 100));
+        var receipt = await client.PostAsJsonAsync("/api/customer-receipts",
+            new CustomerReceiptRequest
+            {
+                RaBillId = bill.Id, MoneyAccountId = cash.Id,
+                Reference = Reference("REV-COLLECT"),
+                ReceiptDate = new DateOnly(2026, 11, 14),
+                Amount = 400
+            });
+        receipt.EnsureSuccessStatusCode();
+        var recorded = await receipt.Content.ReadFromJsonAsync<CustomerReceiptResponse>();
+        Assert.NotNull(recorded);
+        Assert.False(recorded.IsReversed);
+
+        var request = new CustomerReceiptReversalRequest
+        {
+            ReversalDate = new DateOnly(2026, 11, 15),
+            Reason = "Duplicate receipt entered"
+        };
+        var response = await client.PostAsJsonAsync(
+            $"/api/customer-receipt-reversals/receipt/{recorded.Id}", request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var reversal = await response.Content.ReadFromJsonAsync<CustomerReceiptReversalResponse>();
+        Assert.NotNull(reversal);
+        Assert.True(reversal.Id > 0);
+        Assert.Equal(recorded.Id, reversal.CustomerReceiptId);
+        Assert.Equal(400m, reversal.Amount);
+        Assert.Equal(request.Reason, reversal.Reason);
+
+        var savedReceipt = await client.GetFromJsonAsync<CustomerReceiptResponse>(
+            $"/api/customer-receipts/{recorded.Id}");
+        Assert.NotNull(savedReceipt);
+        Assert.True(savedReceipt.IsReversed);
+        Assert.Equal(request.ReversalDate, savedReceipt.ReversalDate);
+        Assert.Equal(request.Reason, savedReceipt.ReversalReason);
+
+        var account = await client.GetFromJsonAsync<MoneyAccountResponse>(
+            $"/api/money-accounts/{cash.Id}");
+        Assert.NotNull(account);
+        Assert.Equal(100m, account.Balance);
+        var issued = await client.GetFromJsonAsync<RaBillResponse>(
+            $"/api/ra-bills/{bill.Id}");
+        Assert.NotNull(issued);
+        Assert.Equal(1000m, issued.OpenAmount);
+
+        var customerLedger = await client.GetFromJsonAsync<PagedResult<CustomerLedgerEntryResponse>>(
+            $"/api/customer-ledger?customerId={customerId}");
+        Assert.NotNull(customerLedger);
+        Assert.Equal(3, customerLedger.Total);
+        Assert.Equal("Receipt Reversal", customerLedger.Items[2].Type);
+        Assert.Equal(400m, customerLedger.Items[2].Debit);
+        Assert.Equal(1000m, customerLedger.Items[2].Balance);
+
+        var outstanding = await client.GetFromJsonAsync<PagedResult<OutstandingReportResponse>>(
+            "/api/outstanding-report?type=Customer");
+        Assert.NotNull(outstanding);
+        Assert.Equal(1000m, outstanding.Items.Single(x => x.PartyId == customerId).Outstanding);
+        var dayBook = await client.GetFromJsonAsync<PagedResult<DayBookEntryResponse>>(
+            $"/api/day-book?moneyAccountId={cash.Id}");
+        Assert.NotNull(dayBook);
+        Assert.Equal(2, dayBook.Total);
+        Assert.Equal(400m, dayBook.Items.Sum(x => x.Debit));
+        Assert.Equal(400m, dayBook.Items.Sum(x => x.Credit));
+        Assert.Contains(dayBook.Items, x => x.Type == "Receipt Reversal");
+
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync(
+                $"/api/customer-receipt-reversals/receipt/{recorded.Id}", request))
+                .StatusCode);
+        var audit = await client.GetFromJsonAsync<CustomerReceiptReversalResponse>(
+            $"/api/customer-receipt-reversals/{reversal.Id}");
+        Assert.NotNull(audit);
+        Assert.Equal(reversal.Id, audit.Id);
+    }
+
+    [Fact]
+    public async Task ReceiptReversalCannotOverdrawCashOrBypassAdminPermissions()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (bill, _) = await IssueRaBill(client);
+        var cash = await MoneyAccountApiTests.Create(client,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Cash, 10));
+        var bank = await MoneyAccountApiTests.Create(client,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Bank, 0));
+        var recorded = await client.PostAsJsonAsync("/api/customer-receipts",
+            new CustomerReceiptRequest
+            {
+                RaBillId = bill.Id, MoneyAccountId = cash.Id,
+                Reference = Reference("REV-TEST"), ReceiptDate = new DateOnly(2026, 11, 14),
+                Amount = 400
+            });
+        recorded.EnsureSuccessStatusCode();
+        var receipt = await recorded.Content.ReadFromJsonAsync<CustomerReceiptResponse>();
+        Assert.NotNull(receipt);
+
+        var url = $"/api/customer-receipt-reversals/receipt/{receipt.Id}";
+        var reversal = new CustomerReceiptReversalRequest
+        {
+            ReversalDate = new DateOnly(2026, 11, 14),
+            Reason = "Erroneous receipt"
+        };
+        using var accountant = _factory.CreateAuthenticatedClient(UserRoles.Accountant);
+        using var viewer = _factory.CreateAuthenticatedClient(UserRoles.Viewer);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await accountant.PostAsJsonAsync(url, reversal)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await viewer.PostAsJsonAsync(url, reversal)).StatusCode);
+        using var anonymous = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await anonymous.PostAsJsonAsync(url, reversal)).StatusCode);
+
+        reversal.ReversalDate = new DateOnly(2026, 11, 13);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync(url, reversal)).StatusCode);
+        reversal.ReversalDate = new DateOnly(2026, 11, 14);
+        reversal.Reason = " ";
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PostAsJsonAsync(url, reversal)).StatusCode);
+        reversal.Reason = "Erroneous receipt";
+
+        var transfer = MoneyAccountApiTests.NewTransfer(cash.Id, bank.Id, 100);
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/money-transfers", transfer)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync(url, reversal)).StatusCode);
+
+        var before = await client.GetFromJsonAsync<RaBillResponse>(
+            $"/api/ra-bills/{bill.Id}");
+        Assert.NotNull(before);
+        Assert.Equal(600m, before.OpenAmount);
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/money-transfers",
+                MoneyAccountApiTests.NewTransfer(bank.Id, cash.Id, 100))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync(url, reversal)).StatusCode);
+        var after = await client.GetFromJsonAsync<MoneyAccountResponse>(
+            $"/api/money-accounts/{cash.Id}");
+        Assert.NotNull(after);
+        Assert.Equal(10m, after.Balance);
+    }
+
     private static async Task<(RaBillResponse Bill, int CustomerId)> IssueRaBill(
         HttpClient client)
     {
