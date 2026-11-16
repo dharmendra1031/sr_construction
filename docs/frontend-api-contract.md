@@ -157,3 +157,7 @@ The existing `#cash` and `#bank` screens now show real accounts from `/api/money
 ### Outstanding Report
 
 The `#outstanding` screen queries `/api/outstanding-report` using server pagination, party name/code search and All/Customers/Suppliers filter. It shows issued/received value, credits/returns, recorded payments, count of open documents, latest posting date and current balance; fully settled and no-activity parties remain visible. A row's **View party statement** opens Customer or Supplier Ledger by numeric master ID. The report is consolidated across all projects and is not a GST/bank-reconciled report.
+
+### Correct mistaken customer receipt
+
+The `#customerReceipts` page lists recorded customer payments and their reversible status. Open a **Recorded** receipt as Admin, choose **Reverse receipt**, provide reversal date and reason and confirm the correction. `POST /api/customer-receipt-reversals/receipt/{id}` records the audit entry. Reversed receipts remain visible with their original amount and correction reason/date; the reversal action is hidden for them. Cash/Bank and customer outstanding figures update from the posted correction. The action **does not initiate an external refund or bank transfer**.
