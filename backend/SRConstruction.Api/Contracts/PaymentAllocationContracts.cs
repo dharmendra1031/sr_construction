@@ -27,7 +27,8 @@ public sealed record CustomerReceiptResponse(
     int CustomerId, string CustomerName,
     int MoneyAccountId, string MoneyAccountName,
     string Reference, DateOnly ReceiptDate, decimal Amount,
-    string Notes, DateTime PostedUtc);
+    string Notes, DateTime PostedUtc, bool IsReversed,
+    DateOnly? ReversalDate, string? ReversalReason);
 
 public sealed class SupplierPaymentAllocationRequest
 {

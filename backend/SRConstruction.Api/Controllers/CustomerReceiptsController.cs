@@ -71,7 +71,7 @@ public sealed class CustomerReceiptsController(
         var issue = await db.RaBillIssues
             .Include(x => x.RaBill)
             .Include(x => x.CreditNotes)
-            .Include(x => x.Receipts)
+            .Include(x => x.Receipts).ThenInclude(x => x.Reversal)
             .FirstOrDefaultAsync(x => x.RaBillId == request.RaBillId,
                 cancellationToken);
         if (issue is null)
@@ -88,7 +88,7 @@ public sealed class CustomerReceiptsController(
             return Conflict("Receipt date cannot precede account opening or RA bill date.");
 
         var remaining = issue.Amount - issue.CreditNotes.Sum(x => x.Amount)
-            - issue.Receipts.Sum(x => x.Amount);
+            - issue.Receipts.Where(x => x.Reversal is null).Sum(x => x.Amount);
         if (request.Amount > remaining)
             return Conflict("Receipt exceeds outstanding RA bill amount.");
 
@@ -127,8 +127,8 @@ public sealed class CustomerReceiptsController(
 
     private static IQueryable<CustomerReceipt> WithDetails(
         IQueryable<CustomerReceipt> query) =>
-        query.Include(x => x.Account).Include(x => x.Issue)
-            .ThenInclude(x => x.RaBill);
+        query.Include(x => x.Account).Include(x => x.Reversal)
+            .Include(x => x.Issue).ThenInclude(x => x.RaBill);
 
     private static CustomerReceiptResponse Map(CustomerReceipt receipt) =>
         new(receipt.Id, receipt.Issue.RaBillId,
@@ -136,5 +136,6 @@ public sealed class CustomerReceiptsController(
             receipt.Issue.CustomerId, receipt.Issue.CustomerName,
             receipt.MoneyAccountId, receipt.Account.Name,
             receipt.Reference, receipt.ReceiptDate, receipt.Amount,
-            receipt.Notes, receipt.PostedUtc);
+            receipt.Notes, receipt.PostedUtc, receipt.Reversal is not null,
+            receipt.Reversal?.ReversalDate, receipt.Reversal?.Reason);
 }
