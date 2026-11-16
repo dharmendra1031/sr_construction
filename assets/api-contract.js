@@ -225,6 +225,18 @@
       debit: item.debit,
       credit: item.credit
     }),
+    customerReceipts: item => ({
+      id: item.id,
+      reference: item.reference,
+      date: item.receiptDate,
+      customer: item.customerName,
+      number: item.raBillNumber,
+      account: item.moneyAccountName,
+      amount: item.amount,
+      reversalDate: item.reversalDate,
+      reversalReason: item.reversalReason,
+      status: item.isReversed ? "Reversed" : "Recorded"
+    }),
     customerLedger: item => ({
       id: item.type + "-" + item.id,
       date: item.date,

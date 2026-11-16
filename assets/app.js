@@ -8,7 +8,7 @@ const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maxim
 const number=new Intl.NumberFormat("en-IN",{maximumFractionDigits:2});
 const api=window.SR_API, contract=window.SR_API_CONTRACT;
 const liveScreens=new Set(Object.keys(contract.routes));
-const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",outstandingType:"All"};
+const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",outstandingType:"All",reverseReceiptId:null};
 let requestVersion=0, searchTimer;
 Object.values(screens).forEach(screen=>{screen.rows=[]});
 const labels=new Map(data.groups.flatMap(g=>g.items.map(item=>[item[0],{group:g.label,label:item[1]}])));
@@ -43,11 +43,11 @@ function table() {
   }));
 }
 function list() {
-  const s=screens[state.page], report=["opening","valuation","adjustment","siteIssues","purchaseReturns","purchasePayments","supplierOutstanding","customerLedger","moneyTransfers","supplierLedger","dayBook"].includes(state.page);
+  const s=screens[state.page], report=["opening","valuation","adjustment","siteIssues","purchaseReturns","purchasePayments","supplierOutstanding","customerLedger","customerReceipts","moneyTransfers","supplierLedger","dayBook"].includes(state.page);
   const filters=["purchase","supplierOutstanding","sales","salesHistory","purchaseHistory","salesReturns","outstanding"].includes(state.page)
     ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="purchase"?"Invoice no. or supplier":["sales","salesHistory"].includes(state.page)?"RA bill no. or project or customer":state.page==="purchaseHistory"?"Invoice, supplier or material":state.page==="salesReturns"?"Credit or RA bill":state.page==="outstanding"?"Party name or code":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="purchase"?"Draft and received invoices":state.page==="sales"?"Draft/issued RA bills and receipts — pre-tax":state.page==="salesHistory"?"Issued RA bills with allocated receipts; tax posting pending":state.page==="purchaseHistory"?"Received material lines only · returns netted":state.page==="salesReturns"?"Pre-tax credit adjustments only":state.page==="outstanding"?"Consolidated party balances · pre-tax/recorded":"Received invoices less recorded payments"}</span>`
     : report
-    ? `<span class="text-secondary small">${({opening:"Posted opening entries — one per site and material",valuation:"Current stock after adjustments and issues — opening unit cost",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",customerLedger:"Customer: "+state.ledgerCustomerName+" · bills less credits and collected receipts",supplierLedger:"Supplier: "+state.ledgerSupplierName+" · received purchases, returns and recorded payments",dayBook:"Only funded Cash/Bank movements; not full GL or bank reconciliation",purchasePayments:"Supplier payments — Unallocated records have no Cash/Bank funding",moneyTransfers:"Only internal account transfers — no external reconciliation",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
+    ? `<span class="text-secondary small">${({opening:"Posted opening entries — one per site and material",valuation:"Current stock after adjustments and issues — opening unit cost",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",customerLedger:"Customer: "+state.ledgerCustomerName+" · bills less credits and collected receipts",supplierLedger:"Supplier: "+state.ledgerSupplierName+" · received purchases, returns and recorded payments",dayBook:"Only funded Cash/Bank movements; not full GL or bank reconciliation",purchasePayments:"Supplier payments — Unallocated records have no Cash/Bank funding",moneyTransfers:"Only internal account transfers — no external reconciliation",customerReceipts:"Receipts and audited reversals · no bank refund is initiated",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
     : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="Inactive" ${state.status==="Inactive"?"selected":""}>Inactive</option></select>`;
   const outstandingFilter=state.page==="outstanding"
     ? `<label class="small text-secondary">Party type <select class="form-select form-select-sm" id="outstandingType"><option value="All" ${state.outstandingType==="All"?"selected":""}>All</option><option value="Customer" ${state.outstandingType==="Customer"?"selected":""}>Customers</option><option value="Supplier" ${state.outstandingType==="Supplier"?"selected":""}>Suppliers</option></select></label>`
@@ -88,7 +88,7 @@ function list() {
 }
 function compact(n){return n>=10000000?`₹${(n/10000000).toFixed(2)} Cr`:n>=100000?`₹${(n/100000).toFixed(2)} L`:money.format(n)}
 function overview() {
-  content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">Operations workspace</div><h1 class="page-title">Construction Overview</h1><p class="page-subtitle">Project masters and site-wise inventory records.</p></div></div><section class="panel p-4"><h2 class="h6 mb-3">Available modules</h2><div class="d-flex flex-wrap gap-2"><a href="#projects" class="btn btn-outline-primary">Projects</a><a href="#sites" class="btn btn-outline-primary">Construction Sites</a><a href="#items" class="btn btn-outline-primary">Material Master</a><a href="#suppliers" class="btn btn-outline-primary">Suppliers</a><a href="#opening" class="btn btn-outline-primary">Opening Stock</a><a href="#adjustment" class="btn btn-outline-primary">Stock Adjustment</a><a href="#siteIssues" class="btn btn-outline-primary">Site Issues</a><a href="#valuation" class="btn btn-outline-primary">Stock Balance</a><a href="#purchase" class="btn btn-outline-primary">Purchase Invoices</a><a href="#purchaseReturns" class="btn btn-outline-primary">Purchase Returns</a><a href="#purchasePayments" class="btn btn-outline-primary">Payments</a><a href="#supplierOutstanding" class="btn btn-outline-primary">Supplier Outstanding</a><a href="#sales" class="btn btn-outline-primary">RA Bills</a><a href="#salesHistory" class="btn btn-outline-primary">Sales History</a><a href="#salesReturns" class="btn btn-outline-primary">Sales Credit Notes</a><a href="#cash" class="btn btn-outline-primary">Cash Accounts</a><a href="#bank" class="btn btn-outline-primary">Bank Accounts</a><a href="#moneyTransfers" class="btn btn-outline-primary">Internal Transfers</a><a href="#customers" class="btn btn-outline-primary">Customer Statements</a><a href="#suppliers" class="btn btn-outline-primary">Supplier Statements</a><a href="#dayBook" class="btn btn-outline-primary">Cash/Bank Day Book</a></div><p class="text-secondary small mt-3 mb-0">Stock, purchasing, RA billing and opening cash/bank accounts are available. Internal transfers are recorded; customer receipts, supplier cash allocations and bank reconciliation remain pending.</p></section>`;
+  content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">Operations workspace</div><h1 class="page-title">Construction Overview</h1><p class="page-subtitle">Project masters and site-wise inventory records.</p></div></div><section class="panel p-4"><h2 class="h6 mb-3">Available modules</h2><div class="d-flex flex-wrap gap-2"><a href="#projects" class="btn btn-outline-primary">Projects</a><a href="#sites" class="btn btn-outline-primary">Construction Sites</a><a href="#items" class="btn btn-outline-primary">Material Master</a><a href="#suppliers" class="btn btn-outline-primary">Suppliers</a><a href="#opening" class="btn btn-outline-primary">Opening Stock</a><a href="#adjustment" class="btn btn-outline-primary">Stock Adjustment</a><a href="#siteIssues" class="btn btn-outline-primary">Site Issues</a><a href="#valuation" class="btn btn-outline-primary">Stock Balance</a><a href="#purchase" class="btn btn-outline-primary">Purchase Invoices</a><a href="#purchaseReturns" class="btn btn-outline-primary">Purchase Returns</a><a href="#purchasePayments" class="btn btn-outline-primary">Payments</a><a href="#supplierOutstanding" class="btn btn-outline-primary">Supplier Outstanding</a><a href="#sales" class="btn btn-outline-primary">RA Bills</a><a href="#salesHistory" class="btn btn-outline-primary">Sales History</a><a href="#salesReturns" class="btn btn-outline-primary">Sales Credit Notes</a><a href="#customerReceipts" class="btn btn-outline-primary">Customer Receipts</a><a href="#cash" class="btn btn-outline-primary">Cash Accounts</a><a href="#bank" class="btn btn-outline-primary">Bank Accounts</a><a href="#moneyTransfers" class="btn btn-outline-primary">Internal Transfers</a><a href="#customers" class="btn btn-outline-primary">Customer Statements</a><a href="#suppliers" class="btn btn-outline-primary">Supplier Statements</a><a href="#dayBook" class="btn btn-outline-primary">Cash/Bank Day Book</a></div><p class="text-secondary small mt-3 mb-0">Stock, purchasing, RA billing and opening cash/bank accounts are available. Internal transfers are recorded; customer receipts, supplier cash allocations and bank reconciliation remain pending.</p></section>`;
 }
 function details(r,s) {
   document.getElementById("detailModalTitle").textContent=s.title;
@@ -138,6 +138,20 @@ function details(r,s) {
         modal.hide();
       });
     }
+  }
+  if(state.page==="customerReceipts" && r.status==="Recorded" &&
+     state.user?.role==="Admin"){
+    footer.insertAdjacentHTML("beforeend",
+      '<button type="button" class="btn btn-outline-danger master-action" id="reverseReceipt">Reverse receipt</button>');
+    footer.querySelector("#reverseReceipt").addEventListener("click",()=>{
+      document.getElementById("detailModal").addEventListener("hidden.bs.modal",
+        ()=>showReceiptReversalForm(r),{once:true});
+      modal.hide();
+    });
+  }
+  if(state.page==="customerReceipts" && r.status==="Reversed"){
+    document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
+      `<p class="small text-secondary mt-3">Reversed on ${e(r.reversalDate)}. Reason: ${e(r.reversalReason)}</p>`);
   }
   if(state.page==="suppliers"){
     footer.insertAdjacentHTML("beforeend",
@@ -578,6 +592,26 @@ async function showPurchaseDraftForm() {
   }
 }
 
+function showReceiptReversalForm(receipt) {
+  if(state.page!=="customerReceipts" || state.user?.role!=="Admin" ||
+     receipt.status!=="Recorded")return;
+  state.reverseReceiptId=receipt.id;
+  document.getElementById("recordDrawerGroup").textContent="Customer Receipts";
+  document.getElementById("recordDrawerTitle").textContent="Reverse recorded receipt";
+  document.querySelector(".form-preview-message").textContent=
+    "Accounting correction only. This restores the customer balance and reduces the Cash/Bank balance. It does not send money or initiate a refund.";
+  const fields=document.getElementById("recordFormFields");
+  fields.innerHTML=`<div class="col-12"><p class="fw-semibold mb-1">${e(receipt.reference)} · ${e(receipt.customer)}</p><p class="small text-secondary">Receipt: ${money.format(receipt.amount)} from ${e(receipt.account)}</p></div><div class="col-12"><label class="form-label" for="reversalDate">Reversal date</label><input class="form-control" name="reversalDate" id="reversalDate" type="date" min="${e(receipt.date)}" required></div><div class="col-12"><label class="form-label" for="reversalReason">Reason</label><textarea class="form-control" name="reason" id="reversalReason" maxlength="200" rows="2" required></textarea></div><div class="col-12"><label class="small"><input type="checkbox" class="form-check-input me-2" name="confirmed" required>I confirm this receipt was recorded in error.</label></div>`;
+  const form=document.getElementById("recordForm");
+  form.reset();
+  const today=new Date();
+  form.elements.namedItem("reversalDate").value=
+    [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),
+     String(today.getDate()).padStart(2,"0")].join("-");
+  form.querySelector('[type="submit"]').disabled=false;
+  drawer.show();
+}
+
 function showMoneyAccountForm() {
   const page=state.page;
   if(!["cash","bank"].includes(page)||!canEdit(page))return;
@@ -847,6 +881,16 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
   const page=state.page;
   try {
     const fields=Object.fromEntries(new FormData(form));
+    if(page==="customerReceipts" && state.reverseReceiptId){
+      if(fields.confirmed!=="on")
+        throw new Error("Confirm the receipt correction.");
+      await api.reverseCustomerReceipt(
+        state.reverseReceiptId,fields.reversalDate,fields.reason.trim());
+      state.reverseReceiptId=null;
+      drawer.hide();toast("Receipt reversal posted and balances corrected.");
+      await refreshAfterSave("customerReceipts");
+      return;
+    }
     if(page==="sales" && state.collectRaId){
       const payload=contract.createRequest("customerReceipts",fields);
       await api.save("customerReceipts",payload);

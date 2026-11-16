@@ -78,6 +78,11 @@
         body: { customerId, measurementVerified: true }
       });
     },
+    reverseCustomerReceipt(receiptId, reversalDate, reason) {
+      return request("/api/customer-receipt-reversals/receipt/" + receiptId, {
+        method: "POST", body: { reversalDate, reason }
+      });
+    },
     receivePurchase(invoiceId) {
       return request(routes.purchase + "/" + invoiceId + "/receive", {
         method: "POST"
