@@ -50,7 +50,8 @@ public sealed class OutstandingReportController(ConstructionDbContext db) : Cont
             var ids = selected.Select(x => x.Id).ToArray();
             var issues = await db.RaBillIssues.AsNoTracking()
                 .Where(x => ids.Contains(x.CustomerId))
-                .Include(x => x.CreditNotes).Include(x => x.Receipts)
+                .Include(x => x.CreditNotes)
+                .Include(x => x.Receipts).ThenInclude(x => x.Reversal)
                 .AsSplitQuery().ToListAsync(cancellationToken);
             var grouped = issues.GroupBy(x => x.CustomerId)
                 .ToDictionary(x => x.Key, x => x.ToList());
@@ -60,15 +61,19 @@ public sealed class OutstandingReportController(ConstructionDbContext db) : Cont
                 grouped.TryGetValue(customer.Id, out var bills);
                 bills ??= [];
                 var adjustments = bills.Sum(x => x.CreditNotes.Sum(c => c.Amount));
-                var paid = bills.Sum(x => x.Receipts.Sum(r => r.Amount));
+                var paid = bills.Sum(x => x.Receipts
+                    .Where(r => r.Reversal is null).Sum(r => r.Amount));
                 var billed = bills.Sum(x => x.Amount);
                 var openDocuments = bills.Count(x =>
                     x.Amount - x.CreditNotes.Sum(c => c.Amount) -
-                    x.Receipts.Sum(r => r.Amount) > 0);
+                    x.Receipts.Where(r => r.Reversal is null)
+                        .Sum(r => r.Amount) > 0);
                 var lastActivity = bills.SelectMany(x =>
                         new[] { x.IssuedUtc }
                             .Concat(x.CreditNotes.Select(c => c.PostedUtc))
-                            .Concat(x.Receipts.Select(r => r.PostedUtc)))
+                            .Concat(x.Receipts.Select(r => r.PostedUtc))
+                            .Concat(x.Receipts.Where(r => r.Reversal is not null)
+                                .Select(r => r.Reversal!.PostedUtc)))
                     .Cast<DateTime?>().Max();
 
                 result.Add(new OutstandingReportResponse(customer.Id,

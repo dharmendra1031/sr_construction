@@ -80,14 +80,15 @@ public sealed class SalesCreditNotesController(
         var issue = await db.RaBillIssues
             .Include(x => x.RaBill).ThenInclude(x => x.Project)
             .Include(x => x.CreditNotes)
-            .Include(x => x.Receipts)
+            .Include(x => x.Receipts).ThenInclude(x => x.Reversal)
             .FirstOrDefaultAsync(x => x.RaBillId == request.RaBillId,
                 cancellationToken);
         if (issue is null)
             return Conflict("An RA bill must be issued before credit can be recorded.");
 
         var previousCredits = issue.CreditNotes.Sum(x => x.Amount);
-        var received = issue.Receipts.Sum(x => x.Amount);
+        var received = issue.Receipts.Where(x => x.Reversal is null)
+            .Sum(x => x.Amount);
         if (request.Amount > issue.Amount - previousCredits - received)
             return Conflict("Credit exceeds the unpaid issued bill value.");
 

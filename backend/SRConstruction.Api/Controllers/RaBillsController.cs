@@ -201,6 +201,7 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
         query.Include(x => x.Project).Include(x => x.Lines)
             .Include(x => x.Issue).ThenInclude(x => x!.CreditNotes)
             .Include(x => x.Issue).ThenInclude(x => x!.Receipts)
+                .ThenInclude(x => x.Reversal)
             .AsSplitQuery();
 
     internal static RaBillResponse Map(RaBill bill)
@@ -222,6 +223,7 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
             bill.Issue?.CreditNotes.Sum(x => x.Amount) ?? 0,
             bill.Issue is null ? null :
                 bill.Issue.Amount - bill.Issue.CreditNotes.Sum(x => x.Amount)
-                    - bill.Issue.Receipts.Sum(x => x.Amount));
+                    - bill.Issue.Receipts.Where(x => x.Reversal is null)
+                        .Sum(x => x.Amount));
     }
 }

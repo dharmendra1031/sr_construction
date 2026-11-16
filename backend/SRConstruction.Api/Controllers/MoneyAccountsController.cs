@@ -168,7 +168,7 @@ internal static class MoneyAccountBalance
                 balances[transfer.ToAccountId] += transfer.Amount;
         }
         var receipts = await db.CustomerReceipts.AsNoTracking()
-            .Where(x => ids.Contains(x.MoneyAccountId))
+            .Where(x => ids.Contains(x.MoneyAccountId) && x.Reversal == null)
             .GroupBy(x => x.MoneyAccountId)
             .Select(x => new { AccountId = x.Key, Amount = x.Sum(y => y.Amount) })
             .ToListAsync(cancellationToken);

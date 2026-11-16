@@ -46,6 +46,7 @@ public sealed class SalesHistoryController(ConstructionDbContext db) : Controlle
             .Include(x => x.Lines)
             .Include(x => x.Issue).ThenInclude(x => x!.CreditNotes)
             .Include(x => x.Issue).ThenInclude(x => x!.Receipts)
+                .ThenInclude(x => x.Reversal)
             .AsSplitQuery()
             .OrderByDescending(x => x.Issue!.IssuedUtc)
             .ThenByDescending(x => x.Id)

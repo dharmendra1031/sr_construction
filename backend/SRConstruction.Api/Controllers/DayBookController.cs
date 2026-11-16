@@ -24,6 +24,7 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
 
         var transfersQuery = db.MoneyTransfers.AsNoTracking().AsQueryable();
         var receiptsQuery = db.CustomerReceipts.AsNoTracking().AsQueryable();
+        var reversalsQuery = db.CustomerReceiptReversals.AsNoTracking().AsQueryable();
         var allocationsQuery = db.SupplierPaymentAllocations.AsNoTracking().AsQueryable();
 
         if (moneyAccountId.HasValue)
@@ -32,12 +33,16 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
             transfersQuery = transfersQuery.Where(x =>
                 x.FromAccountId == accountId || x.ToAccountId == accountId);
             receiptsQuery = receiptsQuery.Where(x => x.MoneyAccountId == accountId);
+            reversalsQuery = reversalsQuery.Where(
+                x => x.Receipt.MoneyAccountId == accountId);
             allocationsQuery = allocationsQuery.Where(x => x.MoneyAccountId == accountId);
         }
         if (fromDate.HasValue)
         {
             transfersQuery = transfersQuery.Where(x => x.TransferDate >= fromDate.Value);
             receiptsQuery = receiptsQuery.Where(x => x.ReceiptDate >= fromDate.Value);
+            reversalsQuery = reversalsQuery.Where(
+                x => x.ReversalDate >= fromDate.Value);
             allocationsQuery = allocationsQuery.Where(
                 x => x.Payment.PaymentDate >= fromDate.Value);
         }
@@ -45,6 +50,8 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
         {
             transfersQuery = transfersQuery.Where(x => x.TransferDate <= toDate.Value);
             receiptsQuery = receiptsQuery.Where(x => x.ReceiptDate <= toDate.Value);
+            reversalsQuery = reversalsQuery.Where(
+                x => x.ReversalDate <= toDate.Value);
             allocationsQuery = allocationsQuery.Where(
                 x => x.Payment.PaymentDate <= toDate.Value);
         }
@@ -54,6 +61,10 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
             .ToListAsync(cancellationToken);
         var receipts = await receiptsQuery
             .Include(x => x.Account).Include(x => x.Issue)
+            .ToListAsync(cancellationToken);
+        var reversals = await reversalsQuery
+            .Include(x => x.Receipt).ThenInclude(x => x.Account)
+            .Include(x => x.Receipt).ThenInclude(x => x.Issue)
             .ToListAsync(cancellationToken);
         var allocations = await allocationsQuery
             .Include(x => x.Account)
@@ -88,6 +99,17 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
                 "Customer Receipt", receipt.Reference, receipt.ReceiptDate,
                 receipt.PostedUtc, receipt.Issue.CustomerName, receipt.Notes,
                 receipt.Amount, 0m));
+
+        foreach (var reversal in reversals)
+            rows.Add(new DayBookEntryResponse(
+                $"CustomerReceiptReversal-{reversal.Id}",
+                reversal.Receipt.MoneyAccountId,
+                reversal.Receipt.Account.Name,
+                reversal.Receipt.Account.Type.ToString(),
+                "Receipt Reversal", reversal.Receipt.Reference,
+                reversal.ReversalDate, reversal.PostedUtc,
+                reversal.Receipt.Issue.CustomerName, reversal.Reason,
+                0m, reversal.Receipt.Amount));
 
         foreach (var allocation in allocations)
             rows.Add(new DayBookEntryResponse(

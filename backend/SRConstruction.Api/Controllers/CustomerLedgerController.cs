@@ -41,6 +41,7 @@ public sealed class CustomerLedgerController(ConstructionDbContext db) : Control
             .Where(x => x.Issue.CustomerId == customerId)
             .Include(x => x.Issue).ThenInclude(x => x.RaBill)
                 .ThenInclude(x => x.Project)
+            .Include(x => x.Reversal)
             .ToListAsync(cancellationToken);
 
         var entries = issues.Select(x => new Entry(
@@ -60,6 +61,13 @@ public sealed class CustomerLedgerController(ConstructionDbContext db) : Control
                 x.Reference, x.ReceiptDate, x.PostedUtc,
                 "Received into money account #" + x.MoneyAccountId,
                 0m, x.Amount)))
+            .Concat(receipts.Where(x => x.Reversal is not null)
+                .Select(x => new Entry(
+                    x.Reversal!.Id, "Receipt Reversal", x.Issue.RaBillId,
+                    x.Issue.RaBill.BillNumber,
+                    x.Issue.RaBill.ProjectId, x.Issue.RaBill.Project.Name,
+                    x.Reference, x.Reversal.ReversalDate, x.Reversal.PostedUtc,
+                    x.Reversal.Reason, x.Amount, 0m)))
             .OrderBy(x => x.PostedUtc)
             .ThenBy(x => x.Type)
             .ThenBy(x => x.Id)
