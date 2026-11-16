@@ -451,11 +451,6 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.ToTable("RaBills");
         });
 
-        modelBuilder.Entity("SRConstruction.Api.Entities.CustomerReceipt", entity =>
-        {
-            entity.Navigation("Reversal");
-        });
-
         modelBuilder.Entity("SRConstruction.Api.Entities.RaBillIssue", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
@@ -737,6 +732,11 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.Navigation("Material");
             entity.Navigation("Site");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.CustomerReceipt", entity =>
+        {
+            entity.Navigation("Reversal");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.PurchasePayment", entity =>
