@@ -57,6 +57,7 @@ public sealed class SqlServerIntegrationTests
             Assert.Contains("20261114001300_AddSalesCreditNotes", applied);
             Assert.Contains("20261114001400_AddMoneyAccounts", applied);
             Assert.Contains("20261114001500_AddPaymentAllocations", applied);
+            Assert.Contains("20261116001000_AddCustomerReceiptReversals", applied);
 
             var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
             const string email = "sqladmin@srconstruction.test";
@@ -402,6 +403,69 @@ public sealed class SqlServerIntegrationTests
         Assert.Equal(6, dayBook.Total);
         Assert.Equal(610m, dayBook.Items.Sum(x => x.Debit));
         Assert.Equal(510m, dayBook.Items.Sum(x => x.Credit));
+
+        var reversalRequest = new CustomerReceiptReversalRequest
+        {
+            ReversalDate = new DateOnly(2026, 11, 15),
+            Reason = "Duplicate bank receipt entered"
+        };
+        var reversalPath = $"/api/customer-receipt-reversals/receipt/{customerReceipt.Id}";
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync(reversalPath, reversalRequest)).StatusCode);
+
+        var fundingAccount = await Create<MoneyAccountResponse>(client,
+            "/api/money-accounts", new MoneyAccountRequest
+            {
+                Code = "SQL-REV-FUND", Name = "Correction Funding Account",
+                Type = MoneyAccountType.Bank, BankName = "Test Bank",
+                OpeningDate = new DateOnly(2026, 11, 1),
+                OpeningBalance = 400
+            });
+        await Create<MoneyTransferResponse>(client,
+            "/api/money-transfers", new MoneyTransferRequest
+            {
+                FromAccountId = fundingAccount.Id, ToAccountId = bankAccount.Id,
+                Reference = "SQL-TR-REV", TransferDate = new DateOnly(2026, 11, 14),
+                Amount = 150
+            });
+
+        var attempts = await Task.WhenAll(
+            client.PostAsJsonAsync(reversalPath, reversalRequest),
+            client.PostAsJsonAsync(reversalPath, reversalRequest));
+        Assert.Single(attempts, x => x.StatusCode == HttpStatusCode.Created);
+        Assert.Single(attempts, x => x.StatusCode == HttpStatusCode.Conflict);
+
+        var savedReceipt = await client.GetFromJsonAsync<CustomerReceiptResponse>(
+            $"/api/customer-receipts/{customerReceipt.Id}");
+        Assert.NotNull(savedReceipt);
+        Assert.True(savedReceipt.IsReversed);
+
+        var revisedBill = await client.GetFromJsonAsync<RaBillResponse>(
+            $"/api/ra-bills/{raBill.Id}");
+        Assert.NotNull(revisedBill);
+        Assert.Equal(850m, revisedBill.OpenAmount);
+        var revisedBank = await client.GetFromJsonAsync<MoneyAccountResponse>(
+            $"/api/money-accounts/{bankAccount.Id}");
+        Assert.NotNull(revisedBank);
+        Assert.Equal(20m, revisedBank.Balance);
+
+        var updatedLedger = await client.GetFromJsonAsync<PagedResult<CustomerLedgerEntryResponse>>(
+            $"/api/customer-ledger?customerId={customer.Id}");
+        Assert.NotNull(updatedLedger);
+        Assert.Equal(4, updatedLedger.Total);
+        Assert.Equal("Receipt Reversal", updatedLedger.Items.Last().Type);
+        Assert.Equal(850m, updatedLedger.Items.Last().Balance);
+
+        var revisedOutstanding = await client.GetFromJsonAsync<PagedResult<OutstandingReportResponse>>(
+            $"/api/outstanding-report?type=Customer&search={customer.Code}");
+        Assert.NotNull(revisedOutstanding);
+        Assert.Equal(850m, Assert.Single(revisedOutstanding.Items).Outstanding);
+        var reversalDayBook = await client.GetFromJsonAsync<PagedResult<DayBookEntryResponse>>(
+            "/api/day-book?fromDate=2026-11-15&toDate=2026-11-15");
+        Assert.NotNull(reversalDayBook);
+        var reversalEntry = Assert.Single(reversalDayBook.Items);
+        Assert.Equal("Receipt Reversal", reversalEntry.Type);
+        Assert.Equal(300m, reversalEntry.Credit);
     }
 
     private static async Task<T> Create<T>(
