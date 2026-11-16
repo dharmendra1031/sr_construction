@@ -238,6 +238,22 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             });
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.CustomerReceiptReversal", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
+                .UseIdentityColumn();
+            entity.Property<int>("CustomerReceiptId").HasColumnType("int");
+            entity.Property<int>("PostedByUserId").HasColumnType("int");
+            entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
+            entity.Property<string>("Reason").IsRequired().HasMaxLength(200)
+                .HasColumnType("nvarchar(200)");
+            entity.Property<DateOnly>("ReversalDate").HasColumnType("date");
+            entity.HasKey("Id");
+            entity.HasIndex("CustomerReceiptId").IsUnique();
+            entity.HasIndex("PostedByUserId");
+            entity.ToTable("CustomerReceiptReversals");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.CustomerReceipt", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
@@ -435,6 +451,11 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.ToTable("RaBills");
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.CustomerReceipt", entity =>
+        {
+            entity.Navigation("Reversal");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.RaBillIssue", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
@@ -515,6 +536,18 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.HasKey("Id");
             entity.HasIndex("ProjectId", "Code").IsUnique();
             entity.ToTable("Sites");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.CustomerReceiptReversal", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("PostedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.CustomerReceipt", "Receipt")
+                .WithOne("Reversal")
+                .HasForeignKey("SRConstruction.Api.Entities.CustomerReceiptReversal", "CustomerReceiptId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Receipt");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.CustomerReceipt", entity =>

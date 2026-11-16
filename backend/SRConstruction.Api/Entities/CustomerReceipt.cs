@@ -14,4 +14,5 @@ public sealed class CustomerReceipt
 
     public RaBillIssue Issue { get; set; } = null!;
     public MoneyAccount Account { get; set; } = null!;
+    public CustomerReceiptReversal? Reversal { get; set; }
 }
