@@ -326,6 +326,7 @@ function render() {
   document.title=(labels.get(next)?.label||"Overview")+" | SR Construction";
   document.querySelector(".topbar-project").hidden=!["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales","salesHistory"].includes(next);
   if(next==="overview")overview();
+  else if(next==="bankReconciliation")window.SR_BANK_RECONCILIATION.mount(content,state.user);
   else if(next==="supplierLedger"&&!state.ledgerSupplierId){
     content.innerHTML='<div class="page-head"><h1 class="page-title">Supplier Ledger</h1></div><section class="panel p-4"><p>Select a supplier from Supplier Management to view received purchases, returns and payments.</p><a class="btn btn-outline-primary" href="#suppliers">Open suppliers</a></section>';
   }
