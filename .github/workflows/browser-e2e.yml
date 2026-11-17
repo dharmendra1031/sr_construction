@@ -1,0 +1,86 @@
+name: Browser E2E
+
+on:
+  push:
+    branches: [development, main]
+    paths:
+      - 'assets/**'
+      - 'index.html'
+      - 'backend/**'
+      - 'tests/browser/**'
+      - '.github/workflows/browser-e2e.yml'
+  pull_request:
+    paths:
+      - 'assets/**'
+      - 'index.html'
+      - 'backend/**'
+      - 'tests/browser/**'
+      - '.github/workflows/browser-e2e.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  browser-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: 'SRConstructionCiOnly#2026'
+        ports:
+          - 1433:1433
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: 'Server=localhost,1433;Database=SRConstructionBrowserCi;User Id=sa;Password=SRConstructionCiOnly#2026;Encrypt=True;TrustServerCertificate=True'
+      Auth__SigningKey: 'SRConstructionBrowserCiSigningKeyForTestsOnly2026'
+      SR_ADMIN_EMAIL: 'browser-admin@srconstruction.test'
+      SR_ADMIN_NAME: 'Browser Test Admin'
+      SR_ADMIN_PASSWORD: 'StrongBrowserPassword#42'
+      SR_BROWSER_URL: 'http://localhost:5500'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare backend and browser
+        run: |
+          dotnet restore SRConstruction.slnx
+          dotnet tool install --global dotnet-ef --version 10.0.15
+          npm install --no-save --no-package-lock playwright@1.65.1
+          npx playwright install --with-deps chromium
+      - name: Initialize SQL Server database and test administrator
+        run: |
+          dotnet ef database update --project backend/SRConstruction.Api
+          dotnet run --no-launch-profile --project backend/SRConstruction.Api -- --init-admin
+      - name: Start real API and frontend
+        run: |
+          dotnet run --no-launch-profile --project backend/SRConstruction.Api -- --urls http://127.0.0.1:5055 > /tmp/sr-browser-api.log 2>&1 &
+          python3 -m http.server 5500 --bind 127.0.0.1 > /tmp/sr-browser-frontend.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:5055/api/health > /dev/null &&
+               curl -fsS http://localhost:5500/ > /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/sr-browser-api.log
+          exit 1
+      - name: Browser workflow against SQL Server
+        run: node tests/browser/smoke.cjs
+      - name: Upload screenshot on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-e2e-failure
+          path: |
+            browser-e2e-failure.png
+            /tmp/sr-browser-api.log
+            /tmp/sr-browser-frontend.log
+          if-no-files-found: ignore

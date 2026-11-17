@@ -1,0 +1,100 @@
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+
+const frontUrl = process.env.SR_BROWSER_URL || "http://localhost:5500";
+const adminEmail = process.env.SR_ADMIN_EMAIL;
+const adminPassword = process.env.SR_ADMIN_PASSWORD;
+
+async function signIn(page) {
+  await page.locator("#loginEmail").fill(adminEmail);
+  await page.locator("#loginPassword").fill(adminPassword);
+  await page.locator("#loginButton").click();
+  await page.locator("#appShell").waitFor({ state: "visible" });
+  await page.locator("#loginView").waitFor({ state: "hidden" });
+}
+
+async function openPage(page, route, title) {
+  await page.locator(`#primaryNav a[href="#${route}"]`).click();
+  await page.locator(".page-title").getByText(title, { exact: true }).waitFor();
+  await page.locator("#results .table-responsive").waitFor();
+}
+
+async function run() {
+  assert.ok(adminEmail && adminPassword, "E2E admin credentials are required");
+
+  const browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+
+  try {
+    await page.goto(frontUrl, { waitUntil: "domcontentloaded" });
+    await page.locator("#loginForm").waitFor({ state: "visible" });
+    assert.equal(await page.locator("#appShell").isHidden(), true);
+
+    await page.locator("#loginEmail").fill(adminEmail);
+    await page.locator("#loginPassword").fill("invalid-credential");
+    await page.locator("#loginButton").click();
+    await page.locator("#loginError").getByText("Invalid email or password.").waitFor();
+    assert.equal(await page.locator("#appShell").isHidden(), true);
+
+    await signIn(page);
+    await openPage(page, "projects", "Projects");
+    const code = `E2E-${Date.now().toString(36).toUpperCase()}`;
+    const projectName = "Browser Construction Project";
+
+    await page.locator("#createButton").click();
+    await page.locator("#recordDrawer").waitFor({ state: "visible" });
+    await page.locator('#recordForm [name="code"]').fill(code);
+    await page.locator('#recordForm [name="name"]').fill(projectName);
+    await page.locator('#recordForm [name="client"]').fill("Browser Test Client");
+    await page.locator('#recordForm [name="location"]').fill("Kanpur");
+    await page.locator('#recordForm [name="manager"]').fill("Site Manager");
+    await page.locator('#recordForm [name="budget"]').fill("100000");
+    await page.locator('#recordForm [name="progress"]').fill("0");
+    await page.locator('#recordForm button[type="submit"]').click();
+    await page.locator("#results tbody tr").filter({ hasText: code }).waitFor();
+    assert.equal(await page.locator("#results tbody tr").filter({ hasText: code }).count(), 1);
+
+    await openPage(page, "sites", "Construction Sites");
+    await page.locator("#createButton").click();
+    await page.locator('#recordForm [name="projectId"]').selectOption({ label: projectName });
+    await page.locator('#recordForm [name="code"]').fill("E2E-SITE");
+    await page.locator('#recordForm [name="site"]').fill("Browser Site");
+    await page.locator('#recordForm [name="location"]').fill("Kanpur");
+    await page.locator('#recordForm [name="supervisor"]').fill("Site Lead");
+    await page.locator('#recordForm [name="stage"]').fill("Foundation");
+    await page.locator('#recordForm button[type="submit"]').click();
+    await page.locator("#results tbody tr").filter({ hasText: "Browser Site" }).waitFor();
+
+    await page.locator("#logoutButton").click();
+    await page.locator("#loginForm").waitFor({ state: "visible" });
+    assert.equal(await page.locator("#appShell").isHidden(), true);
+
+    await signIn(page);
+    await openPage(page, "projects", "Projects");
+    await page.locator("#results tbody tr").filter({ hasText: code }).waitFor();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator("#openMenu").click();
+    await page.locator("#sidebar.open").waitFor();
+    await page.locator('#primaryNav a[href="#sites"]').click();
+    await page.locator(".page-title").getByText("Construction Sites", { exact: true }).waitFor();
+    await page.locator("#results tbody tr").filter({ hasText: "Browser Site" }).waitFor();
+    assert.equal(await page.locator("#sidebar").evaluate(node => node.classList.contains("open")), false);
+
+    assert.deepEqual(errors, []);
+    process.stdout.write("Browser E2E PASS: login, project/site posting, persistence, mobile navigation.\n");
+  } catch (error) {
+    await page.screenshot({ path: "browser-e2e-failure.png", fullPage: true })
+      .catch(() => {});
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
+run().catch(error => {
+  process.stderr.write(String(error.stack || error) + "\n");
+  process.exitCode = 1;
+});
