@@ -101,3 +101,36 @@ test("Bootstrap forms use shared API and display unreconciled transfer warning",
   assert.match(app, /does not execute or reconcile a bank transfer/);
   assert.match(app, /cash:\["Admin","Accountant"\]/);
 });
+
+test("bank reconciliation maps statement lines and uses matching without posting cash", () => {
+  const row = contract.mapList("bankReconciliation", {
+    items: [{
+      id: 41, bankAccountId: 3, transactionDate: "2026-11-14",
+      reference: "BANK-41", description: "Bank deposit",
+      direction: "In", amount: 200, isMatched: true,
+      matchedSourceKind: "CustomerReceipt", matchedSourceId: 5
+    }], page: 1, pageSize: 20, total: 1
+  }).items[0];
+  assert.equal(row.status, "Matched");
+  assert.equal(row.accountId, 3);
+  const payload = contract.createRequest("bankReconciliation", {
+    bankAccountId: "3", transactionDate: "2026-11-14",
+    reference: " BANK-99 ", direction: "Out",
+    description: " Payment ", amount: "250.50"
+  });
+  assert.equal(payload.bankAccountId, 3);
+  assert.equal(payload.amount, 250.5);
+  assert.equal(payload.reference, "BANK-99");
+  assert.equal(contract.routes.bankReconciliation, "/api/bank-statement-entries");
+  assert.ok(SR_DATA.groups.find(g => g.label === "Accounts")
+    .items.some(([id]) => id === "bankReconciliation"));
+  const module = fs.readFileSync(path.join(root, "assets/bank-reconciliation.js"), "utf8");
+  const client = fs.readFileSync(path.join(root, "assets/api-client.js"), "utf8");
+  const app = fs.readFileSync(path.join(root, "assets/app.js"), "utf8");
+  assert.doesNotThrow(() => new vm.Script(module));
+  assert.match(module, /bankCandidates/);
+  assert.match(module, /bankMatch/);
+  assert.match(module, /bankClosing/);
+  assert.match(client, /bank-reconciliation\\/summary/);
+  assert.match(app, /SR_BANK_RECONCILIATION\\.mount/);
+});
