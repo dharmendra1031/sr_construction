@@ -382,9 +382,68 @@ async function main() {
     assert.equal(await page.locator("#reverseReceipt").count(), 0);
     await page.locator('#detailModal [data-bs-dismiss="modal"]').first().click();
 
+    // Parallel posting must persist exactly one transaction at the available balance.
+    const paymentAttempts = await Promise.all([
+      post("/api/purchase-payments", {
+        ...paymentFields, reference: `PAR-PAY-A-${runId}`, amount: 500
+      }),
+      post("/api/purchase-payments", {
+        ...paymentFields, reference: `PAR-PAY-B-${runId}`, amount: 500
+      })
+    ]);
+    assert.deepEqual(paymentAttempts.map(r => r.status()).sort((a, b) => a - b),
+      [201, 409]);
+    const concurrentPayment = await paymentAttempts.find(r => r.status() === 201).json();
+    assert.ok(Number.isInteger(concurrentPayment.id) && concurrentPayment.id > 0);
+    assert.equal((await request(`/api/purchase-invoices/${invoice.id}`)).outstanding, 300);
+    assert.equal((await request("/api/purchase-payments", {
+      purchaseInvoiceId: invoice.id
+    })).total, 2);
+    assert.equal((await request(`/api/money-accounts/${bank.id}`)).balance, 300);
+
+    const receiptFields = {
+      raBillId: bill.id, moneyAccountId: bank.id, receiptDate: date, amount: 900
+    };
+    const receiptAttempts = await Promise.all([
+      post("/api/customer-receipts", {
+        ...receiptFields, reference: `PAR-RCPT-A-${runId}`
+      }),
+      post("/api/customer-receipts", {
+        ...receiptFields, reference: `PAR-RCPT-B-${runId}`
+      })
+    ]);
+    assert.deepEqual(receiptAttempts.map(r => r.status()).sort((a, b) => a - b),
+      [201, 409]);
+    assert.equal((await request(`/api/ra-bills/${bill.id}`)).openAmount, 600);
+    assert.equal((await request("/api/customer-receipts", {
+      raBillId: bill.id
+    })).total, 2);
+    assert.equal((await request(`/api/money-accounts/${bank.id}`)).balance, 1200);
+
+    const allocationAttempts = await Promise.all([
+      post("/api/supplier-payment-allocations", {
+        purchasePaymentId: concurrentPayment.id, moneyAccountId: bank.id
+      }),
+      post("/api/supplier-payment-allocations", {
+        purchasePaymentId: concurrentPayment.id, moneyAccountId: bank.id
+      })
+    ]);
+    assert.deepEqual(allocationAttempts.map(r => r.status()).sort((a, b) => a - b),
+      [201, 409]);
+    assert.equal((await request("/api/supplier-payment-allocations", {
+      purchasePaymentId: concurrentPayment.id
+    })).total, 1);
+    assert.equal((await request(`/api/money-accounts/${bank.id}`)).balance, 700);
+    assert.equal((await request("/api/customer-ledger", {
+      customerId: customer.id
+    })).items.at(-1).balance, 600);
+    assert.equal((await request("/api/supplier-outstanding", {
+      search: supplierName
+    })).items.find(row => row.supplierId === supplier.id).outstanding, 300);
+
     assert.deepEqual(pageErrors, []);
     process.stdout.write(
-      "Financial Browser E2E PASS: purchase/stock, supplier payment/funding, RA issue, receipt, ledgers, posting safeguards and audited reversal.\n");
+      "Financial Browser E2E PASS: purchase/stock, supplier payment/funding, RA issue, receipt, ledgers, posting safeguards, audited reversal and concurrent financial posting.\n");
   } catch (error) {
     await page.screenshot({ path: "browser-finance-failure.png", fullPage: true })
       .catch(() => {});
