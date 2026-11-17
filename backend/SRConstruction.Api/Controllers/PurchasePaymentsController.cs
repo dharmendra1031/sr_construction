@@ -30,7 +30,7 @@ public sealed class PurchasePaymentsController(
             query = query.Where(x => x.PurchaseInvoiceId == purchaseInvoiceId.Value);
         var total = await query.CountAsync(cancellationToken);
         var items = await query.Include(x => x.Invoice).ThenInclude(x => x.Supplier)
-            .Include(x => x.Allocation)
+            .Include(x => x.Allocation).Include(x => x.Reversal)
             .OrderByDescending(x => x.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
@@ -45,7 +45,7 @@ public sealed class PurchasePaymentsController(
     {
         var payment = await db.PurchasePayments.AsNoTracking()
             .Include(x => x.Invoice).ThenInclude(x => x.Supplier)
-            .Include(x => x.Allocation)
+            .Include(x => x.Allocation).Include(x => x.Reversal)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         return payment is null ? NotFound() : Ok(Map(payment));
     }
@@ -71,7 +71,7 @@ public sealed class PurchasePaymentsController(
         var invoice = await db.PurchaseInvoices
             .Include(x => x.Receipt)
             .Include(x => x.Lines).ThenInclude(x => x.Returns)
-            .Include(x => x.Payments)
+            .Include(x => x.Payments).ThenInclude(x => x.Reversal)
             .Include(x => x.Supplier)
             .FirstOrDefaultAsync(x => x.Id == request.PurchaseInvoiceId,
                 cancellationToken);
@@ -83,7 +83,7 @@ public sealed class PurchasePaymentsController(
         var total = invoice.Lines.Sum(x => decimal.Round(
             x.Quantity * x.UnitPrice, 2, MidpointRounding.AwayFromZero));
         var returned = invoice.Lines.Sum(x => x.Returns.Sum(r => r.Amount));
-        var remaining = total - returned - invoice.Payments.Sum(x => x.Amount);
+        var remaining = total - returned - invoice.Payments.Where(x => x.Reversal == null).Sum(x => x.Amount);
         if (request.Amount > remaining)
             return Conflict("Payment exceeds outstanding supplier amount.");
 
@@ -143,7 +143,7 @@ public sealed class PurchasePaymentsController(
         var invoices = await db.PurchaseInvoices.AsNoTracking()
             .Where(x => ids.Contains(x.SupplierId) && x.Receipt != null)
             .Include(x => x.Lines).ThenInclude(x => x.Returns)
-            .Include(x => x.Payments)
+            .Include(x => x.Payments).ThenInclude(x => x.Reversal)
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
@@ -155,7 +155,7 @@ public sealed class PurchasePaymentsController(
                         MidpointRounding.AwayFromZero))),
                 Returned = x.Sum(inv => inv.Lines.Sum(line =>
                     line.Returns.Sum(ret => ret.Amount))),
-                Paid = x.Sum(inv => inv.Payments.Sum(pay => pay.Amount))
+                Paid = x.Sum(inv => inv.Payments.Where(pay => pay.Reversal == null).Sum(pay => pay.Amount))
             });
         var rows = suppliers.Select(supplier =>
         {
@@ -178,5 +178,7 @@ public sealed class PurchasePaymentsController(
             payment.Invoice.InvoiceNumber,
             payment.Amount, payment.PaymentDate, payment.Method,
             payment.Reference, payment.Notes, payment.RecordedUtc,
-            payment.Allocation?.MoneyAccountId);
+            payment.Allocation?.MoneyAccountId,
+            payment.Reversal is not null, payment.Reversal?.ReversalDate,
+            payment.Reversal?.Reason);
 }

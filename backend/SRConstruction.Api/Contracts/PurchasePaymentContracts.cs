@@ -26,7 +26,8 @@ public sealed record PurchasePaymentResponse(
     int Id, int PurchaseInvoiceId, int SupplierId, string SupplierName,
     string InvoiceNumber,
     decimal Amount, DateOnly PaymentDate, string Method, string Reference,
-    string Notes, DateTime RecordedUtc, int? MoneyAccountId);
+    string Notes, DateTime RecordedUtc, int? MoneyAccountId,
+    bool IsReversed, DateOnly? ReversalDate, string? ReversalReason);
 
 public sealed record SupplierOutstandingResponse(
     int SupplierId, string SupplierCode, string SupplierName,

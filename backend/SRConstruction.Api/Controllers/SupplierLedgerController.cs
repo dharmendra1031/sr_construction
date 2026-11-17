@@ -28,7 +28,7 @@ public sealed class SupplierLedgerController(ConstructionDbContext db) : Control
             .Where(x => x.SupplierId == supplierId && x.Receipt != null)
             .Include(x => x.Receipt)
             .Include(x => x.Lines).ThenInclude(x => x.Returns)
-            .Include(x => x.Payments)
+            .Include(x => x.Payments).ThenInclude(x => x.Reversal)
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
@@ -52,11 +52,20 @@ public sealed class SupplierLedgerController(ConstructionDbContext db) : Control
                         returned.Amount, 0m));
 
             foreach (var payment in invoice.Payments)
+            {
                 entries.Add(new Entry($"Payment-{payment.Id}", invoice.Id,
                     invoice.InvoiceNumber, "Supplier Payment",
                     payment.Reference, payment.PaymentDate, payment.RecordedUtc,
                     "Recorded supplier payment (funding allocated separately)",
                     payment.Amount, 0m));
+
+                if (payment.Reversal is not null)
+                    entries.Add(new Entry($"PaymentReversal-{payment.Reversal.Id}",
+                        invoice.Id, invoice.InvoiceNumber, "Supplier Payment Reversal",
+                        payment.Reference, payment.Reversal.ReversalDate,
+                        payment.Reversal.PostedUtc, payment.Reversal.Reason,
+                        0m, payment.Amount));
+            }
         }
 
         decimal balance = 0m;

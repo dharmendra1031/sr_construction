@@ -65,12 +65,14 @@ public sealed class SupplierPaymentAllocationsController(
         await posting.LockAsync($"SRMoney:{request.MoneyAccountId}", cancellationToken);
 
         var payment = await db.PurchasePayments
-            .Include(x => x.Allocation)
+            .Include(x => x.Allocation).Include(x => x.Reversal)
             .Include(x => x.Invoice).ThenInclude(x => x.Supplier)
             .FirstOrDefaultAsync(x => x.Id == request.PurchasePaymentId,
                 cancellationToken);
         if (payment is null)
             return BadRequest("Purchase payment does not exist.");
+        if (payment.Reversal is not null)
+            return Conflict("Cannot allocate a reversed purchase payment.");
         if (payment.Allocation is not null)
             return Conflict("Purchase payment is already allocated.");
 

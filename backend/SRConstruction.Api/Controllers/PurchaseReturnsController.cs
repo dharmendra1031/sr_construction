@@ -81,7 +81,7 @@ public sealed class PurchaseReturnsController(
             .Include(x => x.Site)
             .Include(x => x.Lines).ThenInclude(x => x.Material)
             .Include(x => x.Lines).ThenInclude(x => x.Returns)
-            .Include(x => x.Payments)
+            .Include(x => x.Payments).ThenInclude(x => x.Reversal)
             .AsSplitQuery()
             .FirstOrDefaultAsync(x => x.Id == invoiceId.Value, cancellationToken);
 
@@ -118,7 +118,7 @@ public sealed class PurchaseReturnsController(
             Money(x.Quantity * x.UnitPrice));
         var previousReturns = invoice.Lines.Sum(x =>
             x.Returns.Sum(entry => entry.Amount));
-        var paid = invoice.Payments.Sum(x => x.Amount);
+        var paid = invoice.Payments.Where(x => x.Reversal == null).Sum(x => x.Amount);
         if (invoiceAmount - previousReturns - returnAmount < paid)
             return Conflict("Refund or supplier credit adjustment is required before returning paid stock.");
 

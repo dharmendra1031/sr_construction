@@ -176,7 +176,7 @@ internal static class MoneyAccountBalance
             balances[receipt.AccountId] += receipt.Amount;
 
         var payments = await db.SupplierPaymentAllocations.AsNoTracking()
-            .Where(x => ids.Contains(x.MoneyAccountId))
+            .Where(x => ids.Contains(x.MoneyAccountId) && x.Payment.Reversal == null)
             .GroupBy(x => x.MoneyAccountId)
             .Select(x => new { AccountId = x.Key,
                 Amount = x.Sum(y => y.Payment.Amount) })
