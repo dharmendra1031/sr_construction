@@ -29,6 +29,11 @@ async function run() {
 
   try {
     await page.goto(frontUrl, { waitUntil: "domcontentloaded" });
+    const script = await page.request.get(new URL("/assets/api-client.js", frontUrl).toString());
+    assert.equal(script.status(), 200, "Published API client script is missing");
+    assert.match(await script.text(), /SR_API/);
+    const missingApi = await page.request.get(new URL("/api/not-a-real-endpoint", frontUrl).toString());
+    assert.equal(missingApi.status(), 404, "An unknown API route must not return the frontend");
     await page.locator("#loginForm").waitFor({ state: "visible" });
     assert.equal(await page.locator("#appShell").isHidden(), true);
 
