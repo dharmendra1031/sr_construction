@@ -696,6 +696,93 @@ async function main() {
     assert.equal(finalRecon.unmatchedStatementEntries, 1);
     assert.equal(finalRecon.isReconciled, false);
 
+    // Tax snapshots are explicitly approved; existing cash and invoice balances remain pre-tax.
+    await page.locator('#primaryNav a[href="#taxRegister"]').click();
+    await page.locator(".page-title").getByText("GST / TDS Tax Register").waitFor();
+    await page.locator("#taxNew").click();
+    await page.locator('#taxForm [name="search"]').fill(invoiceNumber);
+    await page.locator("#taxFind").click();
+    await page.locator("#taxInvoice").selectOption(String(invoice.id));
+    await page.locator('#taxForm [name="sellerStateCode"]').fill("09");
+    await page.locator('#taxForm [name="placeOfSupplyStateCode"]').fill("09");
+    await page.locator('#taxForm [name="taxMode"]').selectOption("IntraState");
+    await page.locator('#taxForm [name="sellerGstin"]').fill("09ABCDE1234F1Z5");
+    await page.locator('#taxForm [name="hsnSac"]').fill("252329");
+    await page.locator('#taxForm [name="gstRate"]').fill("18");
+    await page.locator('#taxForm [name="complianceConfirmed"]').check();
+    const gstPreview = page.waitForResponse(response =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/api/invoice-tax-postings/preview");
+    await page.locator("#taxPreview").click();
+    const purchaseTaxPreviewResponse = await gstPreview;
+    assert.equal(purchaseTaxPreviewResponse.status(), 200);
+    const purchaseTaxPreview = await purchaseTaxPreviewResponse.json();
+    assert.equal(purchaseTaxPreview.taxableAmount, 1000);
+    assert.equal(purchaseTaxPreview.cgst, 90);
+    assert.equal(purchaseTaxPreview.sgst, 90);
+    assert.equal(purchaseTaxPreview.igst, 0);
+    assert.equal(purchaseTaxPreview.invoiceTotal, 1180);
+    assert.equal(await page.locator("#taxPost").isEnabled(), true);
+    page.once("dialog", dialog => dialog.accept());
+    const taxPosted = page.waitForResponse(response =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/api/invoice-tax-postings");
+    await page.locator("#taxPost").click();
+    const purchaseTaxPostedResponse = await taxPosted;
+    assert.equal(purchaseTaxPostedResponse.status(), 201);
+    const purchaseTax = await purchaseTaxPostedResponse.json();
+    assert.ok(purchaseTax.id > 0);
+    assert.equal((await request("/api/purchase-invoices/" + invoice.id)).outstanding, 500);
+    assert.equal((await request("/api/money-accounts/" + bank.id)).balance, 900);
+
+    await page.locator("#taxNew").click();
+    await page.locator('#taxForm [name="documentType"]').selectOption("RaBill");
+    await page.locator('#taxForm [name="search"]').fill(billNumber);
+    await page.locator("#taxFind").click();
+    await page.locator("#taxInvoice").selectOption(String(bill.id));
+    await page.locator('#taxForm [name="sellerStateCode"]').fill("09");
+    await page.locator('#taxForm [name="placeOfSupplyStateCode"]').fill("27");
+    await page.locator('#taxForm [name="taxMode"]').selectOption("InterState");
+    await page.locator('#taxForm [name="sellerGstin"]').fill("09ABCDE1234F1Z5");
+    await page.locator('#taxForm [name="buyerGstin"]').fill("27ABCDE1234F1Z5");
+    await page.locator('#taxForm [name="hsnSac"]').fill("995411");
+    await page.locator('#taxForm [name="gstRate"]').fill("18");
+    await page.locator('#taxForm [name="tdsRate"]').fill("2");
+    await page.locator('#taxForm [name="tdsSection"]').fill("393(1) Table 6(i)");
+    await page.locator('#taxForm [name="complianceConfirmed"]').check();
+    const raTaxPreviewPending = page.waitForResponse(response =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/api/invoice-tax-postings/preview");
+    await page.locator("#taxPreview").click();
+    const raTaxPreviewResponse = await raTaxPreviewPending;
+    assert.equal(raTaxPreviewResponse.status(), 200);
+    const raTaxPreview = await raTaxPreviewResponse.json();
+    assert.equal(raTaxPreview.taxableAmount, 1500);
+    assert.equal(raTaxPreview.igst, 270);
+    assert.equal(raTaxPreview.estimatedTds, 30);
+    page.once("dialog", dialog => dialog.accept());
+    const raTaxSavePending = page.waitForResponse(response =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/api/invoice-tax-postings");
+    await page.locator("#taxPost").click();
+    assert.equal((await raTaxSavePending).status(), 201);
+    const taxRegister = await request("/api/invoice-tax-postings/summary");
+    assert.equal(taxRegister.documents, 2);
+    assert.equal(taxRegister.gstTotal, 450);
+    assert.equal(taxRegister.estimatedTds, 30);
+    assert.equal((await request("/api/ra-bills/" + bill.id)).openAmount, 600);
+    assert.equal((await request("/api/money-accounts/" + bank.id)).balance, 900);
+    const duplicateTax = await post("/api/invoice-tax-postings", {
+      documentType: "Purchase", documentId: invoice.id,
+      taxMode: "IntraState", sellerGstin: "09ABCDE1234F1Z5",
+      sellerStateCode: "09", placeOfSupplyStateCode: "09",
+      complianceConfirmed: true,
+      lines: received.lines.map(x => ({
+        sourceLineId: x.id, hsnSac: "252329", gstRate: 18
+      }))
+    });
+    assert.equal(duplicateTax.status(), 409);
+
     assert.deepEqual(pageErrors, []);
     process.stdout.write(
       "Financial Browser E2E PASS: purchase/stock, supplier payment/funding, RA issue, receipt, ledgers, posting safeguards, audited reversal and concurrent financial posting.\n");
