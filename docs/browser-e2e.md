@@ -22,3 +22,15 @@ node tests/browser/smoke.cjs
 This is a **smoke suite**, not proof of production readiness. Additional billing/posting UI paths, browser engines, device testing, TLS/IIS hosting, tax, banking and reconciliation still need coverage.
 
 The workflow first applies EF migrations and initializes its CI administrator, then **publishes the API in Release mode** and launches `SRConstruction.Api.dll` from the output directory, preserving its published `appsettings.json`. The test environment sets `ConnectionStrings__DefaultConnection` explicitly, overriding the default LocalDB setting. Real browser writes/reads exercise that configured SQL Server database; this detects broken publish output or database configuration wiring without exposing database details in a public health endpoint.
+
+## Financial posting browser E2E
+
+`tests/browser/finance.cjs` runs after the master-data smoke suite against the same isolated SQL Server CI database and the **Release-published API**. Every posting action is performed through the live Bootstrap UI, using a fresh uniquely named set of numeric project/site/material/supplier/customer/account records:
+
+1. Create supplier purchase draft (10 bags × ₹100) and receive it into stock; verify stock 10 and supplier payable ₹1,000.
+2. Record ₹200 supplier payment; verify outstanding ₹800 while Bank still has ₹500 until the payment is explicitly funded.
+3. Allocate the recorded payment to Bank; verify Bank ₹300 and supplier payable remains ₹800 (no double deduction).
+4. Create ₹1,500 RA measurement draft, issue it to a selected Customer, and record ₹400 into Bank.
+5. Verify RA balance ₹1,100, Bank ₹700, consolidated Customer/Supplier Outstanding ₹1,100/₹800, Customer/Supplier Ledger ₹1,100/₹800, and Day Book ₹400 inflow / ₹200 outflow.
+
+Every step must post through the browser and checks its real HTTP response; final balances are read directly from the authenticated API in the test browser context. This does **not** initiate bank transfers, apply GST/TDS, certify statutory invoices or cover every error/reversal scenario.

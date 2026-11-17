@@ -78,7 +78,9 @@ jobs:
           cat /tmp/sr-browser-api.log
           exit 1
       - name: Browser workflow against SQL Server
-        run: node tests/browser/smoke.cjs
+        run: |
+          node tests/browser/smoke.cjs
+          node tests/browser/finance.cjs
       - name: Upload screenshot on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -86,6 +88,7 @@ jobs:
           name: browser-e2e-failure
           path: |
             browser-e2e-failure.png
+            browser-finance-failure.png
             /tmp/sr-browser-api.log
             /tmp/sr-browser-frontend.log
           if-no-files-found: ignore

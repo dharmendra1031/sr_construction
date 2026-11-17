@@ -1,0 +1,285 @@
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+
+const browserUrl = process.env.SR_BROWSER_URL || "http://localhost:5500";
+const apiUrl = process.env.SR_BROWSER_API_URL || "http://localhost:5055";
+const email = process.env.SR_ADMIN_EMAIL;
+const password = process.env.SR_ADMIN_PASSWORD;
+const date = new Date().toISOString().slice(0, 10);
+const runId = Date.now().toString(36).toUpperCase();
+
+async function open(page, route, title) {
+  await page.locator(`#primaryNav a[href="#${route}"]`).click();
+  await page.locator(".page-title").getByText(title, { exact: true }).waitFor();
+  await page.locator("#results .table-responsive").waitFor();
+}
+
+async function fill(page, fields) {
+  for (const [name, value] of Object.entries(fields))
+    await page.locator(`#recordForm [name="${name}"]`).fill(String(value));
+}
+
+async function choose(page, name, label) {
+  await page.locator(`#recordForm [name="${name}"]`).selectOption({ label });
+}
+
+async function submit(page, endpoint) {
+  const pending = page.waitForResponse(response =>
+    response.request().method() === "POST" &&
+    new URL(response.url()).pathname === endpoint);
+  await page.locator('#recordForm button[type="submit"]').click();
+  const response = await pending;
+  assert.equal(response.status(), 201,
+    `${endpoint}: ${response.status()} ${await response.text()}`);
+  await page.locator("#recordDrawer").waitFor({ state: "hidden" });
+  return response.json();
+}
+
+async function createMaster(page, route, title, endpoint, fields) {
+  await open(page, route, title);
+  await page.locator("#createButton").click();
+  await page.locator("#recordDrawer").waitFor({ state: "visible" });
+  await fill(page, fields);
+  return submit(page, endpoint);
+}
+
+async function detail(page, text) {
+  const row = page.locator("#results tbody tr").filter({ hasText: text });
+  await row.first().waitFor();
+  await row.first().locator("button[data-record]").click();
+  await page.locator("#detailModal").waitFor({ state: "visible" });
+}
+
+async function nextAction(page, button) {
+  await page.locator(`#detailModal #${button}`).click();
+  await page.locator("#recordDrawer").waitFor({ state: "visible" });
+}
+
+async function main() {
+  assert.ok(email && password, "Browser E2E requires test administrator credentials");
+  const browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+
+  try {
+    await page.goto(browserUrl, { waitUntil: "domcontentloaded" });
+    const login = page.waitForResponse(response =>
+      new URL(response.url()).pathname === "/api/auth/login" &&
+      response.request().method() === "POST");
+    await page.locator("#loginEmail").fill(email);
+    await page.locator("#loginPassword").fill(password);
+    await page.locator("#loginButton").click();
+    const loggedIn = await login;
+    assert.equal(loggedIn.status(), 200);
+    const { accessToken } = await loggedIn.json();
+    assert.ok(accessToken);
+    await page.locator("#appShell").waitFor({ state: "visible" });
+
+    const request = async (endpoint, params = {}) => {
+      const url = new URL(endpoint, apiUrl);
+      for (const [name, value] of Object.entries(params))
+        url.searchParams.set(name, String(value));
+      const response = await page.request.get(url.toString(), {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      });
+      assert.equal(response.status(), 200, url.toString());
+      return response.json();
+    };
+
+    const projectName = `Finance Project ${runId}`;
+    const materialName = `Cement ${runId}`;
+    const supplierName = `Finance Supplier ${runId}`;
+    const customerName = `Finance Customer ${runId}`;
+    const bankCode = `FIN-BANK-${runId}`;
+    const invoiceNumber = `FIN-PUR-${runId}`;
+    const billNumber = `FIN-RA-${runId}`;
+
+    const project = await createMaster(page, "projects", "Projects",
+      "/api/projects", {
+        code: `FIN-P-${runId}`, name: projectName,
+        client: "E2E Construction", location: "Kanpur",
+        manager: "Finance Tester", budget: 250000, progress: 0
+      });
+    assert.ok(Number.isInteger(project.id) && project.id > 0);
+
+    await open(page, "sites", "Construction Sites");
+    await page.locator("#createButton").click();
+    await choose(page, "projectId", projectName);
+    await fill(page, {
+      code: `FIN-S-${runId}`, site: `Finance Site ${runId}`,
+      location: "Kanpur", supervisor: "Supervisor", stage: "Foundation"
+    });
+    const site = await submit(page, "/api/sites");
+    assert.equal(site.projectId, project.id);
+
+    const material = await createMaster(page, "items", "Material / Item Master",
+      "/api/materials", {
+        code: `FIN-M-${runId}`, name: materialName,
+        category: "Civil", unit: "Bag", rate: 100, min: 0
+      });
+    const supplier = await createMaster(page, "suppliers", "Supplier Management",
+      "/api/suppliers", {
+        code: `FIN-V-${runId}`, name: supplierName
+      });
+    const customer = await createMaster(page, "customers", "Customer Management",
+      "/api/customers", {
+        code: `FIN-C-${runId}`, name: customerName
+      });
+    const bank = await createMaster(page, "bank", "Bank Accounts",
+      "/api/money-accounts", {
+        code: bankCode, name: `Finance Bank ${runId}`,
+        bankName: "Test Bank", openingDate: date, openingBalance: 500
+      });
+    assert.ok([material.id, supplier.id, customer.id, bank.id]
+      .every(id => Number.isInteger(id) && id > 0));
+
+    await open(page, "purchase", "Purchase Invoices");
+    await page.locator("#createButton").click();
+    await page.locator("#purchaseSupplier option").filter({ hasText: supplierName }).waitFor();
+    await choose(page, "supplierId", supplierName);
+    const siteValue = await page.locator("#purchaseSite option")
+      .filter({ hasText: projectName }).last().getAttribute("value");
+    await page.locator("#purchaseSite").selectOption(siteValue);
+    await fill(page, { invoiceNumber, invoiceDate: date });
+    await page.locator('#purchaseLines [name="lineMaterialId"]')
+      .selectOption({ label: materialName });
+    await fill(page, { lineQuantity: 10, lineUnitPrice: 100 });
+    const invoice = await submit(page, "/api/purchase-invoices");
+    assert.equal(invoice.amount, 1000);
+    assert.equal(invoice.status, "Draft");
+
+    await detail(page, invoiceNumber);
+    page.once("dialog", dialog => dialog.accept());
+    const receiving = page.waitForResponse(response =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname ===
+        `/api/purchase-invoices/${invoice.id}/receive`);
+    await page.locator("#receiveInvoice").click();
+    assert.equal((await receiving).status(), 201);
+    await page.locator("#detailModal").waitFor({ state: "hidden" });
+    const received = await request(`/api/purchase-invoices/${invoice.id}`);
+    assert.equal(received.status, "Received");
+    assert.equal(received.outstanding, 1000);
+
+    const stock = await request("/api/stock/balances", {
+      siteId: site.id, materialId: material.id
+    });
+    assert.equal(stock.items.find(row => row.materialId === material.id).quantity, 10);
+
+    await detail(page, invoiceNumber);
+    await nextAction(page, "recordInvoicePayment");
+    await fill(page, {
+      amount: 200, paymentDate: date,
+      reference: `FIN-PAY-${runId}`
+    });
+    await choose(page, "method", "Bank transfer");
+    const payment = await submit(page, "/api/purchase-payments");
+    assert.equal(payment.amount, 200);
+
+    const payable = await request("/api/supplier-outstanding", {
+      search: supplierName
+    });
+    assert.equal(payable.items.find(row => row.supplierId === supplier.id).outstanding, 800);
+    const accountBeforeFunding = await request(`/api/money-accounts/${bank.id}`);
+    assert.equal(accountBeforeFunding.balance, 500);
+
+    await open(page, "purchasePayments", "Purchase Payments");
+    await detail(page, invoiceNumber);
+    await nextAction(page, "allocateSupplierPayment");
+    const accountValue = await page.locator('#recordForm [name="moneyAccountId"] option')
+      .filter({ hasText: bankCode }).getAttribute("value");
+    await page.locator('#recordForm [name="moneyAccountId"]')
+      .selectOption(accountValue);
+    const allocation = await submit(page, "/api/supplier-payment-allocations");
+    assert.equal(allocation.purchasePaymentId, payment.id);
+    const afterFunding = await request(`/api/money-accounts/${bank.id}`);
+    assert.equal(afterFunding.balance, 300);
+
+    await open(page, "sales", "RA Bills");
+    await page.locator("#createButton").click();
+    await page.locator("#raProject").selectOption({ label: projectName });
+    await fill(page, {
+      billNumber, billDate: date, periodStart: date, periodEnd: date,
+      workDescription: "Foundation work", workUnit: "Sqm",
+      workQuantity: 5, workRate: 300
+    });
+    const bill = await submit(page, "/api/ra-bills");
+    assert.equal(bill.status, "Draft");
+    assert.equal(bill.amount, 1500);
+
+    await detail(page, billNumber);
+    await nextAction(page, "issueRaBill");
+    const customerOption = await page.locator("#raIssueCustomer option")
+      .filter({ hasText: customerName }).getAttribute("value");
+    await page.locator("#raIssueCustomer").selectOption(customerOption);
+    await page.locator('[name="measurementVerified"]').check();
+    const issueResponse = page.waitForResponse(response =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === `/api/ra-bills/${bill.id}/issue`);
+    await page.locator('#recordForm button[type="submit"]').click();
+    assert.equal((await issueResponse).status(), 201);
+    await page.locator("#recordDrawer").waitFor({ state: "hidden" });
+    const issued = await request(`/api/ra-bills/${bill.id}`);
+    assert.equal(issued.status, "Issued");
+    assert.equal(issued.customerId, customer.id);
+    assert.equal(issued.openAmount, 1500);
+
+    await detail(page, billNumber);
+    await nextAction(page, "collectCustomerPayment");
+    const receiptAccount = await page.locator('#recordForm [name="moneyAccountId"] option')
+      .filter({ hasText: bankCode }).getAttribute("value");
+    await page.locator('#recordForm [name="moneyAccountId"]')
+      .selectOption(receiptAccount);
+    await fill(page, {
+      reference: `FIN-RCPT-${runId}`, receiptDate: date,
+      amount: 400
+    });
+    const receipt = await submit(page, "/api/customer-receipts");
+    assert.equal(receipt.amount, 400);
+
+    const afterReceipt = await request(`/api/ra-bills/${bill.id}`);
+    assert.equal(afterReceipt.openAmount, 1100);
+    const bankBalance = await request(`/api/money-accounts/${bank.id}`);
+    assert.equal(bankBalance.balance, 700);
+
+    await open(page, "outstanding", "Outstanding Report");
+    await page.locator("#outstandingType").selectOption("Customer");
+    await page.locator("#tableSearch").fill(customerName);
+    await page.locator("#results tbody tr").filter({ hasText: customerName }).waitFor();
+    const customers = await request("/api/outstanding-report", {
+      type: "Customer", search: customerName
+    });
+    assert.equal(customers.items.find(row => row.partyId === customer.id).outstanding, 1100);
+
+    await page.locator("#outstandingType").selectOption("Supplier");
+    await page.locator("#results tbody tr").filter({ hasText: supplierName }).waitFor();
+    const suppliers = await request("/api/outstanding-report", {
+      type: "Supplier", search: supplierName
+    });
+    assert.equal(suppliers.items.find(row => row.partyId === supplier.id).outstanding, 800);
+
+    const ledger = await request("/api/customer-ledger", { customerId: customer.id });
+    assert.equal(ledger.items.at(-1).balance, 1100);
+    const supplierLedger = await request("/api/supplier-ledger", { supplierId: supplier.id });
+    assert.equal(supplierLedger.items.at(-1).balance, 800);
+    const dayBook = await request("/api/day-book", { moneyAccountId: bank.id });
+    assert.equal(dayBook.items.reduce((sum, row) => sum + row.debit, 0), 400);
+    assert.equal(dayBook.items.reduce((sum, row) => sum + row.credit, 0), 200);
+
+    assert.deepEqual(pageErrors, []);
+    process.stdout.write(
+      "Financial Browser E2E PASS: purchase/stock, supplier payment/funding, RA issue, receipt, ledgers and balances.\n");
+  } catch (error) {
+    await page.screenshot({ path: "browser-finance-failure.png", fullPage: true })
+      .catch(() => {});
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch(error => {
+  process.stderr.write(String(error.stack || error) + "\n");
+  process.exitCode = 1;
+});
