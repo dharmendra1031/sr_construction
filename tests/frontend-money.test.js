@@ -176,3 +176,30 @@ test("bank correction and CSV upload UI keep money posting separate", () => {
   assert.match(client, /bank-statement-entries\/import/);
   assert.match(client, /bank-statement-entries\/.*\/unmatch/);
 });
+
+test("GST/TDS tax register only uses real records and explicit preview", () => {
+  const source = { items: [{
+    id: 101, documentType: "RaBill", documentId: 10,
+    invoiceDate: "2026-11-14", invoiceNumber: "RA-101",
+    taxableAmount: 1000, cgst: 0, sgst: 0, igst: 180,
+    gstTotal: 180, invoiceTotal: 1180, estimatedTds: 20
+  }], total: 1, page: 1, pageSize: 20 };
+  const row = contract.mapList("taxRegister", source).items[0];
+  assert.equal(row.type, "RaBill");
+  assert.equal(row.gross, 1180);
+  assert.equal(row.tds, 20);
+  for (const col of SR_DATA.screens.taxRegister.columns)
+    assert.ok(Object.hasOwn(row, col.key), col.key);
+  const script = fs.readFileSync(path.join(root, "assets/invoice-tax.js"), "utf8");
+  const client = fs.readFileSync(path.join(root, "assets/api-client.js"), "utf8");
+  const app = fs.readFileSync(path.join(root, "assets/app.js"), "utf8");
+  assert.doesNotThrow(() => new vm.Script(script));
+  assert.match(script, /source\.lines\.map/);
+  assert.match(script, /previewTax/);
+  assert.match(script, /isAdmin/);
+  assert.match(script, /complianceConfirmed/);
+  assert.match(script, /separate immutable tax register snapshot/);
+  assert.match(client, /invoice-tax-postings\/preview/);
+  assert.match(app, /SR_INVOICE_TAX\.mount/);
+  assert.equal(contract.routes.taxRegister, "/api/invoice-tax-postings");
+});
