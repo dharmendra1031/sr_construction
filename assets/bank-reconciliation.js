@@ -60,6 +60,7 @@
       return;
     }
     result.textContent = "Loading statement entries…";
+    element.querySelector("#reconHistory").textContent = "";
     try {
       const [info, response] = await Promise.all([
         api.bankSummary(bankId),
@@ -91,9 +92,13 @@
           money.format(item.amount) + '</td><td>' + escape(item.description) +
           '</td><td>' + escape(item.status) + '</td><td>' +
           (item.status === "Unmatched" && canPost()
-            ? '<button class="btn btn-outline-primary btn-sm" data-recon-match="' +
-                item.id + '">Match</button>'
-            : "—") + '</td></tr>').join("")
+            ? '<button class="btn btn-outline-primary btn-sm me-1" data-recon-match="' +
+                item.id + '">Match</button>' : "") +
+          (item.status === "Matched" && role === "Admin"
+            ? '<button class="btn btn-outline-danger btn-sm me-1" data-recon-unmatch="' +
+                item.id + '">Correct match</button>' : "") +
+          '<button class="btn btn-outline-secondary btn-sm" data-recon-audit="' +
+              item.id + '">History</button></td></tr>').join("")
         : '<tr><td colspan="7" class="text-center py-4">No statement entries yet.</td></tr>') +
         '</tbody></table></div><div class="d-flex justify-content-end align-items-center gap-2">' +
         '<span class="small text-secondary">' + response.total + ' entries · Page ' + page + '</span>' +
@@ -111,6 +116,16 @@
         button.addEventListener("click", () => {
           const entry = rows.find(row => row.id === Number(button.dataset.reconMatch));
           if (entry) showMatchForm(entry);
+        }));
+      result.querySelectorAll("[data-recon-unmatch]").forEach(button =>
+        button.addEventListener("click", () => {
+          const entry = rows.find(row => row.id === Number(button.dataset.reconUnmatch));
+          if (entry) showUnmatchForm(entry);
+        }));
+      result.querySelectorAll("[data-recon-audit]").forEach(button =>
+        button.addEventListener("click", () => {
+          const entry = rows.find(row => row.id === Number(button.dataset.reconAudit));
+          if (entry) showHistory(entry);
         }));
     } catch (error) {
       if (currentVersion === version)
@@ -158,6 +173,48 @@
     }
   }
 
+  function showUnmatchForm(entry) {
+    if (role !== "Admin" || entry.status !== "Matched") return;
+    showForm("reconUnmatchForm");
+    const form = element.querySelector("#reconUnmatchForm");
+    form.dataset.entryId = entry.id;
+    form.querySelector("#reconUnmatchInfo").textContent =
+      entry.reference + " · " + entry.matchedSourceKind + " #" + entry.matchedSourceId;
+  }
+
+  async function showHistory(entry, current = 1) {
+    const target = element.querySelector("#reconHistory");
+    target.textContent = "Loading match history…";
+    try {
+      const data = await api.bankAudit(entry.id, current);
+      if (location.hash !== "#bankReconciliation") return;
+      target.innerHTML =
+        '<div class="border rounded p-3 mt-3"><h2 class="h6">Match history: ' +
+        escape(entry.reference) + '</h2><div class="table-responsive">' +
+        '<table class="table table-sm"><thead><tr><th>When (UTC)</th><th>Action</th>' +
+        '<th>Book source</th><th>Reason</th><th>Staff ID</th></tr></thead><tbody>' +
+        (data.items.length ? data.items.map(action =>
+          '<tr><td>' + escape(action.performedUtc) + '</td><td>' + escape(action.action) +
+          '</td><td>' + escape(action.sourceKind) + ' #' + action.sourceId +
+          '</td><td>' + escape(action.reason) + '</td><td>' +
+          action.performedByUserId + '</td></tr>').join("") :
+          '<tr><td colspan="5">No audit actions recorded.</td></tr>') +
+        '</tbody></table></div><div class="d-flex gap-2 align-items-center">' +
+        '<span class="small">' + data.total + ' actions · Page ' + current + '</span>' +
+        '<button class="btn btn-outline-secondary btn-sm" id="auditPrev" ' +
+        (current <= 1 ? "disabled" : "") + '>Previous</button>' +
+        '<button class="btn btn-outline-secondary btn-sm" id="auditNext" ' +
+        (current * 20 >= data.total ? "disabled" : "") + '>Next</button>' +
+        '</div></div>';
+      target.querySelector("#auditPrev").addEventListener("click", () =>
+        showHistory(entry, current - 1));
+      target.querySelector("#auditNext").addEventListener("click", () =>
+        showHistory(entry, current + 1));
+    } catch (error) {
+      target.textContent = error.message;
+    }
+  }
+
   async function save(form, operation) {
     const submit = form.querySelector('[type="submit"]');
     submit.disabled = true;
@@ -167,6 +224,17 @@
       if (operation === "entry") {
         await api.save("bankReconciliation", contract.createRequest("bankReconciliation",
           { ...fields, bankAccountId: bankId }));
+      } else if (operation === "import") {
+        const file = form.querySelector('input[type="file"]').files[0];
+        if (!file || file.size > 100000)
+          throw new Error("Choose a CSV file smaller than 100 KB.");
+        const entries = root.SR_BANK_CSV.parse(await file.text());
+        const outcome = await api.bankImport(bankId, entries);
+        notice(outcome.importedCount + " bank statement lines imported.");
+      } else if (operation === "unmatch") {
+        if (fields.confirmed !== "on")
+          throw new Error("Confirm the match correction.");
+        await api.bankUnmatch(Number(form.dataset.entryId), fields.reason.trim());
       } else if (operation === "closing") {
         await api.bankClosing(bankId, fields.closingDate, Number(fields.closingBalance));
       } else if (operation === "match") {
@@ -175,9 +243,11 @@
         await api.bankMatch(Number(form.dataset.entryId), parts[0], Number(parts[1]));
       }
       form.hidden = true;
-      notice(operation === "entry" ? "Statement line added." :
-        operation === "closing" ? "Bank closing balance recorded." :
-          "Bank statement entry matched.");
+      if (operation !== "import")
+        notice(operation === "entry" ? "Statement line added." :
+          operation === "closing" ? "Bank closing balance recorded." :
+          operation === "unmatch" ? "Match corrected. Previous match saved in audit history." :
+            "Bank statement entry matched.");
       await refresh();
     } catch (error) {
       notice(error.message, true);
@@ -200,9 +270,19 @@
       '<label class="small flex-grow-1" style="max-width:360px">Bank account' +
       '<select class="form-select mt-1" id="reconBank"><option>Loading…</option></select></label>' +
       (canPost() ? '<button type="button" class="btn btn-primary" id="reconAdd" data-recon-write>Add bank statement line</button>' : "") +
+      (canPost() ? '<button type="button" class="btn btn-outline-primary" id="reconImport" data-recon-write>Import CSV</button>' : "") +
       (role === "Admin" ? '<button type="button" class="btn btn-outline-primary" id="reconClose" data-recon-write>Record closing balance</button>' : "") +
       '</div><div id="reconNotice" hidden></div><div id="reconSummary" class="mb-3 small"></div>' +
       (canPost() ?
+        '<form class="recon-form border rounded p-3 mb-3" id="reconImportForm" hidden>' +
+        '<h2 class="h6">Import bank statement CSV</h2>' +
+        '<p class="small text-secondary">Columns: Date,Reference,Direction,Amount,Description. ' +
+        'Use YYYY-MM-DD, unique bank UTR, In/Out, and positive two-decimal amount. ' +
+        'Maximum 200 lines per file. If any row fails, none are imported.</p>' +
+        '<label class="form-label">Statement file (.csv)' +
+        '<input class="form-control" type="file" name="statementFile" accept=".csv,text/csv" required></label>' +
+        '<div class="d-flex gap-2 mt-3"><button class="btn btn-primary" type="submit">Import statement</button>' +
+        '<button class="btn btn-outline-secondary" type="button" data-cancel>Cancel</button></div></form>' +
         '<form class="recon-form border rounded p-3 mb-3" id="reconEntryForm" hidden>' +
         '<h2 class="h6">Add statement line</h2><p class="small text-secondary">Use a unique bank UTR/reference. This is not a cash movement.</p>' +
         '<div class="row g-2">' +
@@ -221,6 +301,18 @@
         '<div class="d-flex gap-2"><button class="btn btn-primary" type="submit">Confirm match</button>' +
         '<button class="btn btn-outline-secondary" type="button" data-cancel>Cancel</button></div></form>' : "") +
       (role === "Admin" ?
+        '<form class="recon-form border rounded p-3 mb-3" id="reconUnmatchForm" hidden>' +
+        '<h2 class="h6">Correct incorrect bank match</h2>' +
+        '<p class="small" id="reconUnmatchInfo"></p>' +
+        '<p class="small text-secondary">Previous match stays in audit history. ' +
+        'No bank balance changes. You may select the correct book transaction afterwards.</p>' +
+        '<label class="form-label">Correction reason' +
+        '<textarea class="form-control" name="reason" minlength="5" maxlength="200" rows="2" required></textarea></label>' +
+        '<label class="d-block small mt-2"><input class="form-check-input me-2" type="checkbox" name="confirmed" required>' +
+        'I confirm the previous match was incorrect.</label>' +
+        '<div class="d-flex gap-2 mt-3"><button class="btn btn-outline-danger" type="submit">Unmatch entry</button>' +
+        '<button class="btn btn-outline-secondary" type="button" data-cancel>Cancel</button></div></form>' : "") +
+      (role === "Admin" ?
         '<form class="recon-form border rounded p-3 mb-3" id="reconClosingForm" hidden>' +
         '<h2 class="h6">Bank statement closing balance</h2>' +
         '<p class="small text-secondary">Enter the balance printed on the statement for this date. This cannot post money.</p>' +
@@ -229,7 +321,7 @@
         '<label class="col-md-6">Closing balance<input class="form-control" name="closingBalance" type="number" min="0" step="0.01" required></label></div>' +
         '<div class="d-flex gap-2 mt-3"><button class="btn btn-primary" type="submit">Record closing balance</button>' +
         '<button class="btn btn-outline-secondary" type="button" data-cancel>Cancel</button></div></form>' : "") +
-      '<div id="reconResults"></div></section>';
+      '<div id="reconResults"></div><div id="reconHistory" aria-live="polite"></div></section>';
     element.querySelector("#reconBank").addEventListener("change", event => {
       bankId = Number(event.target.value) || 0;
       page = 1;
@@ -237,11 +329,14 @@
       refresh();
     });
     element.querySelector("#reconAdd")?.addEventListener("click", () => showForm("reconEntryForm"));
+    element.querySelector("#reconImport")?.addEventListener("click", () => showForm("reconImportForm"));
     element.querySelector("#reconClose")?.addEventListener("click", () => showForm("reconClosingForm"));
     element.querySelectorAll("[data-cancel]").forEach(button =>
       button.addEventListener("click", () => button.closest("form").hidden = true));
     for (const [id, operation] of [
-      ["reconEntryForm", "entry"], ["reconMatchForm", "match"], ["reconClosingForm", "closing"]
+      ["reconEntryForm", "entry"], ["reconImportForm", "import"],
+      ["reconMatchForm", "match"], ["reconUnmatchForm", "unmatch"],
+      ["reconClosingForm", "closing"]
     ]) {
       element.querySelector("#" + id)?.addEventListener("submit", event => {
         event.preventDefault();
