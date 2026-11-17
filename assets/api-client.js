@@ -92,6 +92,25 @@
         method: "POST", body: { reason }
       });
     },
+    previewTax(body) {
+      return request("/api/invoice-tax-postings/preview", {
+        method: "POST", body
+      });
+    },
+    postTax(body) {
+      return request("/api/invoice-tax-postings", {
+        method: "POST", body
+      });
+    },
+    taxSummary(params = {}) {
+      const query = new URLSearchParams();
+      for (const [key, value] of Object.entries(params))
+        if (value !== "" && value != null) query.set(key, String(value));
+      return request("/api/invoice-tax-postings/summary?" + query.toString());
+    },
+    taxDetail(id) {
+      return request("/api/invoice-tax-postings/" + id);
+    },
     bankSummary(bankAccountId) {
       return request("/api/bank-reconciliation/summary?bankAccountId=" + bankAccountId);
     },

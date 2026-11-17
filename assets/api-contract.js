@@ -27,6 +27,7 @@
     supplierLedger: "/api/supplier-ledger",
     dayBook: "/api/day-book",
     bankReconciliation: "/api/bank-statement-entries",
+    taxRegister: "/api/invoice-tax-postings",
     cash: "/api/money-accounts",
     bank: "/api/money-accounts",
     moneyTransfers: "/api/money-transfers"
@@ -214,6 +215,16 @@
       debit: item.debit,
       credit: item.credit,
       balance: item.balance
+    }),
+    taxRegister: item => ({
+      id: item.id,
+      date: item.invoiceDate,
+      number: item.invoiceNumber,
+      type: item.documentType,
+      base: item.taxableAmount,
+      cgst: item.cgst, sgst: item.sgst, igst: item.igst,
+      gst: item.gstTotal, gross: item.invoiceTotal,
+      tds: item.estimatedTds
     }),
     bankReconciliation: item => ({
       id: item.id,
