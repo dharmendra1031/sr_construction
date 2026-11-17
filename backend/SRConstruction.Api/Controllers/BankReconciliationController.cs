@@ -92,7 +92,8 @@ public sealed class BankReconciliationController(
         }
         catch (DbUpdateException ex) when (
             ex.InnerException is SqlException { Number: 2601 or 2627 } ||
-            ex.InnerException is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 })
+            (ex.InnerException?.GetType().FullName == "Microsoft.Data.Sqlite.SqliteException" &&
+             ex.InnerException.Message.Contains("UNIQUE constraint failed", StringComparison.Ordinal)))
         {
             return Conflict("Closing balance already recorded for this account and date.");
         }

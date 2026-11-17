@@ -88,7 +88,8 @@ public sealed class BankStatementEntriesController(
         }
         catch (DbUpdateException ex) when (
             ex.InnerException is SqlException { Number: 2601 or 2627 } ||
-            ex.InnerException is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 })
+            (ex.InnerException?.GetType().FullName == "Microsoft.Data.Sqlite.SqliteException" &&
+             ex.InnerException.Message.Contains("UNIQUE constraint failed", StringComparison.Ordinal)))
         {
             return Conflict("Statement reference already exists for this bank account.");
         }
@@ -173,7 +174,8 @@ public sealed class BankStatementEntriesController(
         }
         catch (DbUpdateException ex) when (
             ex.InnerException is SqlException { Number: 2601 or 2627 } ||
-            ex.InnerException is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 })
+            (ex.InnerException?.GetType().FullName == "Microsoft.Data.Sqlite.SqliteException" &&
+             ex.InnerException.Message.Contains("UNIQUE constraint failed", StringComparison.Ordinal)))
         {
             return Conflict("This book transaction is already matched.");
         }
