@@ -693,7 +693,6 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
                 .WithMany().HasForeignKey("PostedByUserId")
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
-            entity.Navigation("Lines");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.InvoiceTaxLine", entity =>
