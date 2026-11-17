@@ -32,6 +32,8 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<BankStatementEntry> BankStatementEntries => Set<BankStatementEntry>();
     public DbSet<BankStatementClosing> BankStatementClosings => Set<BankStatementClosing>();
     public DbSet<BankStatementMatchAudit> BankStatementMatchAudits => Set<BankStatementMatchAudit>();
+    public DbSet<InvoiceTaxPosting> InvoiceTaxPostings => Set<InvoiceTaxPosting>();
+    public DbSet<InvoiceTaxLine> InvoiceTaxLines => Set<InvoiceTaxLine>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -427,6 +429,52 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .HasForeignKey(x => x.BankAccountId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<AppUser>().WithMany()
                 .HasForeignKey(x => x.RecordedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<InvoiceTaxPosting>(entity =>
+        {
+            entity.ToTable("InvoiceTaxPostings");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => new { x.DocumentType, x.DocumentId }).IsUnique();
+            entity.HasIndex(x => x.InvoiceDate);
+            entity.Property(x => x.DocumentType).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.InvoiceDate).HasColumnType("date");
+            entity.Property(x => x.InvoiceNumber).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.SellerGstin).HasMaxLength(15).IsRequired();
+            entity.Property(x => x.BuyerGstin).HasMaxLength(15).IsRequired();
+            entity.Property(x => x.SellerStateCode).HasMaxLength(2).IsRequired();
+            entity.Property(x => x.PlaceOfSupplyStateCode).HasMaxLength(2).IsRequired();
+            entity.Property(x => x.TaxMode).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.TdsSection).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.TdsRate).HasPrecision(7, 3);
+            entity.Property(x => x.TaxableAmount).HasPrecision(18, 2);
+            entity.Property(x => x.Cgst).HasPrecision(18, 2);
+            entity.Property(x => x.Sgst).HasPrecision(18, 2);
+            entity.Property(x => x.Igst).HasPrecision(18, 2);
+            entity.Property(x => x.GstTotal).HasPrecision(18, 2);
+            entity.Property(x => x.InvoiceTotal).HasPrecision(18, 2);
+            entity.Property(x => x.EstimatedTds).HasPrecision(18, 2);
+            entity.Property(x => x.PostedUtc).HasColumnType("datetime2");
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.PostedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<InvoiceTaxLine>(entity =>
+        {
+            entity.ToTable("InvoiceTaxLines");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => new { x.InvoiceTaxPostingId, x.SourceLineId }).IsUnique();
+            entity.Property(x => x.HsnSac).HasMaxLength(8).IsRequired();
+            entity.Property(x => x.TaxableAmount).HasPrecision(18, 2);
+            entity.Property(x => x.GstRate).HasPrecision(7, 3);
+            entity.Property(x => x.Cgst).HasPrecision(18, 2);
+            entity.Property(x => x.Sgst).HasPrecision(18, 2);
+            entity.Property(x => x.Igst).HasPrecision(18, 2);
+            entity.HasOne(x => x.Posting).WithMany(x => x.Lines)
+                .HasForeignKey(x => x.InvoiceTaxPostingId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<MoneyAccount>(entity =>
