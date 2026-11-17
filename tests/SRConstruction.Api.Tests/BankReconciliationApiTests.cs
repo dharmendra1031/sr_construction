@@ -164,6 +164,129 @@ public sealed class BankReconciliationApiTests : IClassFixture<ConstructionApiFa
         Assert.Equal(3, summary.UnmatchedStatementEntries);
     }
 
+    [Fact]
+    public async Task CsvImportRejectsEntireBatchWhenDuplicateOrInvalid()
+    {
+        using var admin = _factory.CreateAuthenticatedClient();
+        using var accountant = _factory.CreateAuthenticatedClient(UserRoles.Accountant);
+        using var viewer = _factory.CreateAuthenticatedClient(UserRoles.Viewer);
+        var bank = await MoneyAccountApiTests.Create(admin,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Bank, 500));
+        var request = new BankStatementImportRequest
+        {
+            BankAccountId = bank.Id,
+            Entries =
+            [
+                NewImportLine("CSV-" + Interlocked.Increment(ref _sequence), 125),
+                NewImportLine("CSV-" + Interlocked.Increment(ref _sequence), 75)
+            ]
+        };
+        const string importUrl = "/api/bank-statement-entries/import";
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await viewer.PostAsJsonAsync(importUrl, request)).StatusCode);
+
+        var imported = await accountant.PostAsJsonAsync(importUrl, request);
+        Assert.Equal(HttpStatusCode.Created, imported.StatusCode);
+        var result = await imported.Content.ReadFromJsonAsync<BankStatementImportResponse>();
+        Assert.Equal(2, result!.ImportedCount);
+        Assert.Equal(bank.Id, result.BankAccountId);
+
+        var good = NewImportLine("CSV-" + Interlocked.Increment(ref _sequence), 60);
+        request.Entries = [good, request.Entries[0]];
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await admin.PostAsJsonAsync(importUrl, request)).StatusCode);
+        request.Entries = [good, good];
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await admin.PostAsJsonAsync(importUrl, request)).StatusCode);
+        var invalid = NewImportLine("CSV-INVALID", 10);
+        invalid.TransactionDate = new DateOnly(2026, 10, 30);
+        request.Entries = [good, invalid];
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await admin.PostAsJsonAsync(importUrl, request)).StatusCode);
+
+        var rows = await admin.GetFromJsonAsync<PagedResult<BankStatementEntryResponse>>(
+            $"/api/bank-statement-entries?bankAccountId={bank.Id}");
+        Assert.Equal(2, rows!.Total);
+        Assert.DoesNotContain(rows.Items, row => row.Reference == good.Reference);
+        Assert.Equal(500m, (await admin.GetFromJsonAsync<MoneyAccountResponse>(
+            $"/api/money-accounts/{bank.Id}"))!.Balance);
+    }
+
+    [Fact]
+    public async Task AdminUnmatchKeepsAuditAndAllowsReMatchWithoutPostingMoney()
+    {
+        using var admin = _factory.CreateAuthenticatedClient();
+        using var accountant = _factory.CreateAuthenticatedClient(UserRoles.Accountant);
+        using var viewer = _factory.CreateAuthenticatedClient(UserRoles.Viewer);
+        var cash = await MoneyAccountApiTests.Create(admin,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Cash, 200));
+        var bank = await MoneyAccountApiTests.Create(admin,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Bank, 100));
+        var posted = await admin.PostAsJsonAsync("/api/money-transfers",
+            MoneyAccountApiTests.NewTransfer(cash.Id, bank.Id, 80));
+        posted.EnsureSuccessStatusCode();
+        var transfer = (await posted.Content.ReadFromJsonAsync<MoneyTransferResponse>())!;
+        var created = await admin.PostAsJsonAsync("/api/bank-statement-entries",
+            NewLine(bank.Id, "In", 80));
+        created.EnsureSuccessStatusCode();
+        var entry = (await created.Content.ReadFromJsonAsync<BankStatementEntryResponse>())!;
+        var matchUrl = $"/api/bank-statement-entries/{entry.Id}/match";
+        var unmatchUrl = $"/api/bank-statement-entries/{entry.Id}/unmatch";
+        var auditUrl = $"/api/bank-statement-entries/{entry.Id}/audit";
+        var match = new BankStatementMatchRequest
+        {
+            SourceKind = "TransferIn", SourceId = transfer.Id
+        };
+        Assert.Equal(HttpStatusCode.OK,
+            (await admin.PostAsJsonAsync(matchUrl, match)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await accountant.PostAsJsonAsync(unmatchUrl,
+                new BankStatementUnmatchRequest { Reason = "Wrong book match" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await viewer.PostAsJsonAsync(unmatchUrl,
+                new BankStatementUnmatchRequest { Reason = "Wrong book match" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await admin.PostAsJsonAsync(unmatchUrl,
+                new BankStatementUnmatchRequest { Reason = "bad" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,
+            (await admin.PostAsJsonAsync(unmatchUrl,
+                new BankStatementUnmatchRequest { Reason = "Incorrect book match" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await admin.PostAsJsonAsync(unmatchUrl,
+                new BankStatementUnmatchRequest { Reason = "Already unmatched" })).StatusCode);
+        var entryAfter = await admin.GetFromJsonAsync<BankStatementEntryResponse>(
+            $"/api/bank-statement-entries/{entry.Id}");
+        Assert.False(entryAfter!.IsMatched);
+        Assert.Null(entryAfter.MatchedSourceId);
+
+        var history = await viewer.GetFromJsonAsync<PagedResult<BankStatementMatchAuditResponse>>(
+            auditUrl);
+        Assert.Equal(2, history!.Total);
+        Assert.Equal("Unmatched", history.Items[0].Action);
+        Assert.Equal("Incorrect book match", history.Items[0].Reason);
+        Assert.Equal("Matched", history.Items[1].Action);
+        Assert.All(history.Items, action => Assert.Equal(transfer.Id, action.SourceId));
+        Assert.Equal(180m, (await admin.GetFromJsonAsync<MoneyAccountResponse>(
+            $"/api/money-accounts/{bank.Id}"))!.Balance);
+
+        Assert.Equal(HttpStatusCode.OK,
+            (await accountant.PostAsJsonAsync(matchUrl, match)).StatusCode);
+        var updated = await admin.GetFromJsonAsync<PagedResult<BankStatementMatchAuditResponse>>(
+            auditUrl);
+        Assert.Equal(3, updated!.Total);
+        Assert.Equal("Matched", updated.Items[0].Action);
+        Assert.Equal(180m, (await admin.GetFromJsonAsync<MoneyAccountResponse>(
+            $"/api/money-accounts/{bank.Id}"))!.Balance);
+    }
+
+    private static BankStatementImportLineRequest NewImportLine(
+        string reference, decimal amount) => new()
+    {
+        TransactionDate = new DateOnly(2026, 11, 14),
+        Reference = reference, Description = "Imported statement",
+        Direction = "In", Amount = amount
+    };
+
     private static BankStatementEntryRequest NewLine(int bankAccountId,
         string direction, decimal amount) => new()
     {
