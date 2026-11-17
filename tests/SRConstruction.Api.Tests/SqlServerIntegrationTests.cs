@@ -466,6 +466,19 @@ public sealed class SqlServerIntegrationTests
         var reversalEntry = Assert.Single(reversalDayBook.Items);
         Assert.Equal("Receipt Reversal", reversalEntry.Type);
         Assert.Equal(300m, reversalEntry.Credit);
+        using (var auditScope = factory.Services.CreateScope())
+        {
+            var db = auditScope.ServiceProvider.GetRequiredService<ConstructionDbContext>();
+            var audit = await db.CustomerReceiptReversals.AsNoTracking()
+                .SingleAsync(x => x.CustomerReceiptId == customerReceipt.Id);
+            Assert.True(audit.Id > 0);
+            Assert.Equal(reversalRequest.ReversalDate, audit.ReversalDate);
+            Assert.Equal(reversalRequest.Reason, audit.Reason);
+            Assert.NotEqual(default, audit.PostedUtc);
+            var postedBy = await db.Users.AsNoTracking()
+                .SingleAsync(x => x.Id == audit.PostedByUserId);
+            Assert.Equal("sqladmin@srconstruction.test", postedBy.Email);
+        }
     }
 
     private static async Task<T> Create<T>(
