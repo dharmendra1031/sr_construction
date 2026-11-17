@@ -29,6 +29,8 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<CustomerReceiptReversal> CustomerReceiptReversals => Set<CustomerReceiptReversal>();
     public DbSet<SupplierPaymentAllocation> SupplierPaymentAllocations => Set<SupplierPaymentAllocation>();
     public DbSet<SupplierPaymentReversal> SupplierPaymentReversals => Set<SupplierPaymentReversal>();
+    public DbSet<BankStatementEntry> BankStatementEntries => Set<BankStatementEntry>();
+    public DbSet<BankStatementClosing> BankStatementClosings => Set<BankStatementClosing>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -366,6 +368,47 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .HasForeignKey(x => x.MoneyAccountId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<AppUser>().WithMany()
                 .HasForeignKey(x => x.AllocatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<BankStatementEntry>(entity =>
+        {
+            entity.ToTable("BankStatementEntries", table =>
+                table.HasCheckConstraint("CK_BankStatementEntries_Amount", "[Amount] > 0"));
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => new { x.BankAccountId, x.Reference }).IsUnique();
+            entity.HasIndex(x => new { x.BankAccountId, x.MatchedSourceKind, x.MatchedSourceId })
+                .IsUnique().HasFilter("[MatchedSourceKind] IS NOT NULL AND [MatchedSourceId] IS NOT NULL");
+            entity.Property(x => x.TransactionDate).HasColumnType("date");
+            entity.Property(x => x.Reference).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Description).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.Direction).HasMaxLength(3).IsRequired();
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.MatchedSourceKind).HasMaxLength(40);
+            entity.Property(x => x.CreatedUtc).HasColumnType("datetime2");
+            entity.Property(x => x.MatchedUtc).HasColumnType("datetime2");
+            entity.HasOne(x => x.Account).WithMany()
+                .HasForeignKey(x => x.BankAccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.MatchedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<BankStatementClosing>(entity =>
+        {
+            entity.ToTable("BankStatementClosings", table =>
+                table.HasCheckConstraint("CK_BankStatementClosings_Balance", "[ClosingBalance] >= 0"));
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => new { x.BankAccountId, x.ClosingDate }).IsUnique();
+            entity.Property(x => x.ClosingDate).HasColumnType("date");
+            entity.Property(x => x.ClosingBalance).HasPrecision(18, 2);
+            entity.Property(x => x.RecordedUtc).HasColumnType("datetime2");
+            entity.HasOne(x => x.Account).WithMany()
+                .HasForeignKey(x => x.BankAccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.RecordedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<MoneyAccount>(entity =>
