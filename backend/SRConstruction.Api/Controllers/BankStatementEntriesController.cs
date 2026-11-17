@@ -117,7 +117,8 @@ public sealed class BankStatementEntriesController(
         var entries = await BankBookEntries.ReadAsync(db, entry.BankAccountId,
             null, cancellationToken);
 
-        return Ok(entries.Where(x => x.Amount == entry.Amount &&
+        return Ok(entries.Where(x => x.Date <= entry.TransactionDate &&
+                x.Amount == entry.Amount &&
                 x.Direction == entry.Direction &&
                 !used.Contains((x.Kind, x.SourceId)))
             .OrderByDescending(x => x.Date).ThenBy(x => x.Kind).Take(100)
@@ -152,7 +153,8 @@ public sealed class BankStatementEntriesController(
         var source = (await BankBookEntries.ReadAsync(db, entry.BankAccountId, null,
             cancellationToken)).FirstOrDefault(x =>
                 x.Kind == request.SourceKind && x.SourceId == request.SourceId);
-        if (source is null || source.Amount != entry.Amount ||
+        if (source is null || source.Date > entry.TransactionDate ||
+            source.Amount != entry.Amount ||
             source.Direction != entry.Direction)
             return Conflict("Bank account, amount or direction does not match the book transaction.");
 
