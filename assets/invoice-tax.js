@@ -10,6 +10,7 @@
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
   let panel, user, page = 1, source = null, preview = null, version = 0;
+  let pendingDocument = null;
   const isAdmin = () => user?.role === "Admin";
   const canPreview = () => ["Admin", "Accountant"].includes(user?.role);
 
@@ -89,7 +90,7 @@
     }
   }
 
-  function newPosting() {
+  async function newPosting(prefill = null) {
     const form = panel.querySelector("#taxForm");
     form.hidden = false;
     form.reset();
@@ -98,7 +99,18 @@
     panel.querySelector("#taxInvoice").innerHTML =
       '<option value="">Search for an invoice first</option>';
     panel.querySelector("#taxLines").textContent = "";
-    panel.querySelector("#taxFind").click();
+    if (prefill) {
+      form.elements.namedItem("documentType").value = prefill.type;
+      form.elements.namedItem("search").value = prefill.number;
+    }
+    await findInvoices();
+    if (prefill && panel.querySelector("#taxForm") === form) {
+      const selector = form.elements.namedItem("documentId");
+      if ([...selector.options].some(option => option.value === String(prefill.id))) {
+        selector.value = String(prefill.id);
+        selectInvoice();
+      }
+    }
     form.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
@@ -310,7 +322,20 @@
       resetPreview();
     });
     await loadRegister();
+    if (pendingDocument && canPreview()) {
+      const selected = pendingDocument;
+      pendingDocument = null;
+      await newPosting(selected);
+    }
   }
 
-  root.SR_INVOICE_TAX = { mount };
+  function openDocument(type, id, number) {
+    pendingDocument = { type, id, number };
+    if (location.hash === "#taxRegister" && panel)
+      newPosting(pendingDocument).then(() => { pendingDocument = null; });
+    else
+      location.hash = "#taxRegister";
+  }
+
+  root.SR_INVOICE_TAX = { mount, openDocument };
 })(window);

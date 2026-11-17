@@ -107,6 +107,18 @@ function details(r,s) {
   }
   const footer=document.querySelector("#detailModal .modal-footer");
   footer.querySelectorAll(".master-action").forEach(x=>x.remove());
+  if(["purchase","sales"].includes(state.page) &&
+     ["Admin","Accountant"].includes(state.user?.role) &&
+     r.status===(state.page==="purchase"?"Received":"Issued")){
+    footer.insertAdjacentHTML("beforeend",
+      '<button type="button" class="btn btn-outline-primary master-action" id="reviewInvoiceTax">Review GST/TDS</button>');
+    footer.querySelector("#reviewInvoiceTax").addEventListener("click",()=>{
+      const type=state.page==="purchase"?"Purchase":"RaBill";
+      modal.hide();
+      window.SR_INVOICE_TAX.openDocument(type,r.id,r.number);
+    });
+  }
+
   if(["projects","sites","items","suppliers","customers"].includes(state.page) && canEdit(state.page)){
     footer.insertAdjacentHTML("beforeend",`<button type="button" class="btn btn-outline-primary master-action" id="editRecord">Edit</button><button type="button" class="btn btn-outline-secondary master-action" id="statusRecord">${r.status==="Active"?"Deactivate":"Activate"}</button>`);
     footer.querySelector("#editRecord").addEventListener("click",()=>{document.getElementById("detailModal").addEventListener("hidden.bs.modal",()=>showForm(s,r),{once:true});modal.hide();});
