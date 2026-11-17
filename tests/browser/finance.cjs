@@ -539,6 +539,66 @@ async function main() {
     });
     assert.equal(reconciled.items.find(x => x.partyId === supplier.id).outstanding, 500);
 
+
+    // Reconcile a real bank statement line against the funded supplier correction.
+    await page.locator('#primaryNav a[href="#bankReconciliation"]').click();
+    await page.locator("#reconBank option").filter({ hasText: bankCode })
+      .waitFor({ state: "attached" });
+    await page.locator("#reconBank").selectOption(String(bank.id));
+    await page.locator("#reconAdd").click();
+    await page.locator('#reconEntryForm [name="transactionDate"]').fill(date);
+    await page.locator('#reconEntryForm [name="direction"]').selectOption("In");
+    await page.locator('#reconEntryForm [name="reference"]').fill("FIN-BANK-UTR-" + runId);
+    await page.locator('#reconEntryForm [name="amount"]').fill("200");
+    const statementSaved = page.waitForResponse(response =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/api/bank-statement-entries");
+    await page.locator('#reconEntryForm [type="submit"]').click();
+    assert.equal((await statementSaved).status(), 201);
+    const statementRows = await request("/api/bank-statement-entries", {
+      bankAccountId: bank.id
+    });
+    assert.equal(statementRows.total, 1);
+    const statementEntry = statementRows.items[0];
+
+    await page.locator("#reconResults tr")
+      .filter({ hasText: "FIN-BANK-UTR-" + runId })
+      .locator("[data-recon-match]").click();
+    await page.locator("#reconCandidates option").filter({
+      hasText: "SupplierPaymentReversal"
+    }).waitFor({ state: "attached" });
+    await page.locator("#reconCandidates")
+      .selectOption("SupplierPaymentReversal:" + supplierReversal.id);
+    const bankMatched = page.waitForResponse(response =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname ===
+        "/api/bank-statement-entries/" + statementEntry.id + "/match");
+    await page.locator('#reconMatchForm [type="submit"]').click();
+    assert.equal((await bankMatched).status(), 200);
+
+    await page.locator("#reconClose").click();
+    await page.locator('#reconClosingForm [name="closingDate"]').fill(date);
+    await page.locator('#reconClosingForm [name="closingBalance"]').fill("900");
+    const closingSaved = page.waitForResponse(response =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/api/bank-reconciliation/closings");
+    await page.locator('#reconClosingForm [type="submit"]').click();
+    assert.equal((await closingSaved).status(), 201);
+    const reconSummary = await request("/api/bank-reconciliation/summary", {
+      bankAccountId: bank.id
+    });
+    assert.equal(reconSummary.bookBalance, 900);
+    assert.equal(reconSummary.statementBalance, 900);
+    assert.equal(reconSummary.difference, 0);
+    assert.equal(reconSummary.matchedEntries, 1);
+    assert.ok(reconSummary.unmatchedBookEntries > 0);
+    assert.equal(reconSummary.isReconciled, false);
+    assert.equal((await request("/api/money-accounts/" + bank.id)).balance, 900);
+    assert.equal((await post(
+      "/api/bank-statement-entries/" + statementEntry.id + "/match", {
+        sourceKind: "SupplierPaymentReversal", sourceId: supplierReversal.id
+      })).status(), 409);
+
     assert.deepEqual(pageErrors, []);
     process.stdout.write(
       "Financial Browser E2E PASS: purchase/stock, supplier payment/funding, RA issue, receipt, ledgers, posting safeguards, audited reversal and concurrent financial posting.\n");
