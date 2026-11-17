@@ -1,6 +1,6 @@
 # SR Construction — Browser E2E
 
-The separate `Browser E2E` GitHub workflow runs a **real Chromium browser**, ASP.NET Core API, SQL Server 2022 and the existing static Bootstrap frontend. It is not a mock API test.
+The separate `Browser E2E` GitHub workflow runs a **real Chromium browser**, the **Release-published** ASP.NET Core API, SQL Server 2022 and the existing static Bootstrap frontend. It is not a mock API test.
 
 Coverage:
 - Invalid credentials are rejected and the workspace stays hidden
@@ -20,3 +20,5 @@ node tests/browser/smoke.cjs
 ```
 
 This is a **smoke suite**, not proof of production readiness. Additional billing/posting UI paths, browser engines, device testing, TLS/IIS hosting, tax, banking and reconciliation still need coverage.
+
+The workflow first applies EF migrations and initializes its CI administrator, then **publishes the API in Release mode** and launches `SRConstruction.Api.dll` from the output directory, preserving its published `appsettings.json`. The test environment sets `ConnectionStrings__DefaultConnection` explicitly, overriding the default LocalDB setting. Real browser writes/reads exercise that configured SQL Server database; this detects broken publish output or database configuration wiring without exposing database details in a public health endpoint.

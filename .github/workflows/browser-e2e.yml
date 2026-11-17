@@ -59,9 +59,14 @@ jobs:
         run: |
           dotnet ef database update --project backend/SRConstruction.Api
           dotnet run --no-launch-profile --project backend/SRConstruction.Api -- --init-admin
-      - name: Start real API and frontend
+      - name: Publish API for runtime verification
         run: |
-          dotnet run --no-launch-profile --project backend/SRConstruction.Api -- --urls http://127.0.0.1:5055 > /tmp/sr-browser-api.log 2>&1 &
+          dotnet publish backend/SRConstruction.Api/SRConstruction.Api.csproj --configuration Release --no-restore --output "$RUNNER_TEMP/sr-api-publish"
+          test -f "$RUNNER_TEMP/sr-api-publish/appsettings.json"
+          test -f "$RUNNER_TEMP/sr-api-publish/SRConstruction.Api.dll"
+      - name: Start published API and frontend
+        run: |
+          (cd "$RUNNER_TEMP/sr-api-publish" && dotnet SRConstruction.Api.dll --urls http://127.0.0.1:5055 > /tmp/sr-browser-api.log 2>&1) &
           python3 -m http.server 5500 --bind 127.0.0.1 > /tmp/sr-browser-frontend.log 2>&1 &
           for attempt in $(seq 1 60); do
             if curl -fsS http://localhost:5055/api/health > /dev/null &&
