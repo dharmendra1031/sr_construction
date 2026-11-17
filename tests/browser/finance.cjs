@@ -190,11 +190,49 @@ async function main() {
     const accountBeforeFunding = await request(`/api/money-accounts/${bank.id}`);
     assert.equal(accountBeforeFunding.balance, 500);
 
+    // Keep the main account untouched while testing stale funding balances.
+    const pendingFunding = await createMaster(page, "bank", "Bank Accounts",
+      "/api/money-accounts", {
+        code: `FIN-STAGED-${runId}`, name: `Staged Funding ${runId}`,
+        bankName: "Test Bank", openingDate: date, openingBalance: 200
+      });
+    const holding = await createMaster(page, "bank", "Bank Accounts",
+      "/api/money-accounts", {
+        code: `FIN-HOLD-${runId}`, name: `Correction Holding ${runId}`,
+        bankName: "Test Bank", openingDate: date, openingBalance: 0
+      });
+
     await open(page, "purchasePayments", "Purchase Payments");
     await detail(page, invoiceNumber);
     await nextAction(page, "allocateSupplierPayment");
     const accountValue = await page.locator('#recordForm [name="moneyAccountId"] option')
       .filter({ hasText: bankCode }).getAttribute("value");
+    const stagedValue = await page.locator('#recordForm [name="moneyAccountId"] option')
+      .filter({ hasText: `FIN-STAGED-${runId}` }).getAttribute("value");
+    await page.locator('#recordForm [name="moneyAccountId"]')
+      .selectOption(stagedValue);
+
+    // Another posting depletes the account after the form loaded.
+    assert.equal((await post("/api/money-transfers", {
+      fromAccountId: pendingFunding.id, toAccountId: holding.id,
+      amount: 150, reference: `FUND-HOLD-${runId}`, transferDate: date
+    })).status(), 201);
+    assert.equal((await request(`/api/money-accounts/${pendingFunding.id}`)).balance, 50);
+
+    const rejectedFunding = page.waitForResponse(response =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/api/supplier-payment-allocations");
+    await page.locator('#recordForm button[type="submit"]').click();
+    assert.equal((await rejectedFunding).status(), 409);
+    await page.locator("#toastContainer")
+      .getByText("Insufficient available cash/bank balance.").waitFor();
+    assert.equal((await request("/api/supplier-payment-allocations", {
+      purchasePaymentId: payment.id
+    })).total, 0);
+    assert.equal((await request(`/api/money-accounts/${bank.id}`)).balance, 500);
+    assert.equal((await request(`/api/money-accounts/${pendingFunding.id}`)).balance, 50);
+
+    // Retry the same form with an account that still has enough funds.
     await page.locator('#recordForm [name="moneyAccountId"]')
       .selectOption(accountValue);
     const allocation = await submit(page, "/api/supplier-payment-allocations");
@@ -311,11 +349,6 @@ async function main() {
     const accountantToken = (await loginAccountant.json()).accessToken;
     assert.equal((await post(reversalUrl, correction, accountantToken)).status(), 403);
 
-    const holding = await createMaster(page, "bank", "Bank Accounts",
-      "/api/money-accounts", {
-        code: `FIN-HOLD-${runId}`, name: `Correction Holding ${runId}`,
-        bankName: "Test Bank", openingDate: date, openingBalance: 0
-      });
     const transfer = (fromAccountId, toAccountId, reference) =>
       post("/api/money-transfers", {
         fromAccountId, toAccountId, amount: 400,
