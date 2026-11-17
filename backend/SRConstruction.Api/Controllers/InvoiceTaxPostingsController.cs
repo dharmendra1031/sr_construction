@@ -47,13 +47,15 @@ public sealed class InvoiceTaxPostingsController(
         var rows = await query.Select(x => new
         {
             x.TaxableAmount, x.Cgst, x.Sgst, x.Igst, x.GstTotal,
-            x.InvoiceTotal, x.EstimatedTds
+            x.InvoiceTotal, x.EstimatedTds, x.DocumentType
         }).ToListAsync(cancellationToken);
         return Ok(new TaxRegisterTotalsResponse(rows.Count,
             rows.Sum(x => x.TaxableAmount), rows.Sum(x => x.Cgst),
             rows.Sum(x => x.Sgst), rows.Sum(x => x.Igst),
             rows.Sum(x => x.GstTotal), rows.Sum(x => x.InvoiceTotal),
-            rows.Sum(x => x.EstimatedTds)));
+            rows.Sum(x => x.EstimatedTds),
+            rows.Where(x => x.DocumentType == "Purchase").Sum(x => x.GstTotal),
+            rows.Where(x => x.DocumentType == "RaBill").Sum(x => x.GstTotal)));
     }
 
     [HttpGet("{id:int}")]

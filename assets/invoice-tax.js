@@ -42,7 +42,9 @@
         '<span>CGST <strong>' + currency.format(summary.cgst) + '</strong></span>' +
         '<span>SGST <strong>' + currency.format(summary.sgst) + '</strong></span>' +
         '<span>IGST <strong>' + currency.format(summary.igst) + '</strong></span>' +
-        '<span>GST <strong>' + currency.format(summary.gstTotal) + '</strong></span>' +
+        '<span>Purchase GST (ITC unverified) <strong>' + currency.format(summary.purchaseGst) + '</strong></span>' +
+        '<span>RA output GST <strong>' + currency.format(summary.outputGst) + '</strong></span>' +
+        '<span>Gross GST (not net payable) <strong>' + currency.format(summary.gstTotal) + '</strong></span>' +
         '<span>Estimated TDS <strong>' + currency.format(summary.estimatedTds) +
         '</strong></span></div>';
       result.innerHTML =

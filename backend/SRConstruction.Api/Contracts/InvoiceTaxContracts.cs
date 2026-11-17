@@ -70,4 +70,5 @@ public sealed record TaxRegisterRowResponse(
     decimal InvoiceTotal, string TdsSection, decimal EstimatedTds);
 public sealed record TaxRegisterTotalsResponse(
     int Documents, decimal TaxableAmount, decimal Cgst, decimal Sgst,
-    decimal Igst, decimal GstTotal, decimal InvoiceTotal, decimal EstimatedTds);
+    decimal Igst, decimal GstTotal, decimal InvoiceTotal, decimal EstimatedTds,
+    decimal PurchaseGst, decimal OutputGst);
