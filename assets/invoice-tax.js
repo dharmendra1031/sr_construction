@@ -307,7 +307,7 @@
         page = 1;
         loadRegister();
       });
-    panel.querySelector("#taxNew")?.addEventListener("click", newPosting);
+    panel.querySelector("#taxNew")?.addEventListener("click", () => newPosting());
     panel.querySelector("#taxFind")?.addEventListener("click", findInvoices);
     panel.querySelector("#taxInvoice")?.addEventListener("change", selectInvoice);
     panel.querySelector('#taxForm [name="documentType"]')
