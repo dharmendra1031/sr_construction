@@ -253,6 +253,7 @@ async function main() {
     assert.equal(customers.items.find(row => row.partyId === customer.id).outstanding, 1100);
 
     await page.locator("#outstandingType").selectOption("Supplier");
+    await page.locator("#tableSearch").fill(supplierName);
     await page.locator("#results tbody tr").filter({ hasText: supplierName }).waitFor();
     const suppliers = await request("/api/outstanding-report", {
       type: "Supplier", search: supplierName
