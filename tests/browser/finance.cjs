@@ -769,6 +769,8 @@ async function main() {
     const taxRegister = await request("/api/invoice-tax-postings/summary");
     assert.equal(taxRegister.documents, 2);
     assert.equal(taxRegister.gstTotal, 450);
+    assert.equal(taxRegister.purchaseGst, 180);
+    assert.equal(taxRegister.outputGst, 270);
     assert.equal(taxRegister.estimatedTds, 30);
     assert.equal((await request("/api/ra-bills/" + bill.id)).openAmount, 600);
     assert.equal((await request("/api/money-accounts/" + bank.id)).balance, 900);

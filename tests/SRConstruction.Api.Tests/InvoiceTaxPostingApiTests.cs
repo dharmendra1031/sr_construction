@@ -125,6 +125,8 @@ public sealed class InvoiceTaxPostingApiTests : IClassFixture<ConstructionApiFac
         var totals = await viewer.GetFromJsonAsync<TaxRegisterTotalsResponse>(
             "/api/invoice-tax-postings/summary?documentType=Purchase");
         Assert.True(totals!.GstTotal >= 36.02m);
+        Assert.True(totals.PurchaseGst >= 36.02m);
+        Assert.Equal(0m, totals.OutputGst);
     }
 
     [Fact]
@@ -188,6 +190,8 @@ public sealed class InvoiceTaxPostingApiTests : IClassFixture<ConstructionApiFac
         var totals = await admin.GetFromJsonAsync<TaxRegisterTotalsResponse>(
             "/api/invoice-tax-postings/summary?documentType=RaBill&fromDate=2026-11-01&toDate=2026-11-30");
         Assert.True(totals!.Igst >= 180m && totals.EstimatedTds >= 20m);
+        Assert.True(totals.OutputGst >= 180m);
+        Assert.Equal(0m, totals.PurchaseGst);
         Assert.Equal(HttpStatusCode.BadRequest,
             (await admin.GetAsync("/api/invoice-tax-postings?fromDate=2026-12-01&toDate=2026-11-01"))
                 .StatusCode);
