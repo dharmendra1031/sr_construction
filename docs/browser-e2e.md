@@ -41,3 +41,7 @@ Every step must post through the browser and checks its real HTTP response; fina
 The real-browser financial suite also validates rejected duplicate supplier payments, overpayments, duplicate funding allocations, and customer overcollection (HTTP 409). Anonymous (401) and Accountant (403) reversal requests are denied; test user identity uses numeric auto-increment ID in the isolated CI SQL database.
 
 The Bootstrap receipt correction form is tested first with insufficient bank balance, producing a visible error without changing the original receipt. After the money is restored, reversal succeeds once. The tests verify reversal audit, unchanged original receipt, duplicate reversal rejection, RA receivable, Customer Ledger, Customer Outstanding, Cash/Bank balance and Day Book. Internal transfers in this test are bookkeeping entries, not real bank instructions.
+
+## Bank Reconciliation
+
+Select **Accounts → Bank Reconciliation**, choose an active bank account, record each bank statement transaction with its bank reference, and match it against an existing booked transaction with the same account, direction and amount. The Admin can enter the bank's dated closing balance. A summary compares bank closing and derived book balance as of that date, and shows unmatched book and statement entries. Matching never creates money movements. This batch supports manual entry and irreversible one-to-one matching only; CSV import, correction/unmatch audit and live bank-provider integrations remain future work.
