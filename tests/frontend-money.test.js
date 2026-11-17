@@ -131,6 +131,6 @@ test("bank reconciliation maps statement lines and uses matching without posting
   assert.match(module, /bankCandidates/);
   assert.match(module, /bankMatch/);
   assert.match(module, /bankClosing/);
-  assert.match(client, /bank-reconciliation\\/summary/);
-  assert.match(app, /SR_BANK_RECONCILIATION\\.mount/);
+  assert.match(client, /bank-reconciliation\/summary/);
+  assert.match(app, /SR_BANK_RECONCILIATION\.mount/);
 });
