@@ -78,6 +78,20 @@
         body: { customerId, measurementVerified: true }
       });
     },
+    bankImport(bankAccountId, entries) {
+      return request("/api/bank-statement-entries/import", {
+        method: "POST", body: { bankAccountId, entries }
+      });
+    },
+    bankAudit(entryId, page = 1) {
+      return request("/api/bank-statement-entries/" + entryId +
+        "/audit?page=" + page + "&pageSize=20");
+    },
+    bankUnmatch(entryId, reason) {
+      return request("/api/bank-statement-entries/" + entryId + "/unmatch", {
+        method: "POST", body: { reason }
+      });
+    },
     bankSummary(bankAccountId) {
       return request("/api/bank-reconciliation/summary?bankAccountId=" + bankAccountId);
     },
