@@ -14,4 +14,5 @@ public sealed class PurchasePayment
 
     public PurchaseInvoice Invoice { get; set; } = null!;
     public SupplierPaymentAllocation? Allocation { get; set; }
+    public SupplierPaymentReversal? Reversal { get; set; }
 }

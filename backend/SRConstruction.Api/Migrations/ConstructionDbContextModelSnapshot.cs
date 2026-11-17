@@ -278,6 +278,23 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 table.HasCheckConstraint("CK_CustomerReceipts_Amount", "[Amount] > 0"));
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.SupplierPaymentReversal", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
+                .UseIdentityColumn();
+            entity.Property<bool>("FundsRestoredConfirmed").HasColumnType("bit");
+            entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
+            entity.Property<int>("PostedByUserId").HasColumnType("int");
+            entity.Property<int>("PurchasePaymentId").HasColumnType("int");
+            entity.Property<string>("Reason").IsRequired().HasMaxLength(200)
+                .HasColumnType("nvarchar(200)");
+            entity.Property<DateOnly>("ReversalDate").HasColumnType("date");
+            entity.HasKey("Id");
+            entity.HasIndex("PostedByUserId");
+            entity.HasIndex("PurchasePaymentId").IsUnique();
+            entity.ToTable("SupplierPaymentReversals");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.SupplierPaymentAllocation", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
@@ -560,6 +577,18 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Navigation("Issue");
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.SupplierPaymentReversal", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("PostedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.PurchasePayment", "Payment")
+                .WithOne("Reversal")
+                .HasForeignKey("SRConstruction.Api.Entities.SupplierPaymentReversal", "PurchasePaymentId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Payment");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.SupplierPaymentAllocation", entity =>
         {
             entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
@@ -742,6 +771,7 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("SRConstruction.Api.Entities.PurchasePayment", entity =>
         {
             entity.Navigation("Allocation");
+            entity.Navigation("Reversal");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.RaBillIssue", entity =>
