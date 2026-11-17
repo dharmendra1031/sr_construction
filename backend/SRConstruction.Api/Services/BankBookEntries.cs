@@ -1,0 +1,79 @@
+using Microsoft.EntityFrameworkCore;
+using SRConstruction.Api.Data;
+
+namespace SRConstruction.Api.Services;
+
+public sealed record BankBookEntry(
+    string Kind, int SourceId, DateOnly Date, string Reference,
+    decimal MoneyIn, decimal MoneyOut)
+{
+    public string Direction => MoneyIn > 0 ? "In" : "Out";
+    public decimal Amount => MoneyIn > 0 ? MoneyIn : MoneyOut;
+}
+
+public static class BankBookEntries
+{
+    public static async Task<List<BankBookEntry>> ReadAsync(
+        ConstructionDbContext db, int accountId, DateOnly? through,
+        CancellationToken cancellationToken)
+    {
+        var entries = new List<BankBookEntry>();
+        var transfers = db.MoneyTransfers.AsNoTracking().Where(x =>
+            x.FromAccountId == accountId || x.ToAccountId == accountId);
+        if (through.HasValue)
+            transfers = transfers.Where(x => x.TransferDate <= through.Value);
+        entries.AddRange((await transfers.Select(x => new
+        {
+            x.Id, x.FromAccountId, x.ToAccountId, x.Amount, x.TransferDate, x.Reference
+        }).ToListAsync(cancellationToken)).Select(x =>
+            x.ToAccountId == accountId
+                ? new BankBookEntry("TransferIn", x.Id, x.TransferDate, x.Reference, x.Amount, 0)
+                : new BankBookEntry("TransferOut", x.Id, x.TransferDate, x.Reference, 0, x.Amount)));
+
+        var receipts = db.CustomerReceipts.AsNoTracking()
+            .Where(x => x.MoneyAccountId == accountId);
+        if (through.HasValue)
+            receipts = receipts.Where(x => x.ReceiptDate <= through.Value);
+        entries.AddRange((await receipts.Select(x => new
+        {
+            x.Id, x.ReceiptDate, x.Reference, x.Amount
+        }).ToListAsync(cancellationToken)).Select(x =>
+            new BankBookEntry("CustomerReceipt", x.Id, x.ReceiptDate, x.Reference, x.Amount, 0)));
+
+        var receiptReversals = db.CustomerReceiptReversals.AsNoTracking()
+            .Where(x => x.Receipt.MoneyAccountId == accountId);
+        if (through.HasValue)
+            receiptReversals = receiptReversals.Where(x => x.ReversalDate <= through.Value);
+        entries.AddRange((await receiptReversals.Select(x => new
+        {
+            x.Id, x.ReversalDate, x.Receipt.Reference, x.Receipt.Amount
+        }).ToListAsync(cancellationToken)).Select(x =>
+            new BankBookEntry("CustomerReceiptReversal", x.Id, x.ReversalDate,
+                x.Reference, 0, x.Amount)));
+
+        var payments = db.SupplierPaymentAllocations.AsNoTracking()
+            .Where(x => x.MoneyAccountId == accountId);
+        if (through.HasValue)
+            payments = payments.Where(x => x.Payment.PaymentDate <= through.Value);
+        entries.AddRange((await payments.Select(x => new
+        {
+            x.Id, x.Payment.PaymentDate, x.Payment.Reference, x.Payment.Amount
+        }).ToListAsync(cancellationToken)).Select(x =>
+            new BankBookEntry("SupplierPayment", x.Id, x.PaymentDate,
+                x.Reference, 0, x.Amount)));
+
+        var paymentReversals = db.SupplierPaymentReversals.AsNoTracking()
+            .Where(x => x.Payment.Allocation != null &&
+                x.Payment.Allocation.MoneyAccountId == accountId);
+        if (through.HasValue)
+            paymentReversals = paymentReversals.Where(x => x.ReversalDate <= through.Value);
+        entries.AddRange((await paymentReversals.Select(x => new
+        {
+            x.Id, x.ReversalDate, x.Payment.Reference, x.Payment.Amount
+        }).ToListAsync(cancellationToken)).Select(x =>
+            new BankBookEntry("SupplierPaymentReversal", x.Id, x.ReversalDate,
+                x.Reference, x.Amount, 0)));
+
+        return entries;
+    }
+}
