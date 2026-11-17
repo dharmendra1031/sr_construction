@@ -8,7 +8,7 @@ const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maxim
 const number=new Intl.NumberFormat("en-IN",{maximumFractionDigits:2});
 const api=window.SR_API, contract=window.SR_API_CONTRACT;
 const liveScreens=new Set(Object.keys(contract.routes));
-const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",outstandingType:"All",reverseReceiptId:null};
+const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",outstandingType:"All",reverseReceiptId:null,reverseSupplierPaymentId:null};
 let requestVersion=0, searchTimer;
 Object.values(screens).forEach(screen=>{screen.rows=[]});
 const labels=new Map(data.groups.flatMap(g=>g.items.map(item=>[item[0],{group:g.label,label:item[1]}])));
@@ -196,6 +196,20 @@ function details(r,s) {
         ()=>showCustomerReceiptForm(r),{once:true});
       modal.hide();
     });
+  }
+  if(state.page==="purchasePayments" && r.status!=="Reversed" &&
+     state.user?.role==="Admin"){
+    footer.insertAdjacentHTML("beforeend",
+      '<button type="button" class="btn btn-outline-danger master-action" id="reverseSupplierPayment">Reverse payment</button>');
+    footer.querySelector("#reverseSupplierPayment").addEventListener("click",()=>{
+      document.getElementById("detailModal").addEventListener("hidden.bs.modal",
+        ()=>showSupplierPaymentReversalForm(r),{once:true});
+      modal.hide();
+    });
+  }
+  if(state.page==="purchasePayments" && r.status==="Reversed"){
+    document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
+      `<p class="small text-secondary mt-3">Reversed on ${e(r.reversalDate)}. Reason: ${e(r.reversalReason)}</p>`);
   }
   if(state.page==="purchasePayments" && r.status==="Unallocated" &&
      ["Admin","Accountant"].includes(state.user?.role)){
@@ -592,6 +606,32 @@ async function showPurchaseDraftForm() {
   }
 }
 
+function showSupplierPaymentReversalForm(payment) {
+  if(state.page!=="purchasePayments" || state.user?.role!=="Admin" ||
+     payment.status==="Reversed")return;
+  state.reverseSupplierPaymentId=payment.id;
+  document.getElementById("recordDrawerGroup").textContent="Supplier Payments";
+  document.getElementById("recordDrawerTitle").textContent="Reverse supplier payment";
+  document.querySelector(".form-preview-message").textContent=
+    payment.status==="Funded"
+      ? "Correction only: this restores the Cash/Bank balance. Confirm funds were returned or the original funding entry was incorrect."
+      : "This corrects supplier payable; unallocated payments do not affect Cash/Bank.";
+  const fields=document.getElementById("recordFormFields");
+  const funded=payment.status==="Funded";
+  const fundingConfirmation=funded
+    ? '<div class="col-12"><label class="small"><input type="checkbox" class="form-check-input me-2" name="fundsRestoredConfirmed" required>I confirm money was returned or the original funding entry was wrong.</label></div>'
+    : "";
+  fields.innerHTML=`<div class="col-12"><p class="fw-semibold mb-1">${e(payment.referenceNumber)} · ${e(payment.supplier)}</p><p class="small text-secondary">Payment: ${money.format(payment.amount)} (${e(payment.status)})</p></div><div class="col-12"><label class="form-label" for="supplierReversalDate">Reversal date</label><input class="form-control" name="reversalDate" id="supplierReversalDate" type="date" min="${e(payment.date)}" required></div><div class="col-12"><label class="form-label" for="supplierReversalReason">Reason</label><textarea class="form-control" name="reason" id="supplierReversalReason" maxlength="200" rows="2" required></textarea></div>${fundingConfirmation}<div class="col-12"><label class="small"><input type="checkbox" class="form-check-input me-2" name="confirmed" required>I confirm this supplier payment needs correction.</label></div>`;
+  const form=document.getElementById("recordForm");
+  form.reset();
+  const today=new Date();
+  form.elements.namedItem("reversalDate").value=
+    [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),
+     String(today.getDate()).padStart(2,"0")].join("-");
+  form.querySelector('[type="submit"]').disabled=false;
+  drawer.show();
+}
+
 function showReceiptReversalForm(receipt) {
   if(state.page!=="customerReceipts" || state.user?.role!=="Admin" ||
      receipt.status!=="Recorded")return;
@@ -881,6 +921,17 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
   const page=state.page;
   try {
     const fields=Object.fromEntries(new FormData(form));
+    if(page==="purchasePayments" && state.reverseSupplierPaymentId){
+      if(fields.confirmed!=="on")
+        throw new Error("Confirm the supplier payment correction.");
+      await api.reverseSupplierPayment(state.reverseSupplierPaymentId,
+        fields.reversalDate,fields.reason.trim(),
+        fields.fundsRestoredConfirmed==="on");
+      state.reverseSupplierPaymentId=null;
+      drawer.hide();toast("Supplier payment reversed and balances corrected.");
+      await refreshAfterSave("purchasePayments");
+      return;
+    }
     if(page==="customerReceipts" && state.reverseReceiptId){
       if(fields.confirmed!=="on")
         throw new Error("Confirm the receipt correction.");

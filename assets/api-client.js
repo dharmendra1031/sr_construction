@@ -78,6 +78,11 @@
         body: { customerId, measurementVerified: true }
       });
     },
+    reverseSupplierPayment(paymentId, reversalDate, reason, fundsRestoredConfirmed) {
+      return request("/api/supplier-payment-reversals/payment/" + paymentId, {
+        method: "POST", body: { reversalDate, reason, fundsRestoredConfirmed }
+      });
+    },
     reverseCustomerReceipt(receiptId, reversalDate, reason) {
       return request("/api/customer-receipt-reversals/receipt/" + receiptId, {
         method: "POST", body: { reversalDate, reason }

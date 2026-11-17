@@ -274,7 +274,10 @@
       amount: item.amount,
       moneyAccountId: item.moneyAccountId ?? null,
       referenceNumber: item.reference,
-      status: item.moneyAccountId ? "Funded" : "Unallocated"
+      reversalDate: item.reversalDate,
+      reversalReason: item.reversalReason,
+      status: item.isReversed ? "Reversed"
+        : item.moneyAccountId ? "Funded" : "Unallocated"
     }),
     outstanding: item => ({
       id: item.partyId,
