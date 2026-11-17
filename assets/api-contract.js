@@ -26,6 +26,7 @@
     supplierPaymentAllocations: "/api/supplier-payment-allocations",
     supplierLedger: "/api/supplier-ledger",
     dayBook: "/api/day-book",
+    bankReconciliation: "/api/bank-statement-entries",
     cash: "/api/money-accounts",
     bank: "/api/money-accounts",
     moneyTransfers: "/api/money-transfers"
@@ -214,6 +215,18 @@
       credit: item.credit,
       balance: item.balance
     }),
+    bankReconciliation: item => ({
+      id: item.id,
+      accountId: item.bankAccountId,
+      date: item.transactionDate,
+      reference: item.reference,
+      description: item.description,
+      direction: item.direction,
+      amount: item.amount,
+      matchedSourceKind: item.matchedSourceKind,
+      matchedSourceId: item.matchedSourceId,
+      status: item.isMatched ? "Matched" : "Unmatched"
+    }),
     dayBook: item => ({
       id: item.id,
       date: item.date,
@@ -326,6 +339,14 @@
   };
 
   const request = {
+    bankReconciliation: fields => ({
+      bankAccountId: Number(fields.bankAccountId),
+      transactionDate: fields.transactionDate,
+      reference: fields.reference.trim(),
+      description: (fields.description || "").trim(),
+      direction: fields.direction,
+      amount: Number(fields.amount)
+    }),
     projects: fields => ({
       code: fields.code,
       name: fields.name,

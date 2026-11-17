@@ -78,6 +78,22 @@
         body: { customerId, measurementVerified: true }
       });
     },
+    bankSummary(bankAccountId) {
+      return request("/api/bank-reconciliation/summary?bankAccountId=" + bankAccountId);
+    },
+    bankCandidates(entryId) {
+      return request("/api/bank-statement-entries/" + entryId + "/candidates");
+    },
+    bankMatch(entryId, sourceKind, sourceId) {
+      return request("/api/bank-statement-entries/" + entryId + "/match", {
+        method: "POST", body: { sourceKind, sourceId }
+      });
+    },
+    bankClosing(bankAccountId, closingDate, closingBalance) {
+      return request("/api/bank-reconciliation/closings", {
+        method: "POST", body: { bankAccountId, closingDate, closingBalance }
+      });
+    },
     reverseSupplierPayment(paymentId, reversalDate, reason, fundsRestoredConfirmed) {
       return request("/api/supplier-payment-reversals/payment/" + paymentId, {
         method: "POST", body: { reversalDate, reason, fundsRestoredConfirmed }

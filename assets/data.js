@@ -46,6 +46,8 @@
       columns:columns(["date","Date"],["number","Document"],["customer","Client"],["project","Project"],["description","Transaction"],["debit","Debit","money"],["credit","Credit","money"],["balance","Balance","money"]),rows:[]},
     supplierLedger:{title:"Supplier Ledger",subtitle:"Received invoices, returns and recorded supplier payments; funding tracked separately.",action:null,
       columns:columns(["date","Date"],["number","Document"],["supplier","Supplier"],["project","Project"],["description","Narration"],["debit","Debit","money"],["credit","Credit","money"],["balance","Balance","money"]),rows:[]},
+    bankReconciliation:{title:"Bank Reconciliation",subtitle:"Match actual bank statement lines with recorded bank movements. No duplicate postings.",action:null,
+      columns:columns(["date","Statement date"],["reference","Bank reference"],["direction","Money in / out"],["amount","Amount","money"],["description","Narration"],["status","Match status","status"]),rows:[]},
     dayBook:{title:"Cash/Bank Day Book",subtitle:"Internal transfers and funded customer/supplier movements; not a general ledger.",action:null,
       columns:columns(["date","Date"],["number","Voucher no."],["type","Voucher type"],["party","Party / account"],["project","Account type"],["description","Description"],["debit","Money in","money"],["credit","Money out","money"]),rows:[]},
     outstanding:{title:"Outstanding Report",subtitle:"Pre-tax customer receivables and supplier payables across all projects, including settled parties.",action:null,
@@ -58,7 +60,7 @@
     {label:"Inventory",items:[["items","Material / Item Master","bi-box-seam"],["opening","Opening Stock","bi-box-arrow-in-down"],["adjustment","Stock Adjustment","bi-sliders"],["valuation","Stock Valuation","bi-bar-chart-line"],["siteIssues","Site Material Issues","bi-box-arrow-right"]]},
     {label:"Purchase",items:[["suppliers","Supplier Management","bi-truck"],["purchase","Purchase Invoices","bi-receipt"],["purchaseReturns","Purchase Returns","bi-arrow-return-left"],["purchasePayments","Purchase Payments","bi-wallet2"],["supplierOutstanding","Supplier Outstanding","bi-hourglass-split"],["purchaseHistory","Purchase History","bi-clock-history"]]},
     {label:"Sales & Billing",items:[["customers","Customer Management","bi-people"],["sales","Sales Invoices / RA Bills","bi-file-earmark-text"],["salesReturns","Credit Notes","bi-arrow-counterclockwise"],["salesHistory","Sales History","bi-journal-text"],["customerReceipts","Customer Receipts","bi-cash-coin"]]},
-    {label:"Accounts",items:[["cash","Cash Account","bi-cash-stack"],["bank","Bank Account","bi-bank"],["moneyTransfers","Internal Transfers","bi-arrow-left-right"],["customerLedger","Customer Ledger","bi-journal-bookmark"],["supplierLedger","Supplier Ledger","bi-journal-check"],["dayBook","Day Book","bi-calendar3"],["outstanding","Outstanding Report","bi-clipboard-data"]]}
+    {label:"Accounts",items:[["cash","Cash Account","bi-cash-stack"],["bank","Bank Account","bi-bank"],["bankReconciliation","Bank Reconciliation","bi-check2-square"],["moneyTransfers","Internal Transfers","bi-arrow-left-right"],["customerLedger","Customer Ledger","bi-journal-bookmark"],["supplierLedger","Supplier Ledger","bi-journal-check"],["dayBook","Day Book","bi-calendar3"],["outstanding","Outstanding Report","bi-clipboard-data"]]}
   ];
   window.SR_DATA={groups,screens};
 })();
