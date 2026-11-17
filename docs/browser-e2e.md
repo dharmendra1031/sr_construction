@@ -75,3 +75,5 @@ Each line has an immutable server-calculated taxable base copied from the actual
 Sources: Income Tax Department 2026 TDS Compliance https://www.incometax.gov.in/iec/foportal/help/all-topics/e-filing-services/tds-compliance ; CBIC GST invoice rules https://cbic-gst.gov.in/gst-invoice-rules.html ; CBIC GST service rates https://cbic-gst.gov.in/hindi/gst-goods-services-rates.html
 
 Register summaries separate `PurchaseGst` (candidate input GST, **not verified ITC**) and `OutputGst` on RA bills. The combined `GstTotal` is a gross display value, **not** net GST payable. The TDS estimate assumes applicable deductions are based on the taxable value excluding separately identified GST; actual deduction timing, thresholds and GST-on-advance treatment must be independently verified. See Income Tax Department guidance on TDS and GST: https://www.incometaxindia.gov.in/documents/d/guest/circular_13_2021-pdf .
+
+Users can also open a received Purchase Invoice or issued RA Bill detail and choose **Review GST/TDS** to preselect that invoice in the tax worksheet; this still requires deliberate classification verification and an Admin posting action.

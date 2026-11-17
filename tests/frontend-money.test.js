@@ -201,5 +201,8 @@ test("GST/TDS tax register only uses real records and explicit preview", () => {
   assert.match(script, /separate immutable tax register snapshot/);
   assert.match(client, /invoice-tax-postings\/preview/);
   assert.match(app, /SR_INVOICE_TAX\.mount/);
+  assert.match(app, /SR_INVOICE_TAX\.openDocument/);
+  assert.match(script, /openDocument\(type, id, number\)/);
+  assert.match(script, /newPosting\(selected\)/);
   assert.equal(contract.routes.taxRegister, "/api/invoice-tax-postings");
 });
