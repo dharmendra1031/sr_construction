@@ -1,9 +1,9 @@
 (function (root) {
   "use strict";
 
-  const localFrontend = ["localhost", "127.0.0.1"].includes(location.hostname) &&
-    location.port === "5500";
-  const baseUrl = localFrontend ? "http://localhost:5055" : "";
+  const baseUrl = location.port === "5500"
+    ? location.protocol + "//" + location.hostname + ":5055"
+    : "";
   let token = "";
 
   async function request(path, options = {}) {

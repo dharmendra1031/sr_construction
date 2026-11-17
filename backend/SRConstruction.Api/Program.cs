@@ -91,9 +91,12 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 
+var localFrontendOrigins = new[] { "http://localhost:5500", "http://127.0.0.1:5500", builder.Configuration["LocalFrontendOrigin"] }
+    .Where(origin => !string.IsNullOrWhiteSpace(origin))
+    .ToArray();
 builder.Services.AddCors(options =>
     options.AddPolicy("LocalFrontend", policy => policy
-        .WithOrigins("http://localhost:5500", "http://127.0.0.1:5500")
+        .WithOrigins(localFrontendOrigins!)
         .AllowAnyHeader()
         .AllowAnyMethod()));
 
