@@ -20,7 +20,7 @@ There are 24 navigable screens including Overview, with 20 features from the ini
 
 ## Usage
 
-Serve the frontend through an HTTP server at `http://localhost:5500` and run the ASP.NET Core API at `http://localhost:5055`. Bootstrap and Bootstrap Icons load from public CDNs.
+Serve the frontend through an HTTP server at `http://localhost:5500` and run the ASP.NET Core API at `http://localhost:5055`. Bootstrap and Bootstrap Icons load from public CDNs. For local Wi-Fi testing, follow the explicit development-only configuration below.
 
 `assets/data.js` contains screen definitions only, with no sample business records. Live screens cover construction masters, site inventory, supplier purchasing/returns/payments and RA measurement drafts. Unimplemented customer accounting and ledger modules show an unavailable state.
 
@@ -155,3 +155,21 @@ Apply latest EF Core migrations in a local SQL Server test environment before us
 - RA drafts are **not** certified invoices and do not post customer receivables. Purchase payments are **not** reconciled cash/bank journal entries. GST/TDS, credit notes, account ledgers and approval controls remain outstanding.
 - The `sqlserver-integration` GitHub Actions job starts SQL Server 2022, applies EF Core migrations and runs authenticated posting tests, including concurrent Material Issue requests and stock/payable checks. SQLite tests remain in the normal backend job.
 - Browser E2E, production IIS/HTTPS and real bank reconciliation still require verification before release.
+
+### Local Wi-Fi frontend testing (development only)
+
+The frontend at `http://<PC-LAN-IP>:5500` calls `http://<PC-LAN-IP>:5055`. The API must bind to the LAN interface, accept that host, and allow the **exact** frontend origin through development CORS. The default `launchSettings.json` still binds to localhost; it is intentionally not a LAN/public profile.
+
+On the development PC, replace `192.168.1.25` with the machine's actual LAN IPv4 address:
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = "Development"
+$env:AllowedHosts = "localhost;127.0.0.1;192.168.1.25"
+$env:LocalFrontendOrigin = "http://192.168.1.25:5500"
+$env:Auth__SigningKey = "<local-secret-at-least-32-bytes>"
+dotnet run --no-launch-profile --project backend/SRConstruction.Api -- --urls http://0.0.0.0:5055
+```
+
+Run the frontend server bound to the PC's LAN interface on port 5500, and allow **only the trusted LAN** through the Windows firewall on ports 5500 and 5055. Use `http://192.168.1.25:5500` on another device on the same Wi-Fi network. You may also need `ConnectionStrings__DefaultConnection` for the PC's SQL Server instance. Do not commit personal connection strings or signing keys.
+
+**Security:** This is HTTP developer testing, not a production deployment. HTTP exposes login credentials and access tokens to anyone who can intercept local traffic. Use a trusted private network only; for real users deploy both the frontend and API over HTTPS, preferably under the same origin. Do not open development ports to the internet. The `AllowedHosts` setting and `LocalFrontendOrigin` are independent: both must be configured for local LAN use.

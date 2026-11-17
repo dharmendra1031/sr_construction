@@ -5,11 +5,12 @@ const path=require("node:path");
 const vm=require("node:vm");
 
 const root=path.resolve(__dirname,"..");
-function client(fetchImpl) {
+function client(fetchImpl, locationOverrides={}) {
   const window={SR_API_CONTRACT:{routes:{
     projects:"/api/projects",sites:"/api/sites",items:"/api/materials",suppliers:"/api/suppliers"
   }}};
-  const context=vm.createContext({window,location:{hostname:"localhost",port:"5500"},fetch:fetchImpl,URLSearchParams});
+  const location={protocol:"http:",hostname:"localhost",port:"5500",...locationOverrides};
+  const context=vm.createContext({window,location,fetch:fetchImpl,URLSearchParams});
   vm.runInContext(fs.readFileSync(path.join(root,"assets/api-client.js"),"utf8"),context);
   return window.SR_API;
 }
@@ -28,6 +29,38 @@ test("login authorizes list and preserves numeric site filter",async()=>{
   assert.equal(calls[1].options.headers.Authorization,"Bearer test-token");
   assert.match(calls[1].url,/projectId=7/);
   assert.match(calls[1].url,/http:\/\/localhost:5055\/api\/sites/);
+});
+
+test("LAN development frontend connects to API on the same host",async()=>{
+  const calls=[];
+  const api=client(async url=>{
+    calls.push(url);
+    return reply(200,{accessToken:"test-token",user:{role:"Admin"}});
+  },{hostname:"192.168.1.25"});
+  await api.login("a@example.com","password");
+  assert.equal(calls[0],"http://192.168.1.25:5055/api/auth/login");
+});
+
+test("same-origin hosted frontend uses relative API routes",async()=>{
+  const calls=[];
+  const api=client(async url=>{
+    calls.push(url);
+    return reply(200,{accessToken:"test-token",user:{role:"Admin"}});
+  },{protocol:"https:",hostname:"sr.example.com",port:""});
+  await api.login("a@example.com","password");
+  await api.list("sites",{projectId:7});
+  assert.equal(calls[0],"/api/auth/login");
+  assert.equal(calls[1],"/api/sites?projectId=7");
+});
+
+test("HTTPS development frontend preserves HTTPS for its API endpoint",async()=>{
+  const calls=[];
+  const api=client(async url=>{
+    calls.push(url);
+    return reply(200,{accessToken:"test-token",user:{role:"Admin"}});
+  },{protocol:"https:",hostname:"localhost"});
+  await api.login("a@example.com","password");
+  assert.equal(calls[0],"https://localhost:5055/api/auth/login");
 });
 
 test("write methods and conflict errors use API messages",async()=>{
