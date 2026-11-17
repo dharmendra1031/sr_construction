@@ -599,6 +599,103 @@ async function main() {
         sourceKind: "SupplierPaymentReversal", sourceId: supplierReversal.id
       })).status(), 409);
 
+    // Correct a mistaken match and keep its history, without moving money.
+    const matchHistoryUrl = "/api/bank-statement-entries/" + statementEntry.id + "/audit";
+    const unmatchUrl = "/api/bank-statement-entries/" + statementEntry.id + "/unmatch";
+    assert.equal((await post(unmatchUrl, { reason: "Wrong bank reference" }, accountantToken))
+      .status(), 403);
+
+    await page.locator("#reconResults tr")
+      .filter({ hasText: "FIN-BANK-UTR-" + runId })
+      .locator("[data-recon-unmatch]").click();
+    await page.locator('#reconUnmatchForm [name="reason"]')
+      .fill("Correcting an incorrect book match");
+    await page.locator('#reconUnmatchForm [name="confirmed"]').check();
+    const unmatchedResponse = page.waitForResponse(response =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === unmatchUrl);
+    await page.locator('#reconUnmatchForm [type="submit"]').click();
+    assert.equal((await unmatchedResponse).status(), 200);
+
+    const afterUnmatch = await request(matchHistoryUrl);
+    assert.equal(afterUnmatch.total, 2);
+    assert.equal(afterUnmatch.items[0].action, "Unmatched");
+    assert.equal(afterUnmatch.items[0].reason,
+      "Correcting an incorrect book match");
+    assert.equal(afterUnmatch.items[1].action, "Matched");
+    assert.equal((await request("/api/money-accounts/" + bank.id)).balance, 900);
+    assert.equal((await post(unmatchUrl, {
+      reason: "Already unmatched"
+    })).status(), 409);
+
+    await page.locator("#reconResults tr")
+      .filter({ hasText: "FIN-BANK-UTR-" + runId })
+      .locator("[data-recon-match]").click();
+    await page.locator("#reconCandidates option").filter({
+      hasText: "SupplierPaymentReversal"
+    }).waitFor({ state: "attached" });
+    await page.locator("#reconCandidates")
+      .selectOption("SupplierPaymentReversal:" + supplierReversal.id);
+    const rematchResponse = page.waitForResponse(response =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname ===
+        "/api/bank-statement-entries/" + statementEntry.id + "/match");
+    await page.locator('#reconMatchForm [type="submit"]').click();
+    assert.equal((await rematchResponse).status(), 200);
+    assert.equal((await request(matchHistoryUrl)).total, 3);
+
+    await page.locator("#reconResults tr")
+      .filter({ hasText: "FIN-BANK-UTR-" + runId })
+      .locator("[data-recon-audit]").click();
+    await page.locator("#reconHistory").getByText(
+      "Correcting an incorrect book match").waitFor();
+
+    // Import a quoted CSV through the browser; duplicate files must be atomic.
+    await page.locator("#reconImport").click();
+    const csv = "Date,Reference,Direction,Amount,Description\n" +
+      date + ",BANK-CSV-" + runId +
+      ',Out,25.50,"Service, bank charge"\n';
+    await page.locator('#reconImportForm [name="statementFile"]')
+      .setInputFiles({
+        name: "bank-statement.csv", mimeType: "text/csv",
+        buffer: Buffer.from(csv)
+      });
+    const importResponse = page.waitForResponse(response =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/api/bank-statement-entries/import");
+    await page.locator('#reconImportForm [type="submit"]').click();
+    assert.equal((await importResponse).status(), 201);
+    assert.equal((await request("/api/bank-statement-entries", {
+      bankAccountId: bank.id
+    })).total, 2);
+    const duplicateImport = await post("/api/bank-statement-entries/import", {
+      bankAccountId: bank.id,
+      entries: [
+        {
+          transactionDate: date, reference: "NEW-CSV-" + runId,
+          direction: "In", amount: 50, description: "Should not persist"
+        },
+        {
+          transactionDate: date, reference: "BANK-CSV-" + runId,
+          direction: "Out", amount: 25.50, description: "Existing bank reference"
+        }
+      ]
+    });
+    assert.equal(duplicateImport.status(), 409);
+    const afterImport = await request("/api/bank-statement-entries", {
+      bankAccountId: bank.id
+    });
+    assert.equal(afterImport.total, 2);
+    assert.equal(afterImport.items.filter(row =>
+      row.reference === "NEW-CSV-" + runId).length, 0);
+    assert.equal((await request("/api/money-accounts/" + bank.id)).balance, 900);
+    const finalRecon = await request("/api/bank-reconciliation/summary", {
+      bankAccountId: bank.id
+    });
+    assert.equal(finalRecon.bookBalance, 900);
+    assert.equal(finalRecon.unmatchedStatementEntries, 1);
+    assert.equal(finalRecon.isReconciled, false);
+
     assert.deepEqual(pageErrors, []);
     process.stdout.write(
       "Financial Browser E2E PASS: purchase/stock, supplier payment/funding, RA issue, receipt, ledgers, posting safeguards, audited reversal and concurrent financial posting.\n");
