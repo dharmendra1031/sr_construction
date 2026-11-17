@@ -34,3 +34,9 @@ The workflow first applies EF migrations and initializes its CI administrator, t
 5. Verify RA balance ₹1,100, Bank ₹700, consolidated Customer/Supplier Outstanding ₹1,100/₹800, Customer/Supplier Ledger ₹1,100/₹800, and Day Book ₹400 inflow / ₹200 outflow.
 
 Every step must post through the browser and checks its real HTTP response; final balances are read directly from the authenticated API in the test browser context. This does **not** initiate bank transfers, apply GST/TDS, certify statutory invoices or cover every error/reversal scenario.
+
+## Financial safeguards and receipt reversal E2E
+
+The real-browser financial suite also validates rejected duplicate supplier payments, overpayments, duplicate funding allocations, and customer overcollection (HTTP 409). Anonymous (401) and Accountant (403) reversal requests are denied; test user identity uses numeric auto-increment ID in the isolated CI SQL database.
+
+The Bootstrap receipt correction form is tested first with insufficient bank balance, producing a visible error without changing the original receipt. After the money is restored, reversal succeeds once. The tests verify reversal audit, unchanged original receipt, duplicate reversal rejection, RA receivable, Customer Ledger, Customer Outstanding, Cash/Bank balance and Day Book. Internal transfers in this test are bookkeeping entries, not real bank instructions.

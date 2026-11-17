@@ -87,6 +87,11 @@ async function main() {
       return response.json();
     };
 
+    const post = (path, data, bearer = accessToken) =>
+      page.request.post(new URL(path, apiUrl).toString(), {
+        data, headers: bearer ? { Authorization: `Bearer ${bearer}` } : {}
+      });
+
     const projectName = `Finance Project ${runId}`;
     const materialName = `Cement ${runId}`;
     const supplierName = `Finance Supplier ${runId}`;
@@ -269,9 +274,117 @@ async function main() {
     assert.equal(dayBook.items.reduce((sum, row) => sum + row.debit, 0), 400);
     assert.equal(dayBook.items.reduce((sum, row) => sum + row.credit, 0), 200);
 
+
+    // Verify rejected postings never alter previously reconciled balances.
+    const paymentFields = {
+      purchaseInvoiceId: invoice.id, amount: 200, paymentDate: date,
+      reference: payment.reference, method: "BankTransfer"
+    };
+    assert.equal((await post("/api/purchase-payments", paymentFields)).status(), 409);
+    assert.equal((await post("/api/purchase-payments", {
+      ...paymentFields, reference: `OVERPAY-${runId}`, amount: 801
+    })).status(), 409);
+    assert.equal((await post("/api/supplier-payment-allocations", {
+      purchasePaymentId: payment.id, moneyAccountId: bank.id
+    })).status(), 409);
+    assert.equal((await post("/api/customer-receipts", {
+      raBillId: bill.id, moneyAccountId: bank.id, receiptDate: date,
+      reference: `OVER-RECEIPT-${runId}`, amount: 1101
+    })).status(), 409);
+
+    const reversalUrl = `/api/customer-receipt-reversals/receipt/${receipt.id}`;
+    const correction = { reversalDate: date, reason: "Duplicate receipt recorded" };
+    assert.equal((await post(reversalUrl, correction, null)).status(), 401);
+
+    const accountantPassword = "StrongFinanceTestPassword#42";
+    const accountantEmail = `fin-${runId.toLowerCase()}@srconstruction.test`;
+    const staff = await post("/api/users", {
+      email: accountantEmail, fullName: "Finance Test Accountant",
+      password: accountantPassword, role: "Accountant"
+    });
+    assert.equal(staff.status(), 201);
+    assert.ok(Number.isInteger((await staff.json()).id));
+    const loginAccountant = await post("/api/auth/login", {
+      email: accountantEmail, password: accountantPassword
+    }, null);
+    assert.equal(loginAccountant.status(), 200);
+    const accountantToken = (await loginAccountant.json()).accessToken;
+    assert.equal((await post(reversalUrl, correction, accountantToken)).status(), 403);
+
+    const holding = await createMaster(page, "bank", "Bank Accounts",
+      "/api/money-accounts", {
+        code: `FIN-HOLD-${runId}`, name: `Correction Holding ${runId}`,
+        bankName: "Test Bank", openingDate: date, openingBalance: 0
+      });
+    const transfer = (fromAccountId, toAccountId, reference) =>
+      post("/api/money-transfers", {
+        fromAccountId, toAccountId, amount: 400,
+        reference, transferDate: date
+      });
+
+    assert.equal((await transfer(bank.id, holding.id, `HOLD-${runId}`)).status(), 201);
+    assert.equal((await request(`/api/money-accounts/${bank.id}`)).balance, 300);
+
+    // First reversal is blocked because original account has only 300 of 400.
+    await open(page, "customerReceipts", "Customer Receipts");
+    await detail(page, receipt.reference);
+    await nextAction(page, "reverseReceipt");
+    await fill(page, correction);
+    await page.locator('#recordForm [name="confirmed"]').check();
+    const declined = page.waitForResponse(response =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === reversalUrl);
+    await page.locator('#recordForm button[type="submit"]').click();
+    assert.equal((await declined).status(), 409);
+    await page.locator("#toastContainer")
+      .getByText("Insufficient account balance to reverse this receipt.").waitFor();
+    assert.equal((await request(`/api/customer-receipts/${receipt.id}`)).isReversed, false);
+    await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
+    await page.locator("#recordDrawer").waitFor({ state: "hidden" });
+
+    assert.equal((await transfer(holding.id, bank.id, `RESTORE-${runId}`)).status(), 201);
+    assert.equal((await request(`/api/money-accounts/${bank.id}`)).balance, 700);
+
+    // Correct once through Bootstrap UI; original receipt stays in history.
+    await detail(page, receipt.reference);
+    await nextAction(page, "reverseReceipt");
+    await fill(page, correction);
+    await page.locator('#recordForm [name="confirmed"]').check();
+    const reversed = await submit(page, reversalUrl);
+    assert.ok(Number.isInteger(reversed.id) && reversed.id > 0);
+    assert.equal(reversed.customerReceiptId, receipt.id);
+    assert.equal(reversed.amount, 400);
+    assert.equal((await post(reversalUrl, correction)).status(), 409);
+
+    const correctedReceipt = await request(`/api/customer-receipts/${receipt.id}`);
+    assert.equal(correctedReceipt.isReversed, true);
+    assert.equal(correctedReceipt.reversalReason, correction.reason);
+    assert.equal((await request(`/api/ra-bills/${bill.id}`)).openAmount, 1500);
+    assert.equal((await request(`/api/money-accounts/${bank.id}`)).balance, 300);
+
+    const correctedLedger = await request("/api/customer-ledger", { customerId: customer.id });
+    assert.equal(correctedLedger.items.at(-1).type, "Receipt Reversal");
+    assert.equal(correctedLedger.items.at(-1).balance, 1500);
+    const correctedOutstanding = await request("/api/outstanding-report", {
+      type: "Customer", search: customerName
+    });
+    assert.equal(correctedOutstanding.items.find(row =>
+      row.partyId === customer.id).outstanding, 1500);
+    assert.equal((await request("/api/supplier-outstanding", {
+      search: supplierName
+    })).items.find(row => row.supplierId === supplier.id).outstanding, 800);
+    const correctedDayBook = await request("/api/day-book", { moneyAccountId: bank.id });
+    assert.equal(correctedDayBook.items.reduce((sum, row) =>
+      sum + row.debit - row.credit, 0), -200);
+    assert.equal(correctedDayBook.items.filter(row =>
+      row.type === "Receipt Reversal").length, 1);
+    await detail(page, receipt.reference);
+    assert.equal(await page.locator("#reverseReceipt").count(), 0);
+    await page.locator('#detailModal [data-bs-dismiss="modal"]').first().click();
+
     assert.deepEqual(pageErrors, []);
     process.stdout.write(
-      "Financial Browser E2E PASS: purchase/stock, supplier payment/funding, RA issue, receipt, ledgers and balances.\n");
+      "Financial Browser E2E PASS: purchase/stock, supplier payment/funding, RA issue, receipt, ledgers, posting safeguards and audited reversal.\n");
   } catch (error) {
     await page.screenshot({ path: "browser-finance-failure.png", fullPage: true })
       .catch(() => {});
