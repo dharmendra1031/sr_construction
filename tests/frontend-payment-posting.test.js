@@ -103,3 +103,27 @@ test("Bootstrap forms record customer receipts and explicit supplier funding", (
   assert.match(app, /params\.supplierId=state\.ledgerSupplierId/);
   assert.match(app, /"purchaseHistory","salesHistory","dayBook"/);
 });
+
+test("supplier payment reversal maps status and demands admin confirmation", () => {
+  const row = {
+    id: 31, paymentDate: "2026-11-14", supplierName: "Vendor",
+    invoiceNumber: "INV-31", method: "BankTransfer", amount: 200,
+    moneyAccountId: 8, reference: "PAY-31", isReversed: true,
+    reversalDate: "2026-11-15", reversalReason: "Incorrect funding"
+  };
+  const mapped = contract.mapList("purchasePayments", {
+    items: [row], total: 1, page: 1, pageSize: 20
+  }).items[0];
+  assert.equal(mapped.status, "Reversed");
+  assert.equal(mapped.reversalReason, "Incorrect funding");
+  assert.equal(mapped.moneyAccountId, 8);
+
+  const app = fs.readFileSync(path.join(root, "assets/app.js"), "utf8");
+  const client = fs.readFileSync(path.join(root, "assets/api-client.js"), "utf8");
+  assert.doesNotThrow(() => new vm.Script(app));
+  assert.match(app, /showSupplierPaymentReversalForm/);
+  assert.match(app, /state\.user\?\.role==="Admin"/);
+  assert.match(app, /name="fundsRestoredConfirmed" required/);
+  assert.match(app, /api\.reverseSupplierPayment\(/);
+  assert.match(client, /supplier-payment-reversals\/payment\//);
+});

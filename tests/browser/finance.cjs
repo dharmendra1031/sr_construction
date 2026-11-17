@@ -474,6 +474,71 @@ async function main() {
       search: supplierName
     })).items.find(row => row.supplierId === supplier.id).outstanding, 300);
 
+
+    // Correct a funded payment through the Bootstrap UI.
+    const supplierCorrectionUrl = "/api/supplier-payment-reversals/payment/" + payment.id;
+    const supplierCorrection = {
+      reversalDate: date, reason: "Incorrect funded payment",
+      fundsRestoredConfirmed: true
+    };
+    assert.equal((await post(supplierCorrectionUrl, supplierCorrection, accountantToken)).status(), 403);
+    assert.equal((await post(supplierCorrectionUrl, {
+      ...supplierCorrection, fundsRestoredConfirmed: false
+    })).status(), 409);
+
+    await open(page, "purchasePayments", "Purchase Payments");
+    const paymentNumber = "PAY-" + String(payment.id).padStart(6, "0");
+    await detail(page, paymentNumber);
+    await nextAction(page, "reverseSupplierPayment");
+    await fill(page, { reversalDate: date, reason: supplierCorrection.reason });
+    await page.locator('#recordForm [name="fundsRestoredConfirmed"]').check();
+    await page.locator('#recordForm [name="confirmed"]').check();
+    const supplierReversal = await submit(page, supplierCorrectionUrl);
+    assert.equal(supplierReversal.amount, 200);
+    assert.equal(supplierReversal.purchasePaymentId, payment.id);
+    assert.equal((await post(supplierCorrectionUrl, supplierCorrection)).status(), 409);
+
+    assert.equal((await request("/api/purchase-invoices/" + invoice.id)).outstanding, 500);
+    assert.equal((await request("/api/money-accounts/" + bank.id)).balance, 900);
+    const supplierAfterCorrection = await request("/api/supplier-outstanding", {
+      search: supplierName
+    });
+    assert.equal(supplierAfterCorrection.items.find(row =>
+      row.supplierId === supplier.id).outstanding, 500);
+    const supplierStatement = await request("/api/supplier-ledger", {
+      supplierId: supplier.id
+    });
+    assert.equal(supplierStatement.items.at(-1).type, "Supplier Payment Reversal");
+    assert.equal(supplierStatement.items.at(-1).balance, 500);
+    const supplierDayBook = await request("/api/day-book", {
+      moneyAccountId: bank.id
+    });
+    assert.equal(supplierDayBook.items.filter(row =>
+      row.type === "Supplier Payment Reversal").length, 1);
+    assert.equal(supplierDayBook.items.reduce((sum, row) =>
+      sum + row.debit - row.credit, 0), 400);
+
+    // A concurrent unallocated reversal must be posted only once.
+    const unallocatedPaymentResponse = await post("/api/purchase-payments", {
+      ...paymentFields, amount: 100, reference: "UNFUNDED-" + runId
+    });
+    assert.equal(unallocatedPaymentResponse.status(), 201);
+    const unallocatedPayment = await unallocatedPaymentResponse.json();
+    const unallocatedUrl = "/api/supplier-payment-reversals/payment/" +
+      unallocatedPayment.id;
+    const unallocatedAttempts = await Promise.all([
+      post(unallocatedUrl, { reversalDate: date, reason: "Unfunded correction" }),
+      post(unallocatedUrl, { reversalDate: date, reason: "Unfunded correction" })
+    ]);
+    assert.deepEqual(unallocatedAttempts.map(x => x.status()).sort((a, b) => a - b),
+      [201, 409]);
+    assert.equal((await request("/api/money-accounts/" + bank.id)).balance, 900);
+    assert.equal((await request("/api/purchase-invoices/" + invoice.id)).outstanding, 500);
+    const reconciled = await request("/api/outstanding-report", {
+      type: "Supplier", search: supplierName
+    });
+    assert.equal(reconciled.items.find(x => x.partyId === supplier.id).outstanding, 500);
+
     assert.deepEqual(pageErrors, []);
     process.stdout.write(
       "Financial Browser E2E PASS: purchase/stock, supplier payment/funding, RA issue, receipt, ledgers, posting safeguards, audited reversal and concurrent financial posting.\n");
