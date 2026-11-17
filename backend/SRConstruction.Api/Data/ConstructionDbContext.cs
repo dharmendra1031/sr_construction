@@ -31,6 +31,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<SupplierPaymentReversal> SupplierPaymentReversals => Set<SupplierPaymentReversal>();
     public DbSet<BankStatementEntry> BankStatementEntries => Set<BankStatementEntry>();
     public DbSet<BankStatementClosing> BankStatementClosings => Set<BankStatementClosing>();
+    public DbSet<BankStatementMatchAudit> BankStatementMatchAudits => Set<BankStatementMatchAudit>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -393,6 +394,23 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<AppUser>().WithMany()
                 .HasForeignKey(x => x.MatchedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<BankStatementMatchAudit>(entity =>
+        {
+            entity.ToTable("BankStatementMatchAudits");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => x.BankStatementEntryId);
+            entity.HasIndex(x => x.PerformedByUserId);
+            entity.Property(x => x.Action).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.SourceKind).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Reason).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.PerformedUtc).HasColumnType("datetime2");
+            entity.HasOne(x => x.Entry).WithMany()
+                .HasForeignKey(x => x.BankStatementEntryId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.PerformedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<BankStatementClosing>(entity =>

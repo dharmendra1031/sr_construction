@@ -263,6 +263,22 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 table.HasCheckConstraint("CK_BankStatementEntries_Amount", "[Amount] > 0"));
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.BankStatementMatchAudit", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
+            entity.Property<string>("Action").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+            entity.Property<int>("BankStatementEntryId").HasColumnType("int");
+            entity.Property<DateTime>("PerformedUtc").HasColumnType("datetime2");
+            entity.Property<int>("PerformedByUserId").HasColumnType("int");
+            entity.Property<string>("Reason").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+            entity.Property<string>("SourceKind").IsRequired().HasMaxLength(40).HasColumnType("nvarchar(40)");
+            entity.Property<int>("SourceId").HasColumnType("int");
+            entity.HasKey("Id");
+            entity.HasIndex("BankStatementEntryId");
+            entity.HasIndex("PerformedByUserId");
+            entity.ToTable("BankStatementMatchAudits");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.BankStatementClosing", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
@@ -602,6 +618,17 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .WithMany().HasForeignKey("MatchedByUserId")
                 .OnDelete(DeleteBehavior.Restrict);
             entity.Navigation("Account");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.BankStatementMatchAudit", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.BankStatementEntry", "Entry")
+                .WithMany().HasForeignKey("BankStatementEntryId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("PerformedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Entry");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.BankStatementClosing", entity =>
