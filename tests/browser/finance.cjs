@@ -785,6 +785,17 @@ async function main() {
     });
     assert.equal(duplicateTax.status(), 409);
 
+    // A received invoice detail opens the matching tax worksheet directly.
+    await open(page, "purchase", "Purchase Invoices");
+    await detail(page, invoiceNumber);
+    await page.locator("#reviewInvoiceTax").click();
+    await page.locator("#taxForm").waitFor({ state: "visible" });
+    await page.waitForFunction(id =>
+      document.querySelector("#taxInvoice")?.value === String(id), invoice.id);
+    assert.equal(await page.locator("#taxInvoice").inputValue(),
+      String(invoice.id));
+    await page.locator("#taxCancel").click();
+
     assert.deepEqual(pageErrors, []);
     process.stdout.write(
       "Financial Browser E2E PASS: purchase/stock, supplier payment/funding, RA issue, receipt, ledgers, posting safeguards, audited reversal and concurrent financial posting.\n");
