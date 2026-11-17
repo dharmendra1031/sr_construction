@@ -59,6 +59,7 @@ public sealed class SqlServerIntegrationTests
             Assert.Contains("20261114001500_AddPaymentAllocations", applied);
             Assert.Contains("20261116001000_AddCustomerReceiptReversals", applied);
             Assert.Contains("20261117000200_AddBankReconciliation", applied);
+            Assert.Contains("20261117000300_AddBankStatementMatchAudit", applied);
 
             var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
             const string email = "sqladmin@srconstruction.test";

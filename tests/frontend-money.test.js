@@ -134,3 +134,45 @@ test("bank reconciliation maps statement lines and uses matching without posting
   assert.match(client, /bank-reconciliation\/summary/);
   assert.match(app, /SR_BANK_RECONCILIATION\.mount/);
 });
+
+test("CSV parser handles BOM, quoted descriptions and rejects bad rows", () => {
+  const csvContext = vm.createContext({ window: {} });
+  vm.runInContext(fs.readFileSync(
+    path.join(root, "assets/bank-statement-csv.js"), "utf8"), csvContext);
+  const parse = csvContext.window.SR_BANK_CSV.parse;
+  const header = "Date,Reference,Direction,Amount,Description\n";
+  const rows = parse("\uFEFF" + header +
+    '2026-11-14,utr-101,In,125.50,"Supplier, ACME"\r\n' +
+    '2026-11-15,UTR-102,Out,50.00,"Bank ""service"" charge"\r\n');
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].reference, "UTR-101");
+  assert.equal(rows[0].amount, 125.5);
+  assert.equal(rows[0].description, "Supplier, ACME");
+  assert.equal(rows[1].description, 'Bank "service" charge');
+  assert.throws(() => parse(header +
+    "2026-11-14,UTR-1,In,50.00,Payment\n" +
+    "2026-11-14,utr-1,In,50.00,Duplicate\n"), /Duplicate bank reference/);
+  assert.throws(() => parse(header +
+    "2026-11-14,UTR-1,Out,50.001,Invalid\n"), /Invalid statement data/);
+  assert.throws(() => parse(header +
+    "2026-02-30,UTR-1,In,50.00,Bad date\n"), /Invalid statement data/);
+  assert.throws(() => parse(header +
+    '2026-11-14,UTR-1,In,50.00,"Unclosed\n'), /Unclosed quoted CSV/);
+  assert.throws(() => parse("Date,Reference,Amount\n"), /CSV headers/);
+});
+
+test("bank correction and CSV upload UI keep money posting separate", () => {
+  const module = fs.readFileSync(
+    path.join(root, "assets/bank-reconciliation.js"), "utf8");
+  const client = fs.readFileSync(
+    path.join(root, "assets/api-client.js"), "utf8");
+  assert.doesNotThrow(() => new vm.Script(module));
+  assert.match(module, /id="reconImport"/);
+  assert.match(module, /id="reconUnmatchForm"/);
+  assert.match(module, /role === "Admin"/);
+  assert.match(module, /api\.bankUnmatch/);
+  assert.match(module, /api\.bankAudit/);
+  assert.match(module, /api\.bankImport/);
+  assert.match(client, /bank-statement-entries\/import/);
+  assert.match(client, /bank-statement-entries\/.*\/unmatch/);
+});

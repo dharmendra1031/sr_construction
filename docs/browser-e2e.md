@@ -45,3 +45,21 @@ The Bootstrap receipt correction form is tested first with insufficient bank bal
 ## Bank Reconciliation
 
 Select **Accounts → Bank Reconciliation**, choose an active bank account, record each bank statement transaction with its bank reference, and match it against an existing booked transaction with the same account, direction and amount. The Admin can enter the bank's dated closing balance. A summary compares bank closing and derived book balance as of that date, and shows unmatched book and statement entries. Matching never creates money movements. This batch supports manual entry and irreversible one-to-one matching only; CSV import, correction/unmatch audit and live bank-provider integrations remain future work.
+
+## Bank statement CSV import and correction
+
+The Accounts → Bank Reconciliation screen accepts a standard UTF-8 CSV file with this exact header:
+
+`Date,Reference,Direction,Amount,Description`
+
+Example:
+
+```csv
+Date,Reference,Direction,Amount,Description
+2026-11-17,UTR-12345,In,500.00,"Customer, project payment"
+2026-11-17,UTR-12346,Out,125.00,Supplier payment
+```
+
+Use ISO dates (YYYY-MM-DD), In or Out, positive rupee amounts with up to two decimal places and unique bank transaction references. Maximum 200 rows/100 KB per file. The entire import is rejected if any row is invalid or its reference duplicates a prior line; successful imports are bank-statement records only and never modify book balances.
+
+If a statement line is matched to the wrong book entry, an Admin can choose **Correct match**, enter a reason, and confirm. An immutable audit row records the previous source and staff user ID before the active match is cleared. The line can then be matched again. **History** shows both matching and correction events; no cash/bank movement is posted. Bank statement closing snapshots are unchanged by this correction, but reconciliation status and unmatched counts update.
