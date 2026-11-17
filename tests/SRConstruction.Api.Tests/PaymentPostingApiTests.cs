@@ -457,6 +457,127 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
         Assert.Equal(10m, after.Balance);
     }
 
+    [Fact]
+    public async Task UnallocatedSupplierReversalRestoresPayableWithoutChangingCash()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var payment = await RecordSupplierPayment(client);
+        var cash = await MoneyAccountApiTests.Create(client,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Cash, 500));
+        var url = $"/api/supplier-payment-reversals/payment/{payment.Id}";
+        var correction = new SupplierPaymentReversalRequest
+        {
+            ReversalDate = new DateOnly(2026, 11, 15),
+            Reason = "Wrong supplier payment entered"
+        };
+
+        using var accountant = _factory.CreateAuthenticatedClient(UserRoles.Accountant);
+        using var anonymous = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await accountant.PostAsJsonAsync(url, correction)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await anonymous.PostAsJsonAsync(url, correction)).StatusCode);
+        correction.ReversalDate = new DateOnly(2026, 11, 13);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync(url, correction)).StatusCode);
+        correction.ReversalDate = new DateOnly(2026, 11, 15);
+        correction.Reason = " ";
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PostAsJsonAsync(url, correction)).StatusCode);
+        correction.Reason = "Wrong supplier payment entered";
+
+        var response = await client.PostAsJsonAsync(url, correction);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var reversal = await response.Content.ReadFromJsonAsync<SupplierPaymentReversalResponse>();
+        Assert.NotNull(reversal);
+        Assert.True(reversal.Id > 0);
+        Assert.Null(reversal.MoneyAccountId);
+        Assert.False(reversal.FundsRestoredConfirmed);
+
+        var invoice = await client.GetFromJsonAsync<PurchaseInvoiceResponse>(
+            $"/api/purchase-invoices/{payment.PurchaseInvoiceId}");
+        Assert.Equal(1000m, invoice!.Outstanding);
+        var ledger = await client.GetFromJsonAsync<PagedResult<SupplierLedgerEntryResponse>>(
+            $"/api/supplier-ledger?supplierId={payment.SupplierId}");
+        Assert.NotNull(ledger);
+        Assert.Equal(3, ledger.Total);
+        Assert.Equal("Supplier Payment Reversal", ledger.Items[^1].Type);
+        Assert.Equal(1000m, ledger.Items[^1].Balance);
+        Assert.Equal(500m, (await client.GetFromJsonAsync<MoneyAccountResponse>(
+            $"/api/money-accounts/{cash.Id}"))!.Balance);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/supplier-payment-allocations",
+                new SupplierPaymentAllocationRequest
+                {
+                    PurchasePaymentId = payment.Id, MoneyAccountId = cash.Id
+                })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync(url, correction)).StatusCode);
+        var saved = await client.GetFromJsonAsync<PurchasePaymentResponse>(
+            $"/api/purchase-payments/{payment.Id}");
+        Assert.True(saved!.IsReversed);
+        Assert.Equal(correction.Reason, saved.ReversalReason);
+    }
+
+    [Fact]
+    public async Task FundedSupplierReversalRequiresConfirmationAndReconcilesBalances()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var payment = await RecordSupplierPayment(client);
+        var cash = await MoneyAccountApiTests.Create(client,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Cash, 500));
+        var allocation = await client.PostAsJsonAsync("/api/supplier-payment-allocations",
+            new SupplierPaymentAllocationRequest
+            {
+                PurchasePaymentId = payment.Id, MoneyAccountId = cash.Id
+            });
+        Assert.Equal(HttpStatusCode.Created, allocation.StatusCode);
+        Assert.Equal(300m, (await client.GetFromJsonAsync<MoneyAccountResponse>(
+            $"/api/money-accounts/{cash.Id}"))!.Balance);
+
+        var url = $"/api/supplier-payment-reversals/payment/{payment.Id}";
+        var correction = new SupplierPaymentReversalRequest
+        {
+            ReversalDate = new DateOnly(2026, 11, 15),
+            Reason = "Funding was incorrectly recorded"
+        };
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync(url, correction)).StatusCode);
+        correction.FundsRestoredConfirmed = true;
+
+        var response = await client.PostAsJsonAsync(url, correction);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var reversal = await response.Content.ReadFromJsonAsync<SupplierPaymentReversalResponse>();
+        Assert.NotNull(reversal);
+        Assert.Equal(cash.Id, reversal.MoneyAccountId);
+        Assert.True(reversal.FundsRestoredConfirmed);
+        Assert.Equal(500m, (await client.GetFromJsonAsync<MoneyAccountResponse>(
+            $"/api/money-accounts/{cash.Id}"))!.Balance);
+
+        var payable = await client.GetFromJsonAsync<PagedResult<SupplierOutstandingResponse>>(
+            "/api/supplier-outstanding");
+        Assert.Equal(1000m, payable!.Items.Single(x =>
+            x.SupplierId == payment.SupplierId).Outstanding);
+        var outstanding = await client.GetFromJsonAsync<PagedResult<OutstandingReportResponse>>(
+            "/api/outstanding-report?type=Supplier");
+        Assert.Equal(1000m, outstanding!.Items.Single(x =>
+            x.PartyId == payment.SupplierId).Outstanding);
+
+        var dayBook = await client.GetFromJsonAsync<PagedResult<DayBookEntryResponse>>(
+            $"/api/day-book?moneyAccountId={cash.Id}");
+        Assert.NotNull(dayBook);
+        Assert.Equal(2, dayBook.Total);
+        Assert.Equal(200m, dayBook.Items.Sum(x => x.Debit));
+        Assert.Equal(200m, dayBook.Items.Sum(x => x.Credit));
+        Assert.Contains(dayBook.Items, x => x.Type == "Supplier Payment Reversal");
+
+        var audit = await client.GetFromJsonAsync<SupplierPaymentReversalResponse>(
+            $"/api/supplier-payment-reversals/{reversal.Id}");
+        Assert.Equal(reversal.Id, audit!.Id);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync(url, correction)).StatusCode);
+    }
+
     private static async Task<(RaBillResponse Bill, int CustomerId)> IssueRaBill(
         HttpClient client)
     {
