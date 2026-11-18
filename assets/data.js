@@ -22,8 +22,8 @@
       columns:columns(["number","Return no."],["date","Date"],["supplier","Supplier"],["project","Project / site"],["reference","Purchase invoice"],["material","Material"],["qty","Return qty","number"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
     purchasePayments:{title:"Purchase Payments",subtitle:"Supplier payments and explicit Cash/Bank funding allocation.",action:null,
       columns:columns(["number","Payment no."],["date","Payment date"],["supplier","Supplier"],["reference","Against invoice"],["mode","Mode"],["amount","Amount paid","money"],["status","Status","status"]),rows:[]},
-    supplierOutstanding:{title:"Supplier Outstanding",subtitle:"Received invoice total less recorded supplier payments.",action:null,
-      columns:columns(["code","Supplier code"],["name","Supplier"],["invoiced","Received value","money"],["paid","Paid","money"],["balance","Outstanding","money"]),rows:[]},
+    supplierOutstanding:{title:"Supplier Outstanding",subtitle:"Received invoice value less returns, cash payments and recorded TDS deductions.",action:null,
+      columns:columns(["code","Supplier code"],["name","Supplier"],["invoiced","Received value","money"],["paid","Paid","money"],["tds","TDS withheld","money"],["balance","Outstanding","money"]),rows:[]},
     purchaseHistory:{title:"Purchase History",subtitle:"Received material register with return-adjusted quantity and value.",action:null,
       columns:columns(["number","Invoice no."],["date","Date"],["supplier","Supplier"],["material","Material"],["project","Project / site"],["qty","Net qty","number"],["returned","Returned","number"],["amount","Net value","money"],["status","Status","status"]),rows:[]},
     customers:{title:"Customer Management",subtitle:"Client companies and billing contacts. Receivable balances follow certified billing.",action:"Add customer",
@@ -53,7 +53,7 @@
     dayBook:{title:"Cash/Bank Day Book",subtitle:"Internal transfers and funded customer/supplier movements; not a general ledger.",action:null,
       columns:columns(["date","Date"],["number","Voucher no."],["type","Voucher type"],["party","Party / account"],["project","Account type"],["description","Description"],["debit","Money in","money"],["credit","Money out","money"]),rows:[]},
     outstanding:{title:"Outstanding Report",subtitle:"Pre-tax customer receivables and supplier payables across all projects, including settled parties.",action:null,
-      columns:columns(["party","Party"],["type","Type"],["invoices","Open bills","number"],["billed","Issued / received","money"],["adjustments","Credits / returns","money"],["paid","Payments","money"],["amount","Outstanding","money"],["lastDate","Last activity"],["status","Status","status"]),rows:[]},
+      columns:columns(["party","Party"],["type","Type"],["invoices","Open bills","number"],["billed","Issued / received","money"],["adjustments","Credits / returns","money"],["paid","Payments","money"],["tds","TDS withheld","money"],["amount","Outstanding","money"],["lastDate","Last activity"],["status","Status","status"]),rows:[]},
     siteIssues:{title:"Site Material Issues",subtitle:"Materials dispatched or consumed against work fronts.",action:"New material issue",
       columns:columns(["number","Issue voucher"],["date","Date"],["project","Project / site"],["workFront","Work front"],["material","Material"],["qty","Issued qty","number"],["unit","UOM"],["issuedTo","Received by"],["status","Status","status"]),rows:[]}
   };

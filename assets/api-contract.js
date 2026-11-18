@@ -314,6 +314,7 @@
       billed: item.billed,
       adjustments: item.adjustments,
       paid: item.paid,
+      tds: item.withheldTds ?? 0,
       amount: item.outstanding,
       status: item.outstanding > 0 ? "Outstanding"
         : item.outstanding < 0 ? "Credit"
@@ -325,6 +326,7 @@
       name: item.supplierName,
       invoiced: item.invoiced,
       paid: item.paid,
+      tds: item.withheldTds ?? 0,
       balance: item.outstanding
     }),
     valuation: item => ({
