@@ -99,3 +99,16 @@ test("the app uses inventory posting forms and project filters",()=>{
   assert.match(app,/siteIssues:\["Admin","StoreKeeper"\]/);
   assert.match(app,/api\.list\("valuation",\{siteId,materialId,page:1,pageSize:1\}\)/);
 });
+
+test("P1 inventory previews use source balances without client-side posting",()=>{
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  assert.doesNotThrow(()=>new vm.Script(app));
+  assert.match(app,/openingStockPreview/);
+  assert.match(app,/previewOpening/);
+  assert.match(app,/Math\.round\(qty\*cost\*100\)\/100/);
+  assert.match(app,/function previewStock\(\)/);
+  assert.match(app,/stock\.qty-qty/);
+  assert.match(app,/qty-stock\.qty/);
+  assert.match(app,/Insufficient site stock/);
+  assert.match(app,/maximumFractionDigits:3/);
+});

@@ -87,3 +87,18 @@ test("P1 ledger selection, day book filtering and accessible form feedback reuse
   assert.match(html, /id="openMenu".*aria-expanded="false"/);
   assert.match(app, /event\.key==="Escape"/);
 });
+
+test("P1 purchase invoice preserves supplier identity for existing ledger drilldown",()=>{
+  const result=contract.mapList("purchase",{
+    items:[{id:11,supplierId:7,invoiceNumber:"PUR-11",
+      invoiceDate:"2026-11-18",supplierName:"Material Vendor",
+      siteName:"Site",projectName:"Project",status:"Received",
+      amount:210,returnedAmount:0,outstanding:210,lines:[]}],
+    page:1,pageSize:20,total:1
+  });
+  assert.equal(result.items[0].supplierId,7);
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  assert.match(app,/state\.ledgerSupplierId=supplierId/);
+  assert.match(app,/state\.ledgerCustomerId=customerId/);
+  assert.match(fs.readFileSync(path.join(root,"assets/app.css"),"utf8"),/record-drawer:has\(#purchaseLines\)/);
+});

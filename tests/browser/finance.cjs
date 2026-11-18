@@ -131,6 +131,16 @@ async function main() {
       "/api/customers", {
         code: `FIN-C-${runId}`, name: customerName
       });
+    await open(page, "opening", "Opening Stock");
+    await page.locator("#createButton").click();
+    await page.locator("#field_siteId").selectOption(String(site.id));
+    await page.locator("#field_materialId").selectOption(String(material.id));
+    await page.locator('#recordForm [name="quantity"]').fill("2.125");
+    await page.locator('#recordForm [name="unitCost"]').fill("12.50");
+    await page.locator("#openingStockPreview").getByText(/26\.56/).waitFor();
+    await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
+    await page.locator("#recordDrawer").waitFor({ state:"hidden" });
+
     const bank = await createMaster(page, "bank", "Bank Accounts",
       "/api/money-accounts", {
         code: bankCode, name: `Finance Bank ${runId}`,
@@ -173,6 +183,31 @@ async function main() {
     });
     assert.equal(stock.items.find(row => row.materialId === material.id).quantity, 10);
 
+    // P1 stock UI: show the book/physical/remaining quantities without posting.
+    await open(page, "adjustment", "Stock Adjustment");
+    await page.locator("#createButton").click();
+    await page.locator("#field_siteId").selectOption(String(site.id));
+    await page.locator("#field_materialId").selectOption(String(material.id));
+    await page.locator("#stockAvailable").getByText("Book stock: 10 Bag").waitFor();
+    await page.locator('#recordForm [name="physicalQuantity"]').fill("8.125");
+    await page.locator("#stockAvailable").getByText(/Difference: -1\.875/).waitFor();
+    await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
+    await page.locator("#recordDrawer").waitFor({ state:"hidden" });
+
+    await open(page, "siteIssues", "Site Material Issues");
+    await page.locator("#createButton").click();
+    await page.locator("#field_siteId").selectOption(String(site.id));
+    await page.locator("#field_materialId").selectOption(String(material.id));
+    await page.locator("#stockAvailable").getByText("Book stock: 10 Bag").waitFor();
+    await page.locator('#recordForm [name="quantity"]').fill("2.125");
+    await page.locator("#stockAvailable").getByText(/Remaining: 7\.875/).waitFor();
+    await page.locator('#recordForm [name="quantity"]').fill("99");
+    await page.locator("#stockAvailable").getByText(/Insufficient site stock/).waitFor();
+    assert.equal(await page.locator('#recordForm button[type="submit"]').isDisabled(),true);
+    await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
+    await page.locator("#recordDrawer").waitFor({ state:"hidden" });
+
+    await open(page, "purchase", "Purchase Invoices");
     await detail(page, invoiceNumber);
     await nextAction(page, "recordInvoicePayment");
     await fill(page, {
@@ -1001,6 +1036,18 @@ async function main() {
     const bankBook = await request("/api/day-book", { moneyAccountId: bank.id });
     assert.ok(bankBook.total > 0);
     await page.locator("#results tbody tr").first().waitFor();
+
+    // Existing invoice details also open their party ledger directly.
+    await open(page, "purchase", "Purchase Invoices");
+    await detail(page, invoiceNumber);
+    await page.locator("#detailModal #partyLedgerLink").click();
+    await page.locator(".page-title").getByText("Supplier Ledger").waitFor();
+    assert.equal(await page.locator("#ledgerParty").inputValue(),String(supplier.id));
+    await open(page, "sales", "Sales Invoices / RA Bills");
+    await detail(page, billNumber);
+    await page.locator("#detailModal #partyLedgerLink").click();
+    await page.locator(".page-title").getByText("Customer Billing Statement").waitFor();
+    assert.equal(await page.locator("#ledgerParty").inputValue(),String(customer.id));
 
     assert.deepEqual(pageErrors, []);
     process.stdout.write(
