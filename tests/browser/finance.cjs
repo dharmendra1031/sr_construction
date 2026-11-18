@@ -240,7 +240,7 @@ async function main() {
     const afterFunding = await request(`/api/money-accounts/${bank.id}`);
     assert.equal(afterFunding.balance, 300);
 
-    await open(page, "sales", "RA Bills");
+    await open(page, "sales", "Sales Invoices / RA Bills");
     await page.locator("#createButton").click();
     await page.locator("#raProject").selectOption({ label: projectName });
     await fill(page, {

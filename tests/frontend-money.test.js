@@ -223,3 +223,20 @@ test("GST credit note and supplier TDS use distinct verified posting forms", () 
   assert.match(SR_DATA.screens.outstanding.columns.map(x => x.key).join(","), /tds/);
   assert.match(SR_DATA.screens.supplierOutstanding.columns.map(x => x.key).join(","), /tds/);
 });
+
+test("approved P0 fixes keep precision and return creation in existing screens", () => {
+  const app = fs.readFileSync(path.join(root, "assets/app.js"), "utf8");
+  const css = fs.readFileSync(path.join(root, "assets/app.css"), "utf8");
+  assert.doesNotThrow(() => new vm.Script(app));
+  assert.match(app, /minimumFractionDigits:2,maximumFractionDigits:2/);
+  assert.match(app, /showReturnSourcePicker/);
+  assert.match(app, /returnSourceInvoice/);
+  assert.match(app, /purchaseDraftTotals/);
+  assert.match(app, /raDraftTotals/);
+  assert.match(app, /Supplier outstanding/);
+  assert.match(app, /Still due/);
+  assert.equal(SR_DATA.screens.purchaseReturns.action, "Return material");
+  assert.equal(SR_DATA.screens.salesReturns.action, "New credit note");
+  assert.equal(SR_DATA.screens.sales.title, "Sales Invoices / RA Bills");
+  assert.match(css, /cursor:default;user-select:text/);
+});
