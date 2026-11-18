@@ -224,7 +224,7 @@ async function main() {
       new URL(response.url()).pathname === "/api/supplier-payment-allocations");
     await page.locator('#recordForm button[type="submit"]').click();
     assert.equal((await rejectedFunding).status(), 409);
-    await page.locator("#toastContainer")
+    await page.locator("#recordFormError")
       .getByText("Insufficient available cash/bank balance.").waitFor();
     assert.equal((await request("/api/supplier-payment-allocations", {
       purchasePaymentId: payment.id
@@ -369,7 +369,7 @@ async function main() {
       new URL(response.url()).pathname === reversalUrl);
     await page.locator('#recordForm button[type="submit"]').click();
     assert.equal((await declined).status(), 409);
-    await page.locator("#toastContainer")
+    await page.locator("#recordFormError")
       .getByText("Insufficient account balance to reverse this receipt.").waitFor();
     assert.equal((await request(`/api/customer-receipts/${receipt.id}`)).isReversed, false);
     await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
