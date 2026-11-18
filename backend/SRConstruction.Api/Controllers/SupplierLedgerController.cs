@@ -29,6 +29,7 @@ public sealed class SupplierLedgerController(ConstructionDbContext db) : Control
             .Include(x => x.Receipt)
             .Include(x => x.Lines).ThenInclude(x => x.Returns)
             .Include(x => x.Payments).ThenInclude(x => x.Reversal)
+            .Include(x => x.Withholding)
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
@@ -50,6 +51,14 @@ public sealed class SupplierLedgerController(ConstructionDbContext db) : Control
                         $"RET-{returned.Id}", DateOnly.FromDateTime(returned.PostedUtc),
                         returned.PostedUtc, "Returned supplier material",
                         returned.Amount, 0m));
+
+            if (invoice.Withholding is { } withholding)
+                entries.Add(new Entry($"TDS-{withholding.Id}", invoice.Id,
+                    invoice.InvoiceNumber, "Supplier TDS Withholding",
+                    withholding.Reference, withholding.DeductionDate,
+                    withholding.PostedUtc,
+                    $"Withheld; government deposit pending ({withholding.Section})",
+                    withholding.Amount, 0m));
 
             foreach (var payment in invoice.Payments)
             {

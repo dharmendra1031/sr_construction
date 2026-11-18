@@ -31,4 +31,5 @@ public sealed record PurchasePaymentResponse(
 
 public sealed record SupplierOutstandingResponse(
     int SupplierId, string SupplierCode, string SupplierName,
-    decimal Invoiced, decimal Paid, decimal Outstanding);
+    decimal Invoiced, decimal Paid, decimal Outstanding,
+    decimal WithheldTds = 0m);

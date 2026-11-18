@@ -98,6 +98,7 @@ public sealed class OutstandingReportController(ConstructionDbContext db) : Cont
                 .Include(x => x.Receipt)
                 .Include(x => x.Lines).ThenInclude(x => x.Returns)
                 .Include(x => x.Payments).ThenInclude(x => x.Reversal)
+                .Include(x => x.Withholding)
                 .AsSplitQuery().ToListAsync(cancellationToken);
             var grouped = invoices.GroupBy(x => x.SupplierId)
                 .ToDictionary(x => x.Key, x => x.ToList());
@@ -112,16 +113,20 @@ public sealed class OutstandingReportController(ConstructionDbContext db) : Cont
                 var returned = received.Sum(x => x.Lines.Sum(line =>
                     line.Returns.Sum(r => r.Amount)));
                 var paid = received.Sum(x => x.Payments.Where(pay => pay.Reversal == null).Sum(pay => pay.Amount));
+                var tds = received.Sum(x => x.Withholding?.Amount ?? 0m);
                 var openDocuments = received.Count(x =>
                     x.Lines.Sum(line => decimal.Round(
                         line.Quantity * line.UnitPrice, 2,
                         MidpointRounding.AwayFromZero) -
                         line.Returns.Sum(r => r.Amount)) -
-                    x.Payments.Where(pay => pay.Reversal == null).Sum(pay => pay.Amount) > 0);
+                    x.Payments.Where(pay => pay.Reversal == null).Sum(pay => pay.Amount) -
+                    (x.Withholding?.Amount ?? 0m) > 0);
                 var lastActivity = received.SelectMany(x =>
                         new[] { x.Receipt!.ReceivedUtc }
                             .Concat(x.Lines.SelectMany(line =>
                                 line.Returns.Select(r => r.PostedUtc)))
+                            .Concat(x.Withholding is null ? Enumerable.Empty<DateTime>() :
+                                new[] { x.Withholding.PostedUtc })
                             .Concat(x.Payments.Select(pay => pay.RecordedUtc))
                             .Concat(x.Payments.Where(pay => pay.Reversal != null)
                                 .Select(pay => pay.Reversal!.PostedUtc)))
@@ -131,7 +136,7 @@ public sealed class OutstandingReportController(ConstructionDbContext db) : Cont
                     supplier.Code, supplier.Name, "Supplier",
                     openDocuments, lastActivity.HasValue
                         ? DateOnly.FromDateTime(lastActivity.Value) : null,
-                    billed, returned, paid, billed - returned - paid));
+                    billed, returned, paid, billed - returned - paid - tds, tds));
             }
         }
 
