@@ -847,7 +847,14 @@ async function showReturnSourcePicker(page) {
     }
   }
   search.addEventListener("input",()=>{
+    // Invalidate the previous search immediately so a late response cannot
+    // reset the invoice selection while the next query is being typed.
     clearTimeout(debounce);
+    version++;
+    rows=new Map();
+    next.disabled=true;
+    select.innerHTML='<option value="">Searching…</option>';
+    notice.textContent="Searching posted invoices…";
     debounce=setTimeout(load,300);
   });
   next.addEventListener("click",()=>{
