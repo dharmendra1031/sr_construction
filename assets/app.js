@@ -200,6 +200,7 @@ function details(r,s) {
     const button=document.createElement("button");
     button.type="button";
     button.className="btn btn-outline-primary master-action";
+    button.id="partyLedgerLink";
     button.textContent=customer?"Customer ledger":"Supplier ledger";
     footer.appendChild(button);
     button.addEventListener("click",()=>{
