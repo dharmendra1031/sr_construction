@@ -5,7 +5,7 @@ const projectControl=document.getElementById("activeProject");
 const drawer=bootstrap.Offcanvas.getOrCreateInstance(document.getElementById("recordDrawer"));
 const modal=bootstrap.Modal.getOrCreateInstance(document.getElementById("detailModal"));
 const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",minimumFractionDigits:2,maximumFractionDigits:2});
-const number=new Intl.NumberFormat("en-IN",{maximumFractionDigits:2});
+const number=new Intl.NumberFormat("en-IN",{maximumFractionDigits:3});
 const api=window.SR_API, contract=window.SR_API_CONTRACT;
 const liveScreens=new Set(Object.keys(contract.routes));
 const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",dayBookAccountId:"",outstandingType:"All",reverseReceiptId:null,reverseSupplierPaymentId:null};
@@ -191,6 +191,31 @@ function details(r,s) {
   }
   const footer=document.querySelector("#detailModal .modal-footer");
   footer.querySelectorAll(".master-action").forEach(x=>x.remove());
+  const supplierId=state.page==="supplierOutstanding"?r.id:
+    state.page==="purchase"?r.supplierId:null;
+  const customerId=["sales","salesHistory"].includes(state.page) &&
+    r.status==="Issued"?r.customerId:null;
+  if(supplierId||customerId){
+    const customer=!!customerId;
+    const button=document.createElement("button");
+    button.type="button";
+    button.className="btn btn-outline-primary master-action";
+    button.textContent=customer?"Customer ledger":"Supplier ledger";
+    footer.appendChild(button);
+    button.addEventListener("click",()=>{
+      if(customer){
+        state.ledgerCustomerId=customerId;
+        state.ledgerCustomerName=r.customer;
+      }else{
+        state.ledgerSupplierId=supplierId;
+        state.ledgerSupplierName=r.supplier||r.name;
+      }
+      const target=customer?"customerLedger":"supplierLedger";
+      modal.hide();
+      location.hash="#"+target;
+      if(state.page===target)render();
+    });
+  }
   if(["purchase","sales"].includes(state.page) &&
      ["Admin","Accountant"].includes(state.user?.role) &&
      r.status===(state.page==="purchase"?"Received":"Issued")){

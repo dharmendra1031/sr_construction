@@ -172,3 +172,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 [hidden]{display:none!important}
 .login-page{min-height:100vh;display:grid;place-items:center;padding:20px;background:#f2f5f7}
 .login-card{width:min(410px,100%);border:1px solid #d8dfe6;border-radius:8px}
+
+/* The existing invoice drafts need room for multi-line entry. */
+.record-drawer:has(#purchaseLines),.record-drawer:has(#raLines){width:min(660px,100vw)}
+@media(max-width:650px){.drawer-header{padding:18px 16px}.drawer-body{padding:18px 16px}}

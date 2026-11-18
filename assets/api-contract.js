@@ -132,6 +132,7 @@
     }),
     purchase: item => ({
       id: item.id,
+      supplierId: item.supplierId,
       number: item.invoiceNumber,
       date: item.invoiceDate,
       supplier: item.supplierName,
