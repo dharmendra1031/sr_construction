@@ -977,6 +977,31 @@ async function main() {
     assert.equal((await request("/api/ra-bills/" + uxBill.id)).openAmount, 311.5);
     assert.equal((await request("/api/money-accounts/" + bank.id)).balance, 900);
 
+    // P1 UX: direct party choice on either ledger and book account filter.
+    await open(page, "customerLedger", "Customer Billing Statement");
+    await page.locator('#ledgerParty option[value="' + customer.id + '"]')
+      .waitFor({ state: "attached" });
+    await page.locator("#ledgerParty").selectOption(String(customer.id));
+    await page.locator("#results tbody tr").filter({ hasText: billNumber }).first().waitFor();
+
+    await open(page, "supplierLedger", "Supplier Ledger");
+    await page.locator('#ledgerParty option[value="' + supplier.id + '"]')
+      .waitFor({ state: "attached" });
+    await page.locator("#ledgerParty").selectOption(String(supplier.id));
+    await page.locator("#results tbody tr").filter({ hasText: invoiceNumber }).first().waitFor();
+
+    await open(page, "dayBook", "Cash/Bank Day Book");
+    await page.locator('#dayBookAccount option[value="' + bank.id + '"]')
+      .waitFor({ state: "attached" });
+    const filteredBook = page.waitForResponse(response =>
+      new URL(response.url()).pathname === "/api/day-book" &&
+      new URL(response.url()).searchParams.get("moneyAccountId") === String(bank.id));
+    await page.locator("#dayBookAccount").selectOption(String(bank.id));
+    assert.equal((await filteredBook).status(), 200);
+    const bankBook = await request("/api/day-book", { moneyAccountId: bank.id });
+    assert.ok(bankBook.total > 0);
+    await page.locator("#results tbody tr").first().waitFor();
+
     assert.deepEqual(pageErrors, []);
     process.stdout.write(
       "Financial Browser E2E PASS: purchase/stock, supplier payment/funding, RA issue, receipt, ledgers, posting safeguards, audited reversal and concurrent financial posting.\n");

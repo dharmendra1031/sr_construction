@@ -80,6 +80,25 @@ async function run() {
     await openPage(page, "projects", "Projects");
     await page.locator("#results tbody tr").filter({ hasText: code }).waitFor();
 
+    // Server validation stays inside the drawer, preserving the draft.
+    await page.locator("#createButton").click();
+    await page.locator('#recordForm [name="code"]').fill(code);
+    await page.locator('#recordForm [name="name"]').fill("Conflicting project");
+    await page.locator('#recordForm [name="client"]').fill("Existing client");
+    await page.locator('#recordForm [name="location"]').fill("Kanpur");
+    await page.locator('#recordForm [name="manager"]').fill("Tester");
+    await page.locator('#recordForm [name="budget"]').fill("100");
+    await page.locator('#recordForm [name="progress"]').fill("0");
+    const duplicate = page.waitForResponse(response =>
+      new URL(response.url()).pathname === "/api/projects" &&
+      response.request().method() === "POST");
+    await page.locator('#recordForm button[type="submit"]').click();
+    assert.equal((await duplicate).status(), 409);
+    await page.locator("#recordFormError").getByText("Project code already exists.").waitFor();
+    assert.equal(await page.locator('#recordForm [name="name"]').inputValue(), "Conflicting project");
+    await page.locator('#recordDrawer [data-bs-dismiss="offcanvas"]').last().click();
+    await page.locator("#recordDrawer").waitFor({ state: "hidden" });
+
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator("#openMenu").click();
     await page.locator("#sidebar.open").waitFor();
@@ -87,6 +106,17 @@ async function run() {
     await page.locator(".page-title").getByText("Construction Sites", { exact: true }).waitFor();
     await page.locator("#results tbody tr").filter({ hasText: "Browser Site" }).waitFor();
     assert.equal(await page.locator("#sidebar").evaluate(node => node.classList.contains("open")), false);
+
+    await page.locator("#openMenu").click();
+    await page.locator("#sidebar.open").waitFor();
+    assert.equal(await page.locator("#openMenu").getAttribute("aria-expanded"), "true");
+    await page.keyboard.press("Escape");
+    await page.locator("#sidebar.open").waitFor({ state: "detached" });
+    assert.equal(await page.locator("#openMenu").getAttribute("aria-expanded"), "false");
+    assert.equal(await page.locator("#sidebar").evaluate(node => node.inert), true);
+    assert.equal(await page.locator("#openMenu").evaluate(node => node===document.activeElement), true);
+    await page.setViewportSize({ width: 1366, height: 900 });
+    assert.equal(await page.locator("#sidebar").evaluate(node => node.inert), false);
 
     assert.deepEqual(errors, []);
     process.stdout.write("Browser E2E PASS: login, project/site posting, persistence, mobile navigation.\n");

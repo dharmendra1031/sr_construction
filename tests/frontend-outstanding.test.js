@@ -72,3 +72,18 @@ test("outstanding page uses server filters and opens matching party statements",
   assert.match(app, /partyStatement/);
   assert.match(screen.subtitle, /across all projects/i);
 });
+
+test("P1 ledger selection, day book filtering and accessible form feedback reuse current APIs", () => {
+  const app = fs.readFileSync(path.join(root, "assets/app.js"), "utf8");
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  assert.doesNotThrow(() => new vm.Script(app));
+  assert.match(app, /id="ledgerParty"/);
+  assert.match(app, /populateLedgerParties/);
+  assert.match(app, /params\.customerId=state\.ledgerCustomerId/);
+  assert.match(app, /params\.supplierId=state\.ledgerSupplierId/);
+  assert.match(app, /id="dayBookAccount"/);
+  assert.match(app, /params\.moneyAccountId=Number\(state\.dayBookAccountId\)/);
+  assert.match(html, /id="recordFormError".*role="alert"/);
+  assert.match(html, /id="openMenu".*aria-expanded="false"/);
+  assert.match(app, /event\.key==="Escape"/);
+});
