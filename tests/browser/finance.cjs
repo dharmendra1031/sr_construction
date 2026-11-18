@@ -796,6 +796,114 @@ async function main() {
       String(invoice.id));
     await page.locator("#taxCancel").click();
 
+    // The real UI posts GST corrections only against posted credit/return documents.
+    const returnedResponse = await post("/api/purchase-returns", {
+      purchaseInvoiceLineId: received.lines[0].id,
+      quantity: 1, reason: "Tax reconciliation return"
+    });
+    assert.equal(returnedResponse.status(), 201);
+    const returnedTaxSource = await returnedResponse.json();
+    await page.locator("#taxRows tr").filter({ hasText: invoiceNumber })
+      .locator("[data-tax-id]").click();
+    await page.locator("#taxAdjustButton").waitFor({ state: "visible" });
+    await page.locator("#taxAdjustButton").click();
+    await page.locator('#taxAdjustForm [name="sourceId"]')
+      .selectOption(String(returnedTaxSource.id));
+    await page.locator('#taxAdjustForm [name="supplierCreditNoteNumber"]')
+      .fill("VENDOR-CN-" + runId);
+    await page.locator('#taxAdjustForm [name="complianceConfirmed"]').check();
+    page.once("dialog", dialog => dialog.accept());
+    const purchaseAdjustmentWait = page.waitForResponse(response =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/api/invoice-tax-adjustments");
+    await page.locator('#taxAdjustForm [type="submit"]').click();
+    const purchaseAdjustment = await purchaseAdjustmentWait;
+    assert.equal(purchaseAdjustment.status(), 201);
+    const purchaseReduction = await purchaseAdjustment.json();
+    assert.equal(purchaseReduction.cgst, 9);
+    assert.equal(purchaseReduction.sgst, 9);
+    assert.equal((await request("/api/purchase-invoices/" + invoice.id)).outstanding, 400);
+    assert.equal((await request("/api/money-accounts/" + bank.id)).balance, 900);
+
+    const creditedResponse = await post("/api/sales-credit-notes", {
+      raBillId: bill.id, creditNumber: "FIN-TAX-CN-" + runId,
+      creditDate: date, amount: 100,
+      reason: "Corrected verified measurement"
+    });
+    assert.equal(creditedResponse.status(), 201);
+    const creditSource = await creditedResponse.json();
+    await page.locator("#taxRows tr").filter({ hasText: billNumber })
+      .locator("[data-tax-id]").click();
+    await page.locator("#taxAdjustButton").waitFor({ state: "visible" });
+    await page.locator("#taxAdjustButton").click();
+    await page.locator('#taxAdjustForm [name="sourceId"]')
+      .selectOption(String(creditSource.id));
+    await page.locator('#taxAdjustForm [name="creditAmount"]')
+      .fill("100");
+    await page.locator('#taxAdjustForm [name="recipientItcChecked"]').check();
+    await page.locator('#taxAdjustForm [name="complianceConfirmed"]').check();
+    page.once("dialog", dialog => dialog.accept());
+    const creditAdjustmentWait = page.waitForResponse(response =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/api/invoice-tax-adjustments");
+    await page.locator('#taxAdjustForm [type="submit"]').click();
+    const outputAdjustment = await creditAdjustmentWait;
+    assert.equal(outputAdjustment.status(), 201);
+    assert.equal((await outputAdjustment.json()).igst, 18);
+    assert.equal((await request("/api/ra-bills/" + bill.id)).openAmount, 500);
+    assert.equal((await request("/api/money-accounts/" + bank.id)).balance, 900);
+
+    // Withholding affects a supplier's open payable, not the bank balance.
+    const tdsInvoiceResponse = await post("/api/purchase-invoices", {
+      supplierId: supplier.id, siteId: site.id,
+      invoiceDate: date, invoiceNumber: "FIN-TDS-" + runId,
+      lines: [{ materialId: material.id, quantity: 1, unitPrice: 1000 }]
+    });
+    assert.equal(tdsInvoiceResponse.status(), 201);
+    const tdsInvoice = await tdsInvoiceResponse.json();
+    assert.equal((await post("/api/purchase-invoices/" + tdsInvoice.id +
+      "/receive", {})).status(), 201);
+    const tdsTaxResponse = await post("/api/invoice-tax-postings", {
+      documentType: "Purchase", documentId: tdsInvoice.id,
+      taxMode: "IntraState",
+      sellerStateCode: "09", placeOfSupplyStateCode: "09",
+      sellerGstin: "09ABCDE1234F1Z5", complianceConfirmed: true,
+      tdsSection: "393(1) Table 6(i)", tdsRate: 2,
+      lines: [{ sourceLineId: tdsInvoice.lines[0].id,
+        hsnSac: "995411", gstRate: 18 }]
+    });
+    assert.equal(tdsTaxResponse.status(), 201);
+    await page.locator("#taxType").selectOption("Purchase");
+    await page.locator("#taxRows tr").filter({ hasText: tdsInvoice.invoiceNumber })
+      .locator("[data-tax-id]").click();
+    await page.locator("#tdsButton").waitFor({ state: "visible" });
+    await page.locator("#tdsButton").click();
+    await page.locator('#taxTdsForm [name="deductionDate"]').fill(date);
+    await page.locator('#taxTdsForm [name="reference"]')
+      .fill("FIN-TDS-POST-" + runId);
+    await page.locator('#taxTdsForm [name="complianceConfirmed"]').check();
+    page.once("dialog", dialog => dialog.accept());
+    const tdsSavedWait = page.waitForResponse(response =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/api/supplier-tds-withholdings");
+    await page.locator('#taxTdsForm [type="submit"]').click();
+    const tdsSaved = await tdsSavedWait;
+    assert.equal(tdsSaved.status(), 201);
+    const withheld = await tdsSaved.json();
+    assert.equal(withheld.amount, 20);
+    assert.equal((await request("/api/purchase-invoices/" + tdsInvoice.id)).outstanding, 980);
+    assert.equal((await request("/api/supplier-tds-withholdings/summary")).pendingGovernmentDeposit, 20);
+    assert.equal((await request("/api/money-accounts/" + bank.id)).balance, 900);
+    assert.equal((await request("/api/invoice-tax-postings/summary")).purchaseGst, 360);
+    const taxReductions = await request("/api/invoice-tax-adjustments/summary");
+    assert.equal(taxReductions.purchaseCgstReductions, 9);
+    assert.equal(taxReductions.purchaseSgstReductions, 9);
+    assert.equal(taxReductions.outputIgstReductions, 18);
+    assert.equal((await post("/api/supplier-tds-withholdings", {
+      purchaseInvoiceId: tdsInvoice.id, deductionDate: date,
+      reference: "DUP-TDS-" + runId, complianceConfirmed: true
+    })).status(), 409);
+
     assert.deepEqual(pageErrors, []);
     process.stdout.write(
       "Financial Browser E2E PASS: purchase/stock, supplier payment/funding, RA issue, receipt, ledgers, posting safeguards, audited reversal and concurrent financial posting.\n");
