@@ -116,7 +116,7 @@ async function run() {
     assert.equal(await page.locator("#sidebar").evaluate(node => node.inert), true);
     assert.equal(await page.locator("#openMenu").evaluate(node => node===document.activeElement), true);
     await page.setViewportSize({ width: 1366, height: 900 });
-    assert.equal(await page.locator("#sidebar").evaluate(node => node.inert), false);
+    await page.waitForFunction(() => !document.querySelector("#sidebar").inert);
 
     assert.deepEqual(errors, []);
     process.stdout.write("Browser E2E PASS: login, project/site posting, persistence, mobile navigation.\n");
