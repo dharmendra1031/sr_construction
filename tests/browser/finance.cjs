@@ -1042,12 +1042,14 @@ async function main() {
     await detail(page, invoiceNumber);
     await page.locator("#detailModal #partyLedgerLink").click();
     await page.locator(".page-title").getByText("Supplier Ledger").waitFor();
-    assert.equal(await page.locator("#ledgerParty").inputValue(),String(supplier.id));
+    await page.waitForFunction(id=>
+      document.querySelector("#ledgerParty")?.value===String(id),supplier.id);
     await open(page, "sales", "Sales Invoices / RA Bills");
     await detail(page, billNumber);
     await page.locator("#detailModal #partyLedgerLink").click();
     await page.locator(".page-title").getByText("Customer Billing Statement").waitFor();
-    assert.equal(await page.locator("#ledgerParty").inputValue(),String(customer.id));
+    await page.waitForFunction(id=>
+      document.querySelector("#ledgerParty")?.value===String(id),customer.id);
 
     assert.deepEqual(pageErrors, []);
     process.stdout.write(
