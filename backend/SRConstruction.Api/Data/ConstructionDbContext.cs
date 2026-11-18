@@ -34,6 +34,9 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<BankStatementMatchAudit> BankStatementMatchAudits => Set<BankStatementMatchAudit>();
     public DbSet<InvoiceTaxPosting> InvoiceTaxPostings => Set<InvoiceTaxPosting>();
     public DbSet<InvoiceTaxLine> InvoiceTaxLines => Set<InvoiceTaxLine>();
+    public DbSet<InvoiceTaxAdjustment> InvoiceTaxAdjustments => Set<InvoiceTaxAdjustment>();
+    public DbSet<InvoiceTaxAdjustmentLine> InvoiceTaxAdjustmentLines => Set<InvoiceTaxAdjustmentLine>();
+    public DbSet<SupplierTdsWithholding> SupplierTdsWithholdings => Set<SupplierTdsWithholding>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -474,6 +477,73 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             entity.Property(x => x.Igst).HasPrecision(18, 2);
             entity.HasOne(x => x.Posting).WithMany(x => x.Lines)
                 .HasForeignKey(x => x.InvoiceTaxPostingId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+
+        modelBuilder.Entity<InvoiceTaxAdjustment>(entity =>
+        {
+            entity.ToTable("InvoiceTaxAdjustments");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => new { x.SourceType, x.SourceId }).IsUnique();
+            entity.HasIndex(x => x.InvoiceTaxPostingId);
+            entity.Property(x => x.SourceType).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.SourceNumber).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.AdjustmentDate).HasColumnType("date");
+            entity.Property(x => x.Reason).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.TaxableAmount).HasPrecision(18, 2);
+            entity.Property(x => x.Cgst).HasPrecision(18, 2);
+            entity.Property(x => x.Sgst).HasPrecision(18, 2);
+            entity.Property(x => x.Igst).HasPrecision(18, 2);
+            entity.Property(x => x.PostedUtc).HasColumnType("datetime2");
+            entity.HasOne(x => x.Posting).WithMany()
+                .HasForeignKey(x => x.InvoiceTaxPostingId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.PostedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<InvoiceTaxAdjustmentLine>(entity =>
+        {
+            entity.ToTable("InvoiceTaxAdjustmentLines");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => new { x.InvoiceTaxAdjustmentId, x.SourceLineId })
+                .IsUnique();
+            entity.Property(x => x.TaxableAmount).HasPrecision(18, 2);
+            entity.Property(x => x.Cgst).HasPrecision(18, 2);
+            entity.Property(x => x.Sgst).HasPrecision(18, 2);
+            entity.Property(x => x.Igst).HasPrecision(18, 2);
+            entity.HasOne(x => x.Adjustment).WithMany(x => x.Lines)
+                .HasForeignKey(x => x.InvoiceTaxAdjustmentId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SupplierTdsWithholding>(entity =>
+        {
+            entity.ToTable("SupplierTdsWithholdings");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => x.PurchaseInvoiceId).IsUnique();
+            entity.HasIndex(x => x.InvoiceTaxPostingId).IsUnique();
+            entity.HasIndex(x => x.Reference).IsUnique();
+            entity.Property(x => x.DeductionDate).HasColumnType("date");
+            entity.Property(x => x.Reference).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Section).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.TaxableBase).HasPrecision(18, 2);
+            entity.Property(x => x.Rate).HasPrecision(7, 3);
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.PostedUtc).HasColumnType("datetime2");
+            entity.HasOne(x => x.Invoice).WithOne(x => x.Withholding)
+                .HasForeignKey<SupplierTdsWithholding>(x => x.PurchaseInvoiceId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.TaxPosting).WithMany()
+                .HasForeignKey(x => x.InvoiceTaxPostingId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.PostedByUserId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 

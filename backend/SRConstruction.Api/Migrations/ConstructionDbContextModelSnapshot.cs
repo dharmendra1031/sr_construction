@@ -294,6 +294,64 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 table.HasCheckConstraint("CK_BankStatementClosings_Balance", "[ClosingBalance] >= 0"));
         });
 
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.InvoiceTaxAdjustment", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
+            entity.Property<DateOnly>("AdjustmentDate").HasColumnType("date");
+            entity.Property<decimal>("Cgst").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+            entity.Property<decimal>("Igst").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+            entity.Property<int>("InvoiceTaxPostingId").HasColumnType("int");
+            entity.Property<int>("PostedByUserId").HasColumnType("int");
+            entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
+            entity.Property<string>("Reason").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+            entity.Property<decimal>("Sgst").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+            entity.Property<int>("SourceId").HasColumnType("int");
+            entity.Property<string>("SourceNumber").IsRequired().HasMaxLength(60).HasColumnType("nvarchar(60)");
+            entity.Property<string>("SourceType").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+            entity.Property<decimal>("TaxableAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+            entity.HasKey("Id");
+            entity.HasIndex("InvoiceTaxPostingId");
+            entity.HasIndex("PostedByUserId");
+            entity.HasIndex("SourceType", "SourceId").IsUnique();
+            entity.ToTable("InvoiceTaxAdjustments");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.InvoiceTaxAdjustmentLine", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
+            entity.Property<decimal>("Cgst").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+            entity.Property<decimal>("Igst").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+            entity.Property<int>("InvoiceTaxAdjustmentId").HasColumnType("int");
+            entity.Property<decimal>("Sgst").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+            entity.Property<int>("SourceLineId").HasColumnType("int");
+            entity.Property<decimal>("TaxableAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+            entity.HasKey("Id");
+            entity.HasIndex("InvoiceTaxAdjustmentId", "SourceLineId").IsUnique();
+            entity.ToTable("InvoiceTaxAdjustmentLines");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.SupplierTdsWithholding", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
+            entity.Property<decimal>("Amount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+            entity.Property<DateOnly>("DeductionDate").HasColumnType("date");
+            entity.Property<int>("InvoiceTaxPostingId").HasColumnType("int");
+            entity.Property<int>("PostedByUserId").HasColumnType("int");
+            entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
+            entity.Property<int>("PurchaseInvoiceId").HasColumnType("int");
+            entity.Property<decimal>("Rate").HasPrecision(7, 3).HasColumnType("decimal(7,3)");
+            entity.Property<string>("Reference").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+            entity.Property<string>("Section").IsRequired().HasMaxLength(60).HasColumnType("nvarchar(60)");
+            entity.Property<decimal>("TaxableBase").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+            entity.HasKey("Id");
+            entity.HasIndex("InvoiceTaxPostingId").IsUnique();
+            entity.HasIndex("PostedByUserId");
+            entity.HasIndex("PurchaseInvoiceId").IsUnique();
+            entity.HasIndex("Reference").IsUnique();
+            entity.ToTable("SupplierTdsWithholdings");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.InvoiceTaxPosting", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
@@ -686,6 +744,41 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .WithMany().HasForeignKey("RecordedByUserId")
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.Navigation("Account");
+        });
+
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.InvoiceTaxAdjustment", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("PostedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.InvoiceTaxPosting", "Posting")
+                .WithMany().HasForeignKey("InvoiceTaxPostingId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Posting");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.InvoiceTaxAdjustmentLine", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.InvoiceTaxAdjustment", "Adjustment")
+                .WithMany("Lines").HasForeignKey("InvoiceTaxAdjustmentId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Adjustment");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.SupplierTdsWithholding", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("PostedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.InvoiceTaxPosting", "TaxPosting")
+                .WithMany().HasForeignKey("InvoiceTaxPostingId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.PurchaseInvoice", "Invoice")
+                .WithOne("Withholding").HasForeignKey("SRConstruction.Api.Entities.SupplierTdsWithholding", "PurchaseInvoiceId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Invoice");
+            entity.Navigation("TaxPosting");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.InvoiceTaxPosting", entity =>
