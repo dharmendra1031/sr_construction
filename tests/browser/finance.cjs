@@ -904,6 +904,79 @@ async function main() {
       reference: "DUP-TDS-" + runId, complianceConfirmed: true
     })).status(), 409);
 
+    // P0 UX: a return/credit starts directly on its own register, using
+    // existing backend posting rules; decimal amounts must stay visible.
+    const uxPurchaseNumber = "UX-PUR-" + runId;
+    const uxPurchaseResponse = await post("/api/purchase-invoices", {
+      supplierId: supplier.id, siteId: site.id,
+      invoiceDate: date, invoiceNumber: uxPurchaseNumber,
+      lines: [{ materialId: material.id, quantity: 2, unitPrice: 123.45 }]
+    });
+    assert.equal(uxPurchaseResponse.status(), 201);
+    const uxPurchase = await uxPurchaseResponse.json();
+    assert.equal(uxPurchase.amount, 246.9);
+    assert.equal((await post("/api/purchase-invoices/" + uxPurchase.id +
+      "/receive", {})).status(), 201);
+
+    await open(page, "purchase", "Purchase Invoices");
+    await detail(page, uxPurchaseNumber);
+    const uxAmounts = await page.locator('[aria-label="Purchase invoice amounts"]').innerText();
+    assert.match(uxAmounts, /246\.90/);
+    assert.match(uxAmounts, /Supplier outstanding/);
+    await page.locator("#detailModal .btn-close").click();
+
+    await open(page, "purchaseReturns", "Purchase Returns");
+    await page.locator("#createButton").click();
+    await page.locator("#recordDrawer").waitFor({ state: "visible" });
+    await page.locator("#returnSourceSearch").fill(uxPurchaseNumber);
+    await page.locator("#returnSourceInvoice option[value='" + uxPurchase.id + "']")
+      .waitFor({ state: "attached" });
+    await page.locator("#returnSourceInvoice").selectOption(String(uxPurchase.id));
+    await page.locator("#returnSourceNext").click();
+    await page.locator("#returnLine").selectOption(String(uxPurchase.lines[0].id));
+    await fill(page, { quantity: 1, reason: "Returned after inspection" });
+    const uxReturned = await submit(page, "/api/purchase-returns");
+    assert.equal(uxReturned.amount, 123.45);
+    assert.equal((await request("/api/purchase-invoices/" + uxPurchase.id)).outstanding,
+      123.45);
+
+    const uxBillNumber = "UX-RA-" + runId;
+    const uxBillResponse = await post("/api/ra-bills", {
+      projectId: project.id, billNumber: uxBillNumber,
+      billDate: date, periodStart: date, periodEnd: date,
+      lines: [{ description: "Measured civil work", unit: "Sqm",
+        quantity: 1, rate: 321.75 }]
+    });
+    assert.equal(uxBillResponse.status(), 201);
+    const uxBill = await uxBillResponse.json();
+    assert.equal(uxBill.amount, 321.75);
+    assert.equal((await post("/api/ra-bills/" + uxBill.id + "/issue", {
+      customerId: customer.id, measurementVerified: true
+    })).status(), 201);
+
+    await open(page, "sales", "Sales Invoices / RA Bills");
+    await detail(page, uxBillNumber);
+    const salesAmounts = await page.locator('[aria-label="Sales invoice amounts"]').innerText();
+    assert.match(salesAmounts, /321\.75/);
+    assert.match(salesAmounts, /Still due/);
+    await page.locator("#detailModal .btn-close").click();
+
+    await open(page, "salesReturns", "Sales Credit Notes");
+    await page.locator("#createButton").click();
+    await page.locator("#returnSourceSearch").fill(uxBillNumber);
+    await page.locator("#returnSourceInvoice option[value='" + uxBill.id + "']")
+      .waitFor({ state: "attached" });
+    await page.locator("#returnSourceInvoice").selectOption(String(uxBill.id));
+    await page.locator("#returnSourceNext").click();
+    await fill(page, {
+      creditNumber: "UX-CN-" + runId, creditDate: date,
+      amount: 10.25, reason: "Corrected measurement"
+    });
+    const uxCredit = await submit(page, "/api/sales-credit-notes");
+    assert.equal(uxCredit.amount, 10.25);
+    assert.equal((await request("/api/ra-bills/" + uxBill.id)).openAmount, 311.5);
+    assert.equal((await request("/api/money-accounts/" + bank.id)).balance, 900);
+
     assert.deepEqual(pageErrors, []);
     process.stdout.write(
       "Financial Browser E2E PASS: purchase/stock, supplier payment/funding, RA issue, receipt, ledgers, posting safeguards, audited reversal and concurrent financial posting.\n");
