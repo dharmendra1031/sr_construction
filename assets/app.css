@@ -75,8 +75,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .toolbar-info{color:#8a98a5;font-size:11px}
 .table-responsive{overflow-x:auto}
 .data-table{width:100%;min-width:760px;margin:0;border-collapse:separate;border-spacing:0}
-.data-table th{padding:11px 16px;background:#fafbfd;border-bottom:1px solid var(--line);white-space:nowrap;color:#7d8a98;text-transform:uppercase;letter-spacing:.055em;font-size:10px;font-weight:700;cursor:pointer;user-select:none}
-.data-table th:hover{color:var(--ink)}
+.data-table th{padding:11px 16px;background:#fafbfd;border-bottom:1px solid var(--line);white-space:nowrap;color:#7d8a98;text-transform:uppercase;letter-spacing:.055em;font-size:10px;font-weight:700;cursor:default;user-select:text}
+.data-table th:hover{color:var(--muted)}
 .data-table th:last-child{cursor:default}
 .data-table td{padding:12px 16px;border-bottom:1px solid #edf0f2;vertical-align:middle;color:#364657;white-space:nowrap;font-size:12px}
 .data-table tbody tr:last-child td{border-bottom:0}
