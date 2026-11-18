@@ -111,6 +111,32 @@
     taxDetail(id) {
       return request("/api/invoice-tax-postings/" + id);
     },
+    taxAdjustmentSummary() {
+      return request("/api/invoice-tax-adjustments/summary");
+    },
+    taxAdjustments(taxPostingId) {
+      return request("/api/invoice-tax-adjustments?taxPostingId=" + taxPostingId);
+    },
+    postTaxAdjustment(body) {
+      return request("/api/invoice-tax-adjustments", { method: "POST", body });
+    },
+    taxCreditSources(documentType, documentId) {
+      const base = documentType === "Purchase"
+        ? "/api/purchase-returns?purchaseInvoiceId="
+        : "/api/sales-credit-notes?raBillId=";
+      return request(base + documentId + "&pageSize=100");
+    },
+    tdsWithholdings(purchaseInvoiceId) {
+      return request("/api/supplier-tds-withholdings?purchaseInvoiceId=" +
+        purchaseInvoiceId);
+    },
+    tdsSummary() {
+      return request("/api/supplier-tds-withholdings/summary");
+    },
+    postSupplierTds(body) {
+      return request("/api/supplier-tds-withholdings",
+        { method: "POST", body });
+    },
     bankSummary(bankAccountId) {
       return request("/api/bank-reconciliation/summary?bankAccountId=" + bankAccountId);
     },

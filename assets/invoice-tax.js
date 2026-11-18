@@ -30,9 +30,10 @@
     const result = panel.querySelector("#taxRows");
     result.textContent = "Loading tax register…";
     try {
-      const [summary, listing] = await Promise.all([
+      const [summary, listing, adjustments, withholding] = await Promise.all([
         api.taxSummary(filters),
-        api.list("taxRegister", { ...filters, page, pageSize: 20 })
+        api.list("taxRegister", { ...filters, page, pageSize: 20 }),
+        api.taxAdjustmentSummary(), api.tdsSummary()
       ]);
       if (token !== version || location.hash !== "#taxRegister") return;
       const rows = contract.mapList("taxRegister", listing).items;
@@ -46,8 +47,15 @@
         '<span>Purchase GST (ITC unverified) <strong>' + currency.format(summary.purchaseGst) + '</strong></span>' +
         '<span>RA output GST <strong>' + currency.format(summary.outputGst) + '</strong></span>' +
         '<span>Gross GST (not net payable) <strong>' + currency.format(summary.gstTotal) + '</strong></span>' +
-        '<span>Estimated TDS <strong>' + currency.format(summary.estimatedTds) +
-        '</strong></span></div>';
+        '<span>Estimated TDS <strong>' + currency.format(summary.estimatedTds) + '</strong></span>' +
+        '<span>All-time Purchase GST reductions <strong>' +
+        currency.format(adjustments.purchaseCgstReductions +
+          adjustments.purchaseSgstReductions + adjustments.purchaseIgstReductions) + '</strong></span>' +
+        '<span>All-time Output GST reductions <strong>' +
+        currency.format(adjustments.outputCgstReductions +
+          adjustments.outputSgstReductions + adjustments.outputIgstReductions) + '</strong></span>' +
+        '<span>TDS withheld, government deposit pending <strong>' +
+        currency.format(withholding.pendingGovernmentDeposit) + '</strong></span></div>';
       result.innerHTML =
         '<div class="table-responsive"><table class="table table-striped table-sm">' +
         '<thead><tr><th>Date</th><th>Invoice</th><th>Type</th><th class="text-end">Base</th>' +
@@ -117,6 +125,7 @@
   function resetPreview() {
     preview = null;
     panel.querySelector("#taxPreviewResult").textContent = "";
+    panel.querySelector("#taxActions").textContent = "";
     panel.querySelector("#taxPost").disabled = true;
   }
 
@@ -215,6 +224,9 @@
       '</div><p class="small text-secondary mt-2 mb-0">' +
       'This is a separate immutable tax register snapshot. Customer/supplier outstanding, payment allocation and ' +
       'statutory GST/TDS filing are not changed by this action.</p></div>';
+    panel.querySelector("#taxActions").textContent = "";
+    if (value.id)
+      root.SR_TAX_ACTIONS?.render(panel, value, loadRegister);
   }
 
   async function previewTax() {
@@ -301,7 +313,8 @@
         (isAdmin() ? '<button type="button" id="taxPost" class="btn btn-primary" disabled>Post approved tax</button>' : "") +
         '<button type="button" id="taxCancel" class="btn btn-outline-secondary">Cancel</button></div>' +
         '</form>' : "") +
-      '<div id="taxPreviewResult" class="mb-3"></div><div id="taxRows"></div></section>';
+      '<div id="taxPreviewResult" class="mb-3"></div><div id="taxActions"></div>' +
+      '<div id="taxRows"></div></section>';
     for (const id of ["taxType", "taxFrom", "taxTo"])
       panel.querySelector("#" + id).addEventListener("change", () => {
         page = 1;
