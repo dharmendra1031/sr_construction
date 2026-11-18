@@ -73,6 +73,7 @@ public sealed class PurchasePaymentsController(
             .Include(x => x.Lines).ThenInclude(x => x.Returns)
             .Include(x => x.Payments).ThenInclude(x => x.Reversal)
             .Include(x => x.Supplier)
+            .Include(x => x.Withholding)
             .FirstOrDefaultAsync(x => x.Id == request.PurchaseInvoiceId,
                 cancellationToken);
         if (invoice is null)
@@ -83,7 +84,9 @@ public sealed class PurchasePaymentsController(
         var total = invoice.Lines.Sum(x => decimal.Round(
             x.Quantity * x.UnitPrice, 2, MidpointRounding.AwayFromZero));
         var returned = invoice.Lines.Sum(x => x.Returns.Sum(r => r.Amount));
-        var remaining = total - returned - invoice.Payments.Where(x => x.Reversal == null).Sum(x => x.Amount);
+        var remaining = total - returned -
+            invoice.Payments.Where(x => x.Reversal == null).Sum(x => x.Amount) -
+            (invoice.Withholding?.Amount ?? 0m);
         if (request.Amount > remaining)
             return Conflict("Payment exceeds outstanding supplier amount.");
 
@@ -144,6 +147,7 @@ public sealed class PurchasePaymentsController(
             .Where(x => ids.Contains(x.SupplierId) && x.Receipt != null)
             .Include(x => x.Lines).ThenInclude(x => x.Returns)
             .Include(x => x.Payments).ThenInclude(x => x.Reversal)
+            .Include(x => x.Withholding)
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
@@ -155,17 +159,19 @@ public sealed class PurchasePaymentsController(
                         MidpointRounding.AwayFromZero))),
                 Returned = x.Sum(inv => inv.Lines.Sum(line =>
                     line.Returns.Sum(ret => ret.Amount))),
-                Paid = x.Sum(inv => inv.Payments.Where(pay => pay.Reversal == null).Sum(pay => pay.Amount))
+                Paid = x.Sum(inv => inv.Payments.Where(pay => pay.Reversal == null).Sum(pay => pay.Amount)),
+                WithheldTds = x.Sum(inv => inv.Withholding == null ? 0m : inv.Withholding.Amount)
             });
         var rows = suppliers.Select(supplier =>
         {
             totals.TryGetValue(supplier.Id, out var amount);
             var billed = amount?.Invoiced ?? 0;
             var paid = amount?.Paid ?? 0;
+            var tds = amount?.WithheldTds ?? 0;
             return new SupplierOutstandingResponse(
                 supplier.Id, supplier.Code, supplier.Name,
                 billed - (amount?.Returned ?? 0), paid,
-                billed - (amount?.Returned ?? 0) - paid);
+                billed - (amount?.Returned ?? 0) - paid - tds, tds);
         }).ToList();
 
         return Ok(new PagedResult<SupplierOutstandingResponse>(

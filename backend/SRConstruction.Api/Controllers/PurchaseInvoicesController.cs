@@ -218,6 +218,7 @@ public sealed class PurchaseInvoicesController(
         query.AsSplitQuery().Include(x => x.Payments).ThenInclude(x => x.Reversal)
             .Include(x => x.Lines).ThenInclude(x => x.Returns)
             .Include(x => x.Receipt)
+            .Include(x => x.Withholding)
             .Include(x => x.Supplier)
             .Include(x => x.Site).ThenInclude(x => x.Project)
             .Include(x => x.Lines).ThenInclude(x => x.Material);
@@ -243,7 +244,8 @@ public sealed class PurchaseInvoicesController(
             lines.Sum(x => x.Amount), invoice.CreatedUtc, lines,
             invoice.Receipt is null ? null :
                 lines.Sum(x => x.Amount) - returnedAmount -
-                    invoice.Payments.Where(x => x.Reversal == null).Sum(x => x.Amount),
+                    invoice.Payments.Where(x => x.Reversal == null).Sum(x => x.Amount) -
+                    (invoice.Withholding?.Amount ?? 0m),
             returnedAmount);
     }
 }
