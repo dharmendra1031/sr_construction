@@ -85,6 +85,8 @@ public sealed class SalesCreditNotesController(
                 cancellationToken);
         if (issue is null)
             return Conflict("An RA bill must be issued before credit can be recorded.");
+        if (request.CreditDate < issue.RaBill.BillDate)
+            return Conflict("Credit date cannot precede the original RA invoice date.");
 
         var previousCredits = issue.CreditNotes.Sum(x => x.Amount);
         var received = issue.Receipts.Where(x => x.Reversal is null)
