@@ -758,6 +758,75 @@ async function showRaIssueForm(bill) {
   } catch(error){fields.textContent=error.message;submit.disabled=true;}
 }
 
+async function showReturnSourcePicker(page) {
+  if(!["purchaseReturns","salesReturns"].includes(page) ||
+     state.page!==page || state.user?.role!=="Admin")return;
+  const purchase=page==="purchaseReturns", source=purchase?"purchase":"sales";
+  state.returnInvoiceId=null;
+  state.creditRaId=null;
+  document.getElementById("recordDrawerGroup").textContent=purchase?"Purchase Return":"Sales Return";
+  document.getElementById("recordDrawerTitle").textContent=purchase?"Return material":"New sales credit note";
+  document.querySelector(".form-preview-message").textContent=
+    "Select a posted invoice. Existing return/credit validations and posting rules apply.";
+  const fields=document.getElementById("recordFormFields");
+  fields.innerHTML='<div class="col-12"><label for="returnSourceSearch" class="form-label">Search invoice or party</label>' +
+    '<input id="returnSourceSearch" type="search" maxlength="100" class="form-control" autocomplete="off" placeholder="Invoice number"></div>' +
+    '<div class="col-12"><label for="returnSourceInvoice" class="form-label">Eligible invoice</label>' +
+    '<select id="returnSourceInvoice" class="form-select" required></select></div>' +
+    '<p id="returnSourceStatus" class="small text-secondary" role="status" aria-live="polite"></p>' +
+    '<div class="col-12"><button type="button" class="btn btn-outline-primary" id="returnSourceNext" disabled>Continue to return</button></div>';
+  const form=document.getElementById("recordForm");
+  form.reset();
+  form.querySelector('[type="submit"]').disabled=true;
+  const search=fields.querySelector("#returnSourceSearch");
+  const select=fields.querySelector("#returnSourceInvoice");
+  const notice=fields.querySelector("#returnSourceStatus");
+  const next=fields.querySelector("#returnSourceNext");
+  let rows=new Map(),version=0,debounce;
+  async function load(){
+    const current=++version;
+    next.disabled=true;
+    select.innerHTML='<option value="">Loading…</option>';
+    notice.textContent="Searching posted invoices…";
+    try{
+      const result=await api.list(source,{
+        page:1,pageSize:100,search:search.value.trim()
+      });
+      if(current!==version||state.page!==page||!fields.isConnected)return;
+      const eligible=contract.mapList(source,result).items.filter(row=>
+        purchase?row.status==="Received" &&
+          row.lines.some(line=>(line.returnableQuantity??line.quantity)>0)
+          :row.status==="Issued" && row.balance>0);
+      rows=new Map(eligible.map(row=>[row.id,row]));
+      select.innerHTML='<option value="">Select invoice</option>' +
+        eligible.map(row=>'<option value="'+row.id+'">'+e(row.number+" · "+
+          (purchase?row.supplier:row.customer)+" · Due "+money.format(row.balance??0))+
+          '</option>').join("");
+      notice.textContent=eligible.length
+        ? "Select an invoice; search by number for older records."
+        : "No eligible invoice found. Search by invoice number.";
+      next.disabled=!eligible.length;
+    }catch(error){
+      if(current!==version)return;
+      rows=new Map();
+      select.innerHTML='<option value="">No invoices loaded</option>';
+      notice.textContent=error.message;
+    }
+  }
+  search.addEventListener("input",()=>{
+    clearTimeout(debounce);
+    debounce=setTimeout(load,300);
+  });
+  next.addEventListener("click",()=>{
+    const row=rows.get(Number(select.value));
+    if(!row){notice.textContent="Select an eligible invoice first.";return;}
+    if(purchase)showPurchaseReturnForm(row);
+    else showSalesCreditForm(row);
+  });
+  drawer.show();
+  await load();
+}
+
 function showSalesCreditForm(bill) {
   if(!["sales","salesReturns"].includes(state.page) || state.user?.role!=="Admin" ||
      bill.status!=="Issued" || !(bill.balance>0))return;
