@@ -206,3 +206,20 @@ test("GST/TDS tax register only uses real records and explicit preview", () => {
   assert.match(script, /newPosting\(selected\)/);
   assert.equal(contract.routes.taxRegister, "/api/invoice-tax-postings");
 });
+
+test("GST credit note and supplier TDS use distinct verified posting forms", () => {
+  const script = fs.readFileSync(path.join(root, "assets/tax-actions.js"), "utf8");
+  const client = fs.readFileSync(path.join(root, "assets/api-client.js"), "utf8");
+  const invoice = fs.readFileSync(path.join(root, "assets/invoice-tax.js"), "utf8");
+  assert.doesNotThrow(() => new vm.Script(script));
+  assert.match(script, /recipientItcChecked/);
+  assert.match(script, /supplierCreditNoteNumber/);
+  assert.match(script, /postSupplierTds/);
+  assert.match(script, /postTaxAdjustment/);
+  assert.match(script, /government deposit remains pending/i);
+  assert.match(invoice, /SR_TAX_ACTIONS/);
+  assert.match(client, /invoice-tax-adjustments/);
+  assert.match(client, /supplier-tds-withholdings/);
+  assert.match(SR_DATA.screens.outstanding.columns.map(x => x.key).join(","), /tds/);
+  assert.match(SR_DATA.screens.supplierOutstanding.columns.map(x => x.key).join(","), /tds/);
+});
