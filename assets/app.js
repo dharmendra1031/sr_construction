@@ -611,7 +611,29 @@ async function showOpeningForm() {
     ]);
     if(state.page!=="opening")return;
     fields.innerHTML=`<div class="col-12"><label class="form-label" for="field_siteId">Construction site</label><select class="form-select" name="siteId" id="field_siteId" required><option value="">Select site</option>${sites.map(x=>`<option value="${x.id}">${e(x.projectName)} / ${e(x.name)}</option>`).join("")}</select></div><div class="col-12"><label class="form-label" for="field_materialId">Material</label><select class="form-select" name="materialId" id="field_materialId" required><option value="">Select material</option>${materials.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)} (${e(x.unit)})</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="field_quantity">Opening quantity</label><input class="form-control" type="number" name="quantity" id="field_quantity" min="0.001" max="1000000" step="0.001" required></div><div class="col-sm-6"><label class="form-label" for="field_unitCost">Unit cost (₹)</label><input class="form-control" type="number" name="unitCost" id="field_unitCost" min="0" max="1000000" step="0.01" required></div>`;
-    document.getElementById("recordForm").reset();
+    const form=document.getElementById("recordForm");
+    form.reset();
+    fields.insertAdjacentHTML("beforeend",
+      '<p class="col-12 small fw-semibold mb-0" id="openingStockPreview" role="status" aria-live="polite">Enter quantity and unit cost to preview opening value.</p>');
+    function previewOpening(){
+      const qty=Number(form.elements.namedItem("quantity").value);
+      const cost=Number(form.elements.namedItem("unitCost").value);
+      const material=materials.find(item=>
+        item.id===Number(form.elements.namedItem("materialId").value));
+      const label=fields.querySelector("#openingStockPreview");
+      if(!form.elements.namedItem("quantity").value||
+         !form.elements.namedItem("unitCost").value||
+         !form.elements.namedItem("quantity").checkValidity()||
+         !form.elements.namedItem("unitCost").checkValidity()){
+        label.textContent="Enter valid quantity and unit cost to preview opening value.";
+        return;
+      }
+      label.textContent="Opening: "+number.format(qty)+" "+(material?.unit||"units")+
+        " × "+money.format(cost)+" = "+money.format(Math.round(qty*cost*100)/100);
+    }
+    for(const name of ["quantity","unitCost","materialId"])
+      form.elements.namedItem(name).addEventListener(
+        name==="materialId"?"change":"input",previewOpening);
     if(!sites.length||!materials.length){
       fields.insertAdjacentHTML("beforeend",'<p class="text-danger small">Create active sites and materials before posting.</p>');
     }
@@ -648,13 +670,38 @@ async function showStockForm() {
     fields.innerHTML=`<div class="col-12"><label class="form-label" for="field_siteId">Construction site</label><select class="form-select" id="field_siteId" name="siteId" required><option value="">Select site</option>${sites.map(x=>`<option value="${x.id}">${e(x.projectName)} / ${e(x.name)}</option>`).join("")}</select></div><div class="col-12"><label class="form-label" for="field_materialId">Material</label><select class="form-select" id="field_materialId" name="materialId" required><option value="">Select material</option>${materials.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)} (${e(x.unit)})</option>`).join("")}</select></div><p class="small text-secondary mb-0" id="stockAvailable" aria-live="polite">Select site and material to view available stock.</p>${page==="adjustment"?'<div class="col-sm-6"><label class="form-label" for="field_physicalQuantity">Verified physical quantity</label><input class="form-control" type="number" name="physicalQuantity" id="field_physicalQuantity" min="0" max="1000000" step="0.001" required></div><div class="col-12"><label class="form-label" for="field_reason">Adjustment reason</label><input class="form-control" name="reason" id="field_reason" maxlength="200" required></div>':'<div class="col-sm-6"><label class="form-label" for="field_quantity">Issue quantity</label><input class="form-control" type="number" name="quantity" id="field_quantity" min="0.001" max="1000000" step="0.001" required></div><div class="col-12"><label class="form-label" for="field_workFront">Work front</label><input class="form-control" name="workFront" id="field_workFront" maxlength="150" required></div><div class="col-12"><label class="form-label" for="field_issuedTo">Received by</label><input class="form-control" name="issuedTo" id="field_issuedTo" maxlength="120" required></div>'}`;
     const form=document.getElementById("recordForm");
     form.reset();
-    let checkVersion=0;
+    let checkVersion=0, stock=null;
+    const quantity=form.elements.namedItem(page==="adjustment"?"physicalQuantity":"quantity");
+    const label=fields.querySelector("#stockAvailable");
+    function previewStock(){
+      if(!stock)return;
+      const entered=quantity.value;
+      if(!entered){
+        label.textContent="Book stock: "+number.format(stock.qty)+" "+stock.unit+
+          ". Enter quantity to preview the posting.";
+        submit.disabled=false;
+        return;
+      }
+      const qty=Number(entered);
+      if(!quantity.checkValidity()||!Number.isFinite(qty)){
+        label.textContent="Enter a valid quantity.";
+        submit.disabled=true;
+        return;
+      }
+      const delta=page==="adjustment"?qty-stock.qty:-qty;
+      label.textContent="Book: "+number.format(stock.qty)+" "+stock.unit+
+        " · "+(page==="adjustment"?"Physical: ":"Issue: ")+
+        number.format(qty)+" · "+(page==="adjustment"?"Difference: ":"Remaining: ")+
+        number.format(page==="adjustment"?delta:stock.qty-qty)+" "+stock.unit;
+      submit.disabled=page==="siteIssues"&&qty>stock.qty;
+      if(submit.disabled)label.textContent+=" · Insufficient site stock.";
+    }
     async function checkBalance() {
       const version=++checkVersion;
       submit.disabled=true;
+      stock=null;
       const siteId=Number(form.elements.namedItem("siteId").value);
       const materialId=Number(form.elements.namedItem("materialId").value);
-      const label=document.getElementById("stockAvailable");
       if(!siteId||!materialId){
         label.textContent="Select site and material to view available stock.";
         return;
@@ -668,8 +715,8 @@ async function showStockForm() {
           return;
         }
         const item=response.items[0];
-        label.textContent="Available: "+number.format(item.quantity)+" "+item.unit;
-        submit.disabled=false;
+        stock={qty:Number(item.quantity),unit:item.unit};
+        previewStock();
       } catch(error) {
         if(version!==checkVersion)return;
         label.textContent=error.message;
@@ -677,6 +724,7 @@ async function showStockForm() {
     }
     form.elements.namedItem("siteId").addEventListener("change",checkBalance);
     form.elements.namedItem("materialId").addEventListener("change",checkBalance);
+    quantity.addEventListener("input",previewStock);
     if(!sites.length||!materials.length)
       fields.insertAdjacentHTML("beforeend",'<p class="text-danger small">Create active sites and materials first.</p>');
   } catch(error) {
