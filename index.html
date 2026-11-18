@@ -54,7 +54,7 @@
     <div class="mobile-scrim" id="menuScrim"></div>
     <div class="main-shell">
       <header class="topbar">
-        <button class="icon-button d-lg-none" id="openMenu" type="button" aria-label="Open navigation">
+        <button class="icon-button d-lg-none" id="openMenu" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
           <i class="bi bi-list"></i>
         </button>
         <div class="topbar-location" id="topbarLocation">Workspace / Overview</div>
@@ -89,6 +89,7 @@
     <div class="offcanvas-body drawer-body">
       <form id="recordForm">
         <div id="recordFormFields" class="row g-3"></div>
+        <p id="recordFormError" class="text-danger small mt-3 mb-0" role="alert" tabindex="-1"></p>
         <p class="form-preview-message"><i class="bi bi-info-circle"></i> Master changes are saved to SQL Server.</p>
         <div class="drawer-actions">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="offcanvas">Cancel</button>
