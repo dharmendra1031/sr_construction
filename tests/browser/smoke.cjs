@@ -102,6 +102,14 @@ async function run() {
     assert.equal((await duplicate).status(), 409);
     await page.locator("#recordFormError").getByText("Project code already exists.").waitFor();
     assert.equal(await page.locator('#recordForm [name="name"]').inputValue(), "Conflicting project");
+    page.once("dialog", async dialog => {
+      assert.match(dialog.message(), /Discard unsaved changes/);
+      await dialog.dismiss();
+    });
+    await page.locator('#recordDrawer [data-bs-dismiss="offcanvas"]').last().click();
+    await page.locator("#recordDrawer").waitFor({ state: "visible" });
+    assert.equal(await page.locator('#recordForm [name="name"]').inputValue(), "Conflicting project");
+    page.once("dialog", dialog => dialog.accept());
     await page.locator('#recordDrawer [data-bs-dismiss="offcanvas"]').last().click();
     await page.locator("#recordDrawer").waitFor({ state: "hidden" });
 

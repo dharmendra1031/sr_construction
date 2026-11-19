@@ -179,6 +179,7 @@ async function main() {
     await page.locator('#recordForm [name="quantity"]').fill("2.125");
     await page.locator('#recordForm [name="unitCost"]').fill("12.50");
     await page.locator("#openingStockPreview").getByText(/26\.56/).waitFor();
+    page.once("dialog", dialog => dialog.accept());
     await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
     await page.locator("#recordDrawer").waitFor({ state:"hidden" });
 
@@ -232,6 +233,7 @@ async function main() {
     await page.locator("#stockAvailable").getByText("Book stock: 10 " + unit.code).waitFor();
     await page.locator('#recordForm [name="physicalQuantity"]').fill("8.125");
     await page.locator("#stockAvailable").getByText(/Difference: -1\.875/).waitFor();
+    page.once("dialog", dialog => dialog.accept());
     await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
     await page.locator("#recordDrawer").waitFor({ state:"hidden" });
 
@@ -245,6 +247,7 @@ async function main() {
     await page.locator('#recordForm [name="quantity"]').fill("99");
     await page.locator("#stockAvailable").getByText(/Insufficient site stock/).waitFor();
     assert.equal(await page.locator('#recordForm button[type="submit"]').isDisabled(),true);
+    page.once("dialog", dialog => dialog.accept());
     await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
     await page.locator("#recordDrawer").waitFor({ state:"hidden" });
 
