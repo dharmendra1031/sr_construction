@@ -1024,7 +1024,8 @@ async function showMoneyTransferForm(account) {
   const page=state.page;
   if(!["cash","bank","moneyTransfers"].includes(page) ||
      !["Admin","Accountant"].includes(state.user?.role) ||
-     account.status!=="Active" || account.balance<=0)return;
+     (account.status ? account.status!=="Active" : !account.isActive) ||
+     account.balance<=0)return;
   state.transferFromAccountId=account.id;
   document.getElementById("recordDrawerGroup").textContent="Accounts";
   document.getElementById("recordDrawerTitle").textContent="Internal account transfer";
