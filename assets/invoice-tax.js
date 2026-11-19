@@ -126,7 +126,8 @@
     preview = null;
     panel.querySelector("#taxPreviewResult").textContent = "";
     panel.querySelector("#taxActions").textContent = "";
-    panel.querySelector("#taxPost").disabled = true;
+    const postButton = panel.querySelector("#taxPost");
+    if (postButton) postButton.disabled = true;
   }
 
   async function findInvoices() {
@@ -236,7 +237,8 @@
       const tax = await api.previewTax(data);
       preview = JSON.stringify(data);
       showTaxResult(tax, "Tax calculation preview");
-      panel.querySelector("#taxPost").disabled = !isAdmin();
+      const postButton = panel.querySelector("#taxPost");
+      if (postButton) postButton.disabled = !isAdmin();
     } catch (error) {
       resetPreview();
       message(error.message, true);

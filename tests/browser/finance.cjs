@@ -239,6 +239,11 @@ async function main() {
 
     await open(page, "purchasePayments", "Purchase Payments");
     await detail(page, invoiceNumber);
+    // Cancelled correction must not hijack the next funding operation.
+    await nextAction(page, "reverseSupplierPayment");
+    await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
+    await page.locator("#recordDrawer").waitFor({ state: "hidden" });
+    await detail(page, invoiceNumber);
     await nextAction(page, "allocateSupplierPayment");
     const accountValue = await page.locator('#recordForm [name="moneyAccountId"] option')
       .filter({ hasText: bankCode }).getAttribute("value");
@@ -383,6 +388,42 @@ async function main() {
     assert.equal(loginAccountant.status(), 200);
     const accountantToken = (await loginAccountant.json()).accessToken;
     assert.equal((await post(reversalUrl, correction, accountantToken)).status(), 403);
+
+    // Accountant can calculate and review tax without an Admin-only post button.
+    const accountantPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const accountantErrors = [];
+    accountantPage.on("pageerror", error => accountantErrors.push(error.message));
+    try {
+      await accountantPage.goto(browserUrl, { waitUntil: "domcontentloaded" });
+      await accountantPage.locator("#loginEmail").fill(accountantEmail);
+      await accountantPage.locator("#loginPassword").fill(accountantPassword);
+      await accountantPage.locator("#loginButton").click();
+      await accountantPage.locator("#appShell").waitFor({ state: "visible" });
+      await accountantPage.locator('#primaryNav a[href="#taxRegister"]').click();
+      await accountantPage.locator("#taxNew").click();
+      await accountantPage.locator("#taxForm").waitFor({ state: "visible" });
+      assert.equal(await accountantPage.locator("#taxPost").count(), 0);
+      await accountantPage.locator('#taxForm [name="search"]').fill(invoiceNumber);
+      await accountantPage.locator("#taxFind").click();
+      await accountantPage.locator("#taxInvoice").selectOption(String(invoice.id));
+      await accountantPage.locator('#taxForm [name="sellerStateCode"]').fill("09");
+      await accountantPage.locator('#taxForm [name="placeOfSupplyStateCode"]').fill("09");
+      await accountantPage.locator('#taxForm [name="taxMode"]').selectOption("IntraState");
+      await accountantPage.locator('#taxForm [name="sellerGstin"]').fill("09ABCDE1234F1Z5");
+      await accountantPage.locator('#taxForm [name="hsnSac"]').fill("252329");
+      await accountantPage.locator('#taxForm [name="gstRate"]').fill("18");
+      await accountantPage.locator('#taxForm [name="complianceConfirmed"]').check();
+      const accountantPreview = accountantPage.waitForResponse(response =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === "/api/invoice-tax-postings/preview");
+      await accountantPage.locator("#taxPreview").click();
+      assert.equal((await accountantPreview).status(), 200);
+      await accountantPage.locator("#taxPreviewResult").getByText("Tax calculation preview").waitFor();
+      assert.equal(await accountantPage.locator("#taxPost").count(), 0);
+      assert.deepEqual(accountantErrors, []);
+    } finally {
+      await accountantPage.close();
+    }
 
     const transfer = (fromAccountId, toAccountId, reference) =>
       post("/api/money-transfers", {
@@ -1050,6 +1091,32 @@ async function main() {
     await page.locator(".page-title").getByText("Customer Billing Statement").waitFor();
     await page.waitForFunction(id=>
       document.querySelector("#ledgerParty")?.value===String(id),customer.id);
+
+    // Project selection must actually refresh both history registers.
+    for (const [route, title, endpoint] of [
+      ["purchaseHistory", "Purchase History", "/api/purchase-history"],
+      ["salesHistory", "Sales History", "/api/sales-history"]
+    ]) {
+      await open(page, route, title);
+      await page.locator("#activeProject").selectOption("");
+      const filteredRequest = page.waitForResponse(response =>
+        response.request().method() === "GET" &&
+        new URL(response.url()).pathname === endpoint &&
+        new URL(response.url()).searchParams.get("projectId") === String(project.id));
+      await page.locator("#activeProject").selectOption(String(project.id));
+      assert.equal((await filteredRequest).status(), 200);
+    }
+
+    // Revoked session during an open draft must dismiss modal backdrops and explain the loss.
+    await open(page, "projects", "Projects");
+    await page.locator("#createButton").click();
+    await page.locator('#recordForm [name="code"]').fill("UNSAVED-" + runId);
+    assert.equal((await post("/api/auth/logout", {})).status(), 204);
+    await page.evaluate(() => window.SR_API.list("projects", { page: 1, pageSize: 20 }).catch(() => {}));
+    await page.locator("#loginError").getByText(/Session expired/).waitFor();
+    await page.locator("#recordDrawer").waitFor({ state: "hidden" });
+    await page.locator(".offcanvas-backdrop").waitFor({ state: "detached" });
+    assert.equal(await page.locator("#appShell").isHidden(), true);
 
     assert.deepEqual(pageErrors, []);
     process.stdout.write(

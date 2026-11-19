@@ -47,7 +47,7 @@ function list() {
   const filters=["purchase","supplierOutstanding","sales","salesHistory","purchaseHistory","salesReturns","outstanding"].includes(state.page)
     ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="purchase"?"Invoice no. or supplier":["sales","salesHistory"].includes(state.page)?"RA bill no. or project or customer":state.page==="purchaseHistory"?"Invoice, supplier or material":state.page==="salesReturns"?"Credit or RA bill":state.page==="outstanding"?"Party name or code":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="purchase"?"Draft and received invoices":state.page==="sales"?"Draft/issued RA bills and receipts — pre-tax":state.page==="salesHistory"?"Issued RA bills; credits and receipts adjust outstanding":state.page==="purchaseHistory"?"Received material lines only · returns netted":state.page==="salesReturns"?"Pre-tax credit adjustments only":state.page==="outstanding"?"Consolidated party balances · pre-tax/recorded":"Received invoices less recorded payments"}</span>`
     : report
-    ? `<span class="text-secondary small">${({opening:"Posted opening entries — one per site and material",valuation:"Current stock after adjustments and issues — opening unit cost",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",customerLedger:"Customer: "+state.ledgerCustomerName+" · bills less credits and collected receipts",supplierLedger:"Supplier: "+state.ledgerSupplierName+" · received purchases, returns and recorded payments",dayBook:"Only funded Cash/Bank movements; not full GL or bank reconciliation",purchasePayments:"Supplier payments — Unallocated records have no Cash/Bank funding",moneyTransfers:"Only internal account transfers — no external reconciliation",customerReceipts:"Receipts and audited reversals · no bank refund is initiated",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
+    ? `<span class="text-secondary small">${({opening:"Posted opening entries — one per site and material",valuation:"Current stock after movements; weighted-average cost includes opening stock, purchases and returns",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",customerLedger:"Customer: "+state.ledgerCustomerName+" · bills less credits and collected receipts",supplierLedger:"Supplier: "+state.ledgerSupplierName+" · received purchases, returns and recorded payments",dayBook:"Only funded Cash/Bank movements; not full GL or bank reconciliation",purchasePayments:"Supplier payments — Unallocated records have no Cash/Bank funding",moneyTransfers:"Only internal account transfers — no external reconciliation",customerReceipts:"Receipts and audited reversals · no bank refund is initiated",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
     : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="Inactive" ${state.status==="Inactive"?"selected":""}>Inactive</option></select>`;
   const outstandingFilter=state.page==="outstanding"
     ? `<label class="small text-secondary">Party type <select class="form-select form-select-sm" id="outstandingType"><option value="All" ${state.outstandingType==="All"?"selected":""}>All</option><option value="Customer" ${state.outstandingType==="Customer"?"selected":""}>Customers</option><option value="Supplier" ${state.outstandingType==="Supplier"?"selected":""}>Suppliers</option></select></label>`
@@ -151,7 +151,7 @@ async function populateDayBookAccounts(){
 }
 function compact(n){return n>=10000000?`₹${(n/10000000).toFixed(2)} Cr`:n>=100000?`₹${(n/100000).toFixed(2)} L`:money.format(n)}
 function overview() {
-  content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">Operations workspace</div><h1 class="page-title">Construction Overview</h1><p class="page-subtitle">Project masters and site-wise inventory records.</p></div></div><section class="panel p-4"><h2 class="h6 mb-3">Available modules</h2><div class="d-flex flex-wrap gap-2"><a href="#projects" class="btn btn-outline-primary">Projects</a><a href="#sites" class="btn btn-outline-primary">Construction Sites</a><a href="#items" class="btn btn-outline-primary">Material Master</a><a href="#suppliers" class="btn btn-outline-primary">Suppliers</a><a href="#opening" class="btn btn-outline-primary">Opening Stock</a><a href="#adjustment" class="btn btn-outline-primary">Stock Adjustment</a><a href="#siteIssues" class="btn btn-outline-primary">Site Issues</a><a href="#valuation" class="btn btn-outline-primary">Stock Balance</a><a href="#purchase" class="btn btn-outline-primary">Purchase Invoices</a><a href="#purchaseReturns" class="btn btn-outline-primary">Purchase Returns</a><a href="#purchasePayments" class="btn btn-outline-primary">Payments</a><a href="#supplierOutstanding" class="btn btn-outline-primary">Supplier Outstanding</a><a href="#sales" class="btn btn-outline-primary">RA Bills</a><a href="#salesHistory" class="btn btn-outline-primary">Sales History</a><a href="#salesReturns" class="btn btn-outline-primary">Sales Credit Notes</a><a href="#customerReceipts" class="btn btn-outline-primary">Customer Receipts</a><a href="#cash" class="btn btn-outline-primary">Cash Accounts</a><a href="#bank" class="btn btn-outline-primary">Bank Accounts</a><a href="#moneyTransfers" class="btn btn-outline-primary">Internal Transfers</a><a href="#customers" class="btn btn-outline-primary">Customer Statements</a><a href="#suppliers" class="btn btn-outline-primary">Supplier Statements</a><a href="#dayBook" class="btn btn-outline-primary">Cash/Bank Day Book</a></div><p class="text-secondary small mt-3 mb-0">Stock, purchasing, RA billing and opening cash/bank accounts are available. Internal transfers are recorded; customer receipts, supplier payment funding and bank reconciliation are recorded.</p></section>`;
+  content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">Operations workspace</div><h1 class="page-title">Construction Overview</h1><p class="page-subtitle">Project masters and site-wise inventory records.</p></div></div><section class="panel p-4"><h2 class="h6 mb-3">Available modules</h2><div class="d-flex flex-wrap gap-2"><a href="#projects" class="btn btn-outline-primary">Projects</a><a href="#sites" class="btn btn-outline-primary">Construction Sites</a><a href="#items" class="btn btn-outline-primary">Material Master</a><a href="#suppliers" class="btn btn-outline-primary">Suppliers</a><a href="#opening" class="btn btn-outline-primary">Opening Stock</a><a href="#adjustment" class="btn btn-outline-primary">Stock Adjustment</a><a href="#siteIssues" class="btn btn-outline-primary">Site Issues</a><a href="#valuation" class="btn btn-outline-primary">Stock Balance</a><a href="#purchase" class="btn btn-outline-primary">Purchase Invoices</a><a href="#purchaseReturns" class="btn btn-outline-primary">Purchase Returns</a><a href="#purchasePayments" class="btn btn-outline-primary">Payments</a><a href="#supplierOutstanding" class="btn btn-outline-primary">Supplier Outstanding</a><a href="#sales" class="btn btn-outline-primary">RA Bills</a><a href="#salesHistory" class="btn btn-outline-primary">Sales History</a><a href="#salesReturns" class="btn btn-outline-primary">Sales Credit Notes</a><a href="#customerReceipts" class="btn btn-outline-primary">Customer Receipts</a><a href="#cash" class="btn btn-outline-primary">Cash Accounts</a><a href="#bank" class="btn btn-outline-primary">Bank Accounts</a><a href="#moneyTransfers" class="btn btn-outline-primary">Internal Transfers</a><a href="#customerLedger" class="btn btn-outline-primary">Customer Statements</a><a href="#supplierLedger" class="btn btn-outline-primary">Supplier Statements</a><a href="#dayBook" class="btn btn-outline-primary">Cash/Bank Day Book</a></div><p class="text-secondary small mt-3 mb-0">Stock, purchasing, RA billing and opening cash/bank accounts are available. Internal transfers are recorded; customer receipts, supplier payment funding and bank reconciliation are recorded.</p></section>`;
 }
 function details(r,s) {
   document.getElementById("detailModalTitle").textContent=s.title;
@@ -493,13 +493,27 @@ function canEdit(page) {
   return roles[page]?.includes(state.user?.role)||false;
 }
 
-function showLogin() {
+function resetFormContext() {
+  for(const key of ["editId","paymentInvoiceId","returnInvoiceId","issueRaId","creditRaId","transferFromAccountId","collectRaId","allocatePaymentId","reverseReceiptId","reverseSupplierPaymentId"])
+    state[key]=null;
+}
+function showLogin(message="") {
   requestVersion++;
-  state.user=null;state.projects=[];state.project="";state.total=0;state.paymentInvoiceId=null;state.returnInvoiceId=null;state.issueRaId=null;state.creditRaId=null;state.ledgerCustomerId=null;state.ledgerCustomerName="";state.transferFromAccountId=null;state.collectRaId=null;state.allocatePaymentId=null;state.ledgerSupplierId=null;state.ledgerSupplierName="";
+  drawer.hide();
+  modal.hide();
+  resetFormContext();
+  state.user=null;state.projects=[];state.project="";state.total=0;
+  state.ledgerCustomerId=null;state.ledgerCustomerName="";
+  state.ledgerSupplierId=null;state.ledgerSupplierName="";
+  state.query="";state.status="";state.historyFrom="";state.historyTo="";
+  state.outstandingType="All";state.dayBookAccountId="";state.current=1;
+  state.error="";state.loading=false;
   Object.values(screens).forEach(screen=>{screen.rows=[]});
   document.getElementById("appShell").hidden=true;
   document.getElementById("loginView").hidden=false;
   document.getElementById("loginPassword").value="";
+  document.getElementById("loginError").textContent=message;
+  document.getElementById("loginEmail").focus();
 }
 
 async function refreshProjects() {
@@ -574,7 +588,7 @@ document.getElementById("loginForm").addEventListener("submit",async event=>{
   } catch(error){errorBox.textContent=error.message;}
   finally{button.disabled=false;}
 });
-api.onUnauthorized=showLogin;
+api.onUnauthorized=()=>showLogin("Session expired. Sign in again; unsaved changes were not saved.");
 document.getElementById("logoutButton").addEventListener("click",async()=>{
   try{await api.logout();}catch(error){toast(error.message);}
   finally{showLogin();}
@@ -1333,11 +1347,12 @@ document.addEventListener("keydown",event=>{
   }
 });
 window.addEventListener("resize",syncMenuAccess);
+document.getElementById("recordDrawer").addEventListener("hidden.bs.offcanvas",resetFormContext);
 document.getElementById("recordDrawer").addEventListener("show.bs.offcanvas",()=>{
   document.getElementById("recordFormError").textContent="";
 });
 document.getElementById("helpButton").addEventListener("click",()=>toast("Purchase, RA billing, customer receipts, supplier payment funding and bank reconciliation are recorded. GST/TDS uses a separate verified tax register."));
-projectControl.addEventListener("change",event=>{state.project=event.target.value;state.current=1;if(["sites","opening","valuation","adjustment","siteIssues","purchase","sales"].includes(state.page))loadMaster();});
+projectControl.addEventListener("change",event=>{state.project=event.target.value;state.current=1;if(["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales","salesHistory"].includes(state.page))loadMaster();});
 window.addEventListener("hashchange",render);
 if(!location.hash)location.hash="#overview";
 syncMenuAccess();
