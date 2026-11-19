@@ -6,6 +6,8 @@
     projects: "/api/projects",
     sites: "/api/sites",
     items: "/api/materials",
+    classifications: "/api/material-catalog/classifications",
+    units: "/api/material-catalog/units",
     suppliers: "/api/suppliers",
     customers: "/api/customers",
     purchaseHistory: "/api/purchase-history",
@@ -346,6 +348,8 @@
       name: item.name,
       category: item.category,
       unit: item.unit,
+      categoryId: item.classificationId ?? null,
+      unitId: item.unitId ?? null,
       rate: item.standardRate,
       min: item.reorderLevel,
       status: status(item.isActive)
@@ -500,6 +504,8 @@
       name: fields.name,
       category: fields.category,
       unit: fields.unit,
+      ...(fields.categoryId ? { classificationId: Number(fields.categoryId) } : {}),
+      ...(fields.unitId ? { unitId: Number(fields.unitId) } : {}),
       standardRate: Number(fields.rate),
       reorderLevel: Number(fields.min)
     })

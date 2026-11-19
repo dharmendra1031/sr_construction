@@ -59,7 +59,8 @@ function list() {
   const dateFilters=["purchaseHistory","salesHistory","dayBook"].includes(state.page)
     ? `<label class="small text-secondary">From <input type="date" class="form-control form-control-sm" id="historyFrom" value="${e(state.historyFrom)}"></label><label class="small text-secondary">To <input type="date" class="form-control form-control-sm" id="historyTo" value="${e(state.historyTo)}"></label>`
     : "";
-  content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar">${filters}${outstandingFilter}${ledgerFilter}${accountFilter}${dateFilters}<div class="toolbar-spacer"></div><span class="toolbar-info">Live database records</span></div><div id="results"></div></section>`;
+  content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}${state.page==="items"?'<section class="panel p-3 mb-3" id="materialMasterPanel"></section>':""}<section class="panel"><div class="table-toolbar">${filters}${outstandingFilter}${ledgerFilter}${accountFilter}${dateFilters}<div class="toolbar-spacer"></div><span class="toolbar-info">Live database records</span></div><div id="results"></div></section>`;
+  if(state.page==="items")window.SR_MATERIAL_MASTERS.mount(document.getElementById("materialMasterPanel"),state.user);
   document.getElementById("tableSearch")?.addEventListener("input",event=>{
     state.query=event.target.value;state.current=1;
     clearTimeout(searchTimer);searchTimer=setTimeout(loadMaster,300);
@@ -409,7 +410,7 @@ function showForm(s,row=null) {
   const fields={
     projects:["code","name","client","location","manager","budget","progress"],
     sites:["projectId","code","site","location","supervisor","stage"],
-    items:["code","name","category","unit","rate","min"],
+    items:["code","name","group","subgroup","categoryId","unitId","rate","min"],
     suppliers:["code","name","contact","phone","city"],
     customers:["code","name","contact","phone","city"]
   }[key];
@@ -418,6 +419,10 @@ function showForm(s,row=null) {
   document.getElementById("recordDrawerTitle").textContent=row?"Edit "+s.title:s.action;
   document.getElementById("recordFormFields").innerHTML=fields.map(name=>{
     if(name==="projectId")return `<div class="col-12"><label class="form-label" for="field_projectId">Project</label><select class="form-select" id="field_projectId" name="projectId" required><option value="">Select a project</option>${state.projects.filter(p=>p.isActive||p.id===row?.projectId).map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div>`;
+    if(key==="items"&&["group","subgroup","categoryId","unitId"].includes(name)){
+      const label={group:"Material group",subgroup:"Subgroup",categoryId:"Category",unitId:"Base unit"}[name];
+      return `<div class="col-sm-6"><label class="form-label" for="field_${name}">${label}</label><select class="form-select" id="field_${name}" name="${name}" required disabled><option value="">Loading masters…</option></select></div>`;
+    }
     const column=s.columns.find(c=>c.key===name);
     const numeric=["budget","progress","rate","min"].includes(name);
     const required=!["contact","phone","city"].includes(name);
@@ -429,7 +434,14 @@ function showForm(s,row=null) {
     const element=form.elements.namedItem(name);
     if(element)element.value=row[name]??"";
   });
+  const saveButton=form.querySelector('[type="submit"]');
+  saveButton.disabled=key==="items";
   drawer.show();
+  if(key==="items")
+    window.SR_MATERIAL_MASTERS.prepareForm(form,row).catch(error=>{
+      document.getElementById("recordFormError").textContent=error.message;
+      saveButton.disabled=true;
+    });
   document.getElementById("recordDrawer").addEventListener("shown.bs.offcanvas",()=>form.querySelector("input,select")?.focus(),{once:true});
 }
 function exportCsv(){const s=screens[state.page],quote=v=>`"${String(v??"").replaceAll('"','""')}"`,lines=[s.columns.map(c=>quote(c.label)).join(","),...filtered().map(r=>s.columns.map(c=>quote(r[c.key])).join(","))];const url=URL.createObjectURL(new Blob(["\uFEFF"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"})),a=document.createElement("a");a.href=url;a.download=`sr-construction-${state.page}.csv`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url)}

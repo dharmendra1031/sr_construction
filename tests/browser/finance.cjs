@@ -118,11 +118,40 @@ async function main() {
     const site = await submit(page, "/api/sites");
     assert.equal(site.projectId, project.id);
 
-    const material = await createMaster(page, "items", "Material / Item Master",
-      "/api/materials", {
-        code: `FIN-M-${runId}`, name: materialName,
-        category: "Civil", unit: "Bag", rate: 100, min: 0
-      });
+    const createCatalog = async (kind, body) => {
+      const response = await post("/api/material-catalog/" + kind, body);
+      assert.equal(response.status(), 201, await response.text());
+      return response.json();
+    };
+    const group = await createCatalog("classifications", {
+      code: "GRP-" + runId, name: "Civil " + runId,
+      level: "Group", parentId: null
+    });
+    const subgroup = await createCatalog("classifications", {
+      code: "SUB-" + runId, name: "Binding " + runId,
+      level: "Subgroup", parentId: group.id
+    });
+    const category = await createCatalog("classifications", {
+      code: "CAT-" + runId, name: "Cement " + runId,
+      level: "Category", parentId: subgroup.id
+    });
+    const unit = await createCatalog("units", {
+      code: "BAG-" + runId, name: "Bag " + runId,
+      symbol: "bag", unitType: "Count"
+    });
+    await open(page, "items", "Material / Item Master");
+    await page.locator("#materialMasterPanel").getByText("Material classification & unit masters").waitFor();
+    await page.locator("#createButton").click();
+    await page.locator("#field_group").selectOption(String(group.id));
+    await page.locator("#field_subgroup").selectOption(String(subgroup.id));
+    await page.locator("#field_categoryId").selectOption(String(category.id));
+    await page.locator("#field_unitId").selectOption(String(unit.id));
+    await fill(page, {
+      code: `FIN-M-${runId}`, name: materialName, rate: 100, min: 0
+    });
+    const material = await submit(page, "/api/materials");
+    assert.equal(material.classificationId, category.id);
+    assert.equal(material.unitId, unit.id);
     const supplier = await createMaster(page, "suppliers", "Supplier Management",
       "/api/suppliers", {
         code: `FIN-V-${runId}`, name: supplierName

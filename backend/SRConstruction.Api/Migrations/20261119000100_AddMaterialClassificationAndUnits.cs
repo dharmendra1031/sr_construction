@@ -60,11 +60,15 @@ public partial class AddMaterialClassificationAndUnits : Migration
         migrationBuilder.CreateIndex("IX_Materials_ClassificationId",
             "Materials", "ClassificationId");
         migrationBuilder.CreateIndex("IX_Materials_UnitId", "Materials", "UnitId");
-        migrationBuilder.AddForeignKey("FK_Materials_MaterialClassifications_ClassificationId",
-            "Materials", "ClassificationId", "MaterialClassifications", "Id",
+        migrationBuilder.AddForeignKey(
+            name: "FK_Materials_MaterialClassifications_ClassificationId",
+            table: "Materials", column: "ClassificationId",
+            principalTable: "MaterialClassifications", principalColumn: "Id",
             onDelete: ReferentialAction.Restrict);
-        migrationBuilder.AddForeignKey("FK_Materials_MaterialUnits_UnitId",
-            "Materials", "UnitId", "MaterialUnits", "Id",
+        migrationBuilder.AddForeignKey(
+            name: "FK_Materials_MaterialUnits_UnitId",
+            table: "Materials", column: "UnitId",
+            principalTable: "MaterialUnits", principalColumn: "Id",
             onDelete: ReferentialAction.Restrict);
     }
 

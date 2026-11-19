@@ -6,7 +6,7 @@
       columns:columns(["code","Project code"],["name","Project name"],["client","Client"],["location","Location"],["manager","Project manager"],["progress","Progress","percent"],["budget","Contract value","money"],["status","Status","status"]),rows:[]},
     sites:{title:"Construction Sites",subtitle:"Site registers, project allocation and on-site supervision.",action:"Add site",
       columns:columns(["code","Site code"],["site","Site / block"],["project","Project"],["location","Address"],["supervisor","Site in-charge"],["stage","Current stage"],["status","Status","status"]),rows:[]},
-    items:{title:"Material / Item Master",subtitle:"Construction materials, units, categories and standard rates.",action:"Add material",
+    items:{title:"Material / Item Master",subtitle:"Managed material groups, subgroups, categories, units and standard rates.",action:"Add material",
       columns:columns(["code","Material code"],["name","Description"],["category","Category"],["unit","UOM"],["rate","Standard rate","money"],["min","Reorder level","number"],["status","Status","status"]),rows:[]},
     opening:{title:"Opening Stock",subtitle:"Opening material quantity recorded against each construction site.",action:"New opening entry",
       columns:columns(["number","Voucher no."],["date","Date"],["project","Project / site"],["material","Material"],["qty","Quantity","number"],["unit","UOM"],["rate","Rate","money"],["value","Value","money"],["status","Status","status"]),rows:[]},
