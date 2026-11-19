@@ -58,6 +58,10 @@ public sealed class MaterialRequest
     [Required, MaxLength(80)]
     public string Category { get; set; } = "";
 
+    // Nullable to retain already-posted materials and old API clients without rewriting stock.
+    public int? ClassificationId { get; set; }
+    public int? UnitId { get; set; }
+
     [Required, MaxLength(30)]
     public string Unit { get; set; } = "";
 
@@ -86,4 +90,5 @@ public sealed record SiteResponse(
 
 public sealed record MaterialResponse(
     int Id, string Code, string Name, string Category, string Unit,
-    decimal StandardRate, decimal ReorderLevel, bool IsActive);
+    decimal StandardRate, decimal ReorderLevel, bool IsActive,
+    int? ClassificationId = null, int? UnitId = null);

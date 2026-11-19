@@ -80,6 +80,33 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.ToTable("AspNetUserTokens");
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.MaterialClassification", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
+            entity.Property<string>("Code").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+            entity.Property<string>("Name").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+            entity.Property<string>("Level").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+            entity.Property<int?>("ParentId").HasColumnType("int");
+            entity.Property<bool>("IsActive").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(true);
+            entity.HasKey("Id");
+            entity.HasIndex("Code").IsUnique();
+            entity.HasIndex("ParentId");
+            entity.ToTable("MaterialClassifications");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.MaterialUnit", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
+            entity.Property<string>("Code").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+            entity.Property<string>("Name").IsRequired().HasMaxLength(80).HasColumnType("nvarchar(80)");
+            entity.Property<string>("Symbol").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+            entity.Property<string>("UnitType").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+            entity.Property<bool>("IsActive").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(true);
+            entity.HasKey("Id");
+            entity.HasIndex("Code").IsUnique();
+            entity.ToTable("MaterialUnits");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.Material", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
@@ -88,11 +115,15 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Property<string>("Name").IsRequired().HasMaxLength(150).HasColumnType("nvarchar(150)");
             entity.Property<string>("Category").IsRequired().HasMaxLength(80).HasColumnType("nvarchar(80)");
             entity.Property<string>("Unit").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+            entity.Property<int?>("ClassificationId").HasColumnType("int");
+            entity.Property<int?>("UnitId").HasColumnType("int");
             entity.Property<decimal>("StandardRate").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
             entity.Property<decimal>("ReorderLevel").HasPrecision(18, 3).HasColumnType("decimal(18,3)");
             entity.Property<bool>("IsActive").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(true);
             entity.HasKey("Id");
             entity.HasIndex("Code").IsUnique();
+            entity.HasIndex("ClassificationId");
+            entity.HasIndex("UnitId");
             entity.ToTable("Materials", table =>
             {
                 table.HasCheckConstraint("CK_Materials_StandardRate", "[StandardRate] >= 0");
@@ -849,6 +880,20 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.Navigation("Account");
             entity.Navigation("Payment");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.MaterialClassification", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.MaterialClassification", null)
+                .WithMany().HasForeignKey("ParentId").OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.Material", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.MaterialClassification", null)
+                .WithMany().HasForeignKey("ClassificationId").OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne("SRConstruction.Api.Entities.MaterialUnit", null)
+                .WithMany().HasForeignKey("UnitId").OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.MoneyAccount", entity =>

@@ -10,6 +10,8 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<Site> Sites => Set<Site>();
     public DbSet<Material> Materials => Set<Material>();
+    public DbSet<MaterialClassification> MaterialClassifications => Set<MaterialClassification>();
+    public DbSet<MaterialUnit> MaterialUnits => Set<MaterialUnit>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<OpeningStockEntry> OpeningStockEntries => Set<OpeningStockEntry>();
@@ -661,6 +663,33 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .HasForeignKey(x => x.RaBillId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<MaterialClassification>(entity =>
+        {
+            entity.ToTable("MaterialClassifications");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.Property(x => x.Code).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Level).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.HasIndex(x => x.Code).IsUnique();
+            entity.HasOne<MaterialClassification>().WithMany()
+                .HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<MaterialUnit>(entity =>
+        {
+            entity.ToTable("MaterialUnits");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.Property(x => x.Code).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Symbol).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.UnitType).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.HasIndex(x => x.Code).IsUnique();
+        });
+
         modelBuilder.Entity<Material>(entity =>
         {
             entity.ToTable("Materials", table =>
@@ -675,6 +704,10 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             entity.Property(x => x.Name).HasMaxLength(150).IsRequired();
             entity.Property(x => x.Category).HasMaxLength(80).IsRequired();
             entity.Property(x => x.Unit).HasMaxLength(30).IsRequired();
+            entity.HasOne<MaterialClassification>().WithMany()
+                .HasForeignKey(x => x.ClassificationId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<MaterialUnit>().WithMany()
+                .HasForeignKey(x => x.UnitId).OnDelete(DeleteBehavior.Restrict);
             entity.Property(x => x.StandardRate).HasPrecision(18, 2);
             entity.Property(x => x.ReorderLevel).HasPrecision(18, 3);
             entity.Property(x => x.IsActive).HasDefaultValue(true);

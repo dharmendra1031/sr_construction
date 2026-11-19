@@ -44,7 +44,8 @@ public sealed class MaterialsController(ConstructionDbContext db) : ControllerBa
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(x => new MaterialResponse(x.Id, x.Code, x.Name, x.Category,
-                x.Unit, x.StandardRate, x.ReorderLevel, x.IsActive))
+                x.Unit, x.StandardRate, x.ReorderLevel, x.IsActive,
+                x.ClassificationId, x.UnitId))
             .ToListAsync(cancellationToken);
 
         return Ok(new PagedResult<MaterialResponse>(items, total, page, pageSize));
@@ -56,7 +57,8 @@ public sealed class MaterialsController(ConstructionDbContext db) : ControllerBa
         var material = await db.Materials.AsNoTracking()
             .Where(x => x.Id == id)
             .Select(x => new MaterialResponse(x.Id, x.Code, x.Name, x.Category,
-                x.Unit, x.StandardRate, x.ReorderLevel, x.IsActive))
+                x.Unit, x.StandardRate, x.ReorderLevel, x.IsActive,
+                x.ClassificationId, x.UnitId))
             .FirstOrDefaultAsync(cancellationToken);
 
         return material is null ? NotFound() : Ok(material);
@@ -67,7 +69,7 @@ public sealed class MaterialsController(ConstructionDbContext db) : ControllerBa
     public async Task<ActionResult<MaterialResponse>> Create(
         MaterialRequest request, CancellationToken cancellationToken)
     {
-        if (!ValidateText(request))
+        if (!ValidateText(request) || !await ValidateCatalogAsync(request, cancellationToken))
             return ValidationProblem(ModelState);
 
         var code = request.Code.Trim().ToUpperInvariant();
@@ -95,7 +97,7 @@ public sealed class MaterialsController(ConstructionDbContext db) : ControllerBa
     public async Task<ActionResult<MaterialResponse>> Update(
         int id, MaterialRequest request, CancellationToken cancellationToken)
     {
-        if (!ValidateText(request))
+        if (!ValidateText(request) || !await ValidateCatalogAsync(request, cancellationToken))
             return ValidationProblem(ModelState);
 
         var material = await db.Materials.FindAsync([id], cancellationToken);
@@ -156,19 +158,70 @@ public sealed class MaterialsController(ConstructionDbContext db) : ControllerBa
         return ModelState.IsValid;
     }
 
+    private async Task<bool> ValidateCatalogAsync(
+        MaterialRequest request, CancellationToken cancellationToken)
+    {
+        if (request.ClassificationId is null && request.UnitId is null)
+            return true; // Existing integrations remain usable; new UI always supplies both.
+        if (request.ClassificationId is not > 0 || request.UnitId is not > 0)
+        {
+            ModelState.AddModelError("classificationId",
+                "Select an active category and an active unit.");
+            return false;
+        }
+
+        var category = await db.MaterialClassifications.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == request.ClassificationId, cancellationToken);
+        var unit = await db.MaterialUnits.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == request.UnitId, cancellationToken);
+        if (category is null || category.Level != "Category" || !category.IsActive
+            || unit is null || !unit.IsActive)
+        {
+            ModelState.AddModelError("classificationId",
+                "Selected category or unit is inactive or invalid.");
+            return false;
+        }
+
+        var subgroup = await db.MaterialClassifications.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == category.ParentId, cancellationToken);
+        var group = subgroup is null ? null :
+            await db.MaterialClassifications.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == subgroup.ParentId, cancellationToken);
+        if (subgroup?.Level != "Subgroup" || !subgroup.IsActive
+            || group?.Level != "Group" || !group.IsActive)
+        {
+            ModelState.AddModelError("classificationId",
+                "Category must belong to an active subgroup and group.");
+            return false;
+        }
+        // Prevent clients sending mismatched text and FK values.
+        if (!string.Equals(request.Category.Trim(), category.Name,
+                StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(request.Unit.Trim(), unit.Code,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            ModelState.AddModelError("classificationId",
+                "Category and unit must match the selected master records.");
+        }
+        return ModelState.IsValid;
+    }
+
     private static void Apply(Material material, MaterialRequest request)
     {
         material.Code = request.Code.Trim().ToUpperInvariant();
         material.Name = request.Name.Trim();
         material.Category = request.Category.Trim();
         material.Unit = request.Unit.Trim();
+        material.ClassificationId = request.ClassificationId;
+        material.UnitId = request.UnitId;
         material.StandardRate = request.StandardRate;
         material.ReorderLevel = request.ReorderLevel;
     }
 
     private static MaterialResponse Map(Material material) =>
         new(material.Id, material.Code, material.Name, material.Category,
-            material.Unit, material.StandardRate, material.ReorderLevel, material.IsActive);
+            material.Unit, material.StandardRate, material.ReorderLevel, material.IsActive,
+            material.ClassificationId, material.UnitId);
 
     private static bool IsDuplicateKey(DbUpdateException exception) =>
         exception.InnerException is SqlException { Number: 2601 or 2627 };
