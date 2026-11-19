@@ -1,8 +1,8 @@
 :root {
-  --ink:#000;--muted:#000;--line:#d7dfe6;--canvas:#f4f6f8;
+  --ink:#000;--muted:#536375;--line:#d7dfe6;--canvas:#f4f6f8;
   --surface:#fff;--nav:#172330;--nav-soft:#293746;--gold:#be994f;--gold-light:#fff8e9;
   --bs-body-color:var(--ink);--bs-body-color-rgb:0,0,0;--bs-heading-color:var(--ink);
-  --bs-secondary-color:var(--muted);--bs-secondary-rgb:0,0,0;--bs-tertiary-color:var(--muted);
+  --bs-secondary-color:var(--muted);--bs-secondary-rgb:83,99,117;--bs-tertiary-color:var(--muted);
   --sidebar-width:260px;
 }
 *{box-sizing:border-box}
@@ -73,7 +73,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .toolbar-select{height:35px;padding:0 28px 0 10px;border:1px solid var(--line);border-radius:5px;background:#fff;color:#4c5f6e;font-size:12px}
 .toolbar-spacer{flex:1}
 .toolbar-info{color:#8a98a5;font-size:11px}
-.table-responsive{overflow-x:auto}
+.table-responsive{overflow-x:auto;overscroll-behavior-x:contain}
+.table-responsive:focus-visible{outline:2px solid #2b6184;outline-offset:-2px}
 .data-table{width:100%;min-width:760px;margin:0;border-collapse:separate;border-spacing:0}
 .data-table th{padding:11px 16px;background:#fafbfd;border-bottom:1px solid var(--line);white-space:nowrap;color:#7d8a98;text-transform:uppercase;letter-spacing:.055em;font-size:10px;font-weight:700;cursor:default;user-select:text}
 .data-table th:hover{color:var(--muted)}

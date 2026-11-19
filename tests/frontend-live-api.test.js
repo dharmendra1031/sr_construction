@@ -110,3 +110,20 @@ test("frontend JavaScript parses and hides preview transactions",()=>{
   assert.match(app,/Object\.values\(screens\)\.forEach\(screen=>\{screen\.rows=\[\]\}\)/);
   assert.match(app,/Module not available yet/);
 });
+
+test("validation API preserves per-field error information", async () => {
+  const api=client(async(url)=>{
+    if(url.includes("/api/auth/login"))
+      return reply(200,{accessToken:"token",user:{role:"Admin"}});
+    return reply(400,{title:"Validation failed",errors:{
+      Code:["Code is required."],StandardRate:["Rate must be positive."]
+    }});
+  });
+  await api.login("user@example.com","password");
+  await assert.rejects(api.save("items",{}),error=>{
+    assert.equal(error.status,400);
+    assert.equal(error.validationErrors.Code[0],"Code is required.");
+    assert.equal(error.validationErrors.StandardRate[0],"Rate must be positive.");
+    return true;
+  });
+});

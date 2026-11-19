@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
+const fs = require("node:fs/promises");
 
 const frontUrl = process.env.SR_BROWSER_URL || "http://localhost:5500";
 const adminEmail = process.env.SR_ADMIN_EMAIL;
@@ -52,7 +53,7 @@ async function run() {
     await page.locator("#recordDrawer").waitFor({ state: "visible" });
     await page.locator('#recordForm [name="code"]').fill(code);
     await page.locator('#recordForm [name="name"]').fill(projectName);
-    await page.locator('#recordForm [name="client"]').fill("Browser Test Client");
+    await page.locator('#recordForm [name="client"]').fill("=1+1");
     await page.locator('#recordForm [name="location"]').fill("Kanpur");
     await page.locator('#recordForm [name="manager"]').fill("Site Manager");
     await page.locator('#recordForm [name="budget"]').fill("100000");
@@ -60,6 +61,11 @@ async function run() {
     await page.locator('#recordForm button[type="submit"]').click();
     await page.locator("#results tbody tr").filter({ hasText: code }).waitFor();
     assert.equal(await page.locator("#results tbody tr").filter({ hasText: code }).count(), 1);
+    const downloadPending=page.waitForEvent("download");
+    await page.locator("#exportButton").click();
+    const csv=await fs.readFile(await (await downloadPending).path(),"utf8");
+    assert.match(csv, /"'=1\+1"/, "CSV must not execute user-entered formulas");
+    assert.match(csv, /"100000"/, "CSV must preserve numeric amounts");
 
     await openPage(page, "sites", "Construction Sites");
     await page.locator("#createButton").click();

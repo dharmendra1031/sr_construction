@@ -37,6 +37,7 @@
         (typeof data === "string" ? data : null);
       const error = new Error(message || "Request failed (" + response.status + ").");
       error.status = response.status;
+      error.validationErrors = data?.errors ?? null;
       throw error;
     }
     return data;

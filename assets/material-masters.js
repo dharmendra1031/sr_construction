@@ -209,11 +209,14 @@
 
   async function prepareForm(form, row) {
     const fields = form.querySelector("#recordFormFields");
+    const originalGroup = fields.querySelector("#field_group");
     const submit = form.querySelector('[type="submit"]');
     const [allClasses, allUnits] = await Promise.all([
       readAll("classifications"), readAll("units")
     ]);
-    if (!fields.querySelector("#field_group") || location.hash !== "#items") return;
+    if (fields.querySelector("#field_group") !== originalGroup ||
+        !originalGroup?.isConnected || !document.getElementById("recordDrawer").classList.contains("show") ||
+        location.hash !== "#items") return;
     const byId = id => allClasses.find(item => item.id === Number(id));
     const activeClass = (level, parent) => allClasses.filter(item => item.isActive &&
       item.level === level && (parent === null || item.parentId === Number(parent)));
