@@ -40,7 +40,7 @@
       columns:columns(["code","Code"],["name","Account name"],["bankName","Bank"],["maskedAccount","Account last 4"],["opening","Opening balance","money"],["balance","Current balance","money"],["status","Status","status"]),rows:[]},
     moneyTransfers:{title:"Internal Transfers",subtitle:"Cash-to-bank, bank-to-cash and between active accounts; no external reconciliation.",action:null,
       columns:columns(["reference","Transfer reference"],["date","Date"],["from","From account"],["to","To account"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
-    customerReceipts:{title:"Customer Receipts",subtitle:"Recorded payments and one-time audited corrections; bank reconciliation is available separately.",action:null,
+    customerReceipts:{title:"Customer Receipts",subtitle:"Recorded payments and one-time audited corrections; bank reconciliation is available separately.",action:"Record receipt",
       columns:columns(["reference","Receipt reference"],["date","Receipt date"],["customer","Customer"],["number","RA bill"],["account","Cash / bank"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
     customerLedger:{title:"Customer Billing Statement",subtitle:"Issued RA bills, credit notes and collected customer receipts (pre-tax).",action:null,
       columns:columns(["date","Date"],["number","Document"],["customer","Client"],["project","Project"],["description","Transaction"],["debit","Debit","money"],["credit","Credit","money"],["balance","Balance","money"]),rows:[]},

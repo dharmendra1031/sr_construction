@@ -92,7 +92,7 @@ function list() {
     else if(["adjustment","siteIssues"].includes(state.page))showStockForm();
     else if(state.page==="purchase")showPurchaseDraftForm();
     else if(state.page==="sales")showRaDraftForm();
-    else if(["purchaseReturns","salesReturns"].includes(state.page))showReturnSourcePicker(state.page);
+    else if(["purchaseReturns","salesReturns","customerReceipts"].includes(state.page))showReturnSourcePicker(state.page);
     else if(["cash","bank"].includes(state.page))showMoneyAccountForm();
     else showForm(s);
   });
@@ -543,7 +543,8 @@ function canEdit(page) {
     sales:["Admin","ProjectManager"],
     salesReturns:["Admin"],
     cash:["Admin","Accountant"],
-    bank:["Admin","Accountant"]
+    bank:["Admin","Accountant"],
+    customerReceipts:["Admin","Accountant"]
   };
   return roles[page]?.includes(state.user?.role)||false;
 }
@@ -1039,22 +1040,28 @@ async function showRaIssueForm(bill) {
 }
 
 async function showReturnSourcePicker(page) {
-  if(!["purchaseReturns","salesReturns"].includes(page) ||
-     state.page!==page || state.user?.role!=="Admin")return;
+  const receipt=page==="customerReceipts";
+  if(!["purchaseReturns","salesReturns","customerReceipts"].includes(page) ||
+     state.page!==page ||
+     !(state.user?.role==="Admin" || (receipt&&state.user?.role==="Accountant")))return;
   const purchase=page==="purchaseReturns", source=purchase?"purchase":"sales";
   state.returnInvoiceId=null;
   state.creditRaId=null;
-  document.getElementById("recordDrawerGroup").textContent=purchase?"Purchase Return":"Sales Return";
-  document.getElementById("recordDrawerTitle").textContent=purchase?"Return material":"New sales credit note";
-  document.querySelector(".form-preview-message").textContent=
-    "Select a posted invoice. Existing return/credit validations and posting rules apply.";
+  state.collectRaId=null;
+  document.getElementById("recordDrawerGroup").textContent=
+    purchase?"Purchase Return":receipt?"Customer Receipt":"Sales Return";
+  document.getElementById("recordDrawerTitle").textContent=
+    purchase?"Return material":receipt?"Record customer receipt":"New sales credit note";
+  document.querySelector(".form-preview-message").textContent=receipt
+    ? "Select an issued RA bill with money due. Record only funds actually received; no bank transfer is initiated."
+    : "Select a posted invoice. Existing return/credit validations and posting rules apply.";
   const fields=document.getElementById("recordFormFields");
   fields.innerHTML='<div class="col-12"><label for="returnSourceSearch" class="form-label">Search invoice or party</label>' +
     '<input id="returnSourceSearch" type="search" maxlength="100" class="form-control" autocomplete="off" placeholder="Invoice number"></div>' +
     '<div class="col-12"><label for="returnSourceInvoice" class="form-label">Eligible invoice</label>' +
     '<select id="returnSourceInvoice" class="form-select" required></select></div>' +
     '<p id="returnSourceStatus" class="small text-secondary" role="status" aria-live="polite"></p>' +
-    '<div class="col-12"><button type="button" class="btn btn-outline-primary" id="returnSourceNext" disabled>Continue to return</button></div>';
+    '<div class="col-12"><button type="button" class="btn btn-outline-primary" id="returnSourceNext" disabled>'+(receipt?"Continue to receipt":"Continue to return")+'</button></div>';
   const form=document.getElementById("recordForm");
   form.reset();
   form.querySelector('[type="submit"]').disabled=true;
@@ -1108,6 +1115,7 @@ async function showReturnSourcePicker(page) {
     const row=rows.get(Number(select.value));
     if(!row){notice.textContent="Select an eligible invoice first.";return;}
     if(purchase)showPurchaseReturnForm(row);
+    else if(receipt)showCustomerReceiptForm(row);
     else showSalesCreditForm(row);
   });
   drawer.show();
@@ -1137,7 +1145,9 @@ function showSalesCreditForm(bill) {
 }
 
 async function showCustomerReceiptForm(bill) {
-  if(state.page!=="sales" || !["Admin","Accountant"].includes(state.user?.role) ||
+  const page=state.page;
+  if(!["sales","customerReceipts"].includes(page) ||
+     !["Admin","Accountant"].includes(state.user?.role) ||
      bill.status!=="Issued" || !(bill.balance>0))return;
   state.collectRaId=bill.id;state.issueRaId=null;state.creditRaId=null;
   document.getElementById("recordDrawerGroup").textContent="Customer Receipt";
@@ -1149,12 +1159,13 @@ async function showCustomerReceiptForm(bill) {
   const submit=form.querySelector('[type="submit"]');
   fields.innerHTML='<p class="small text-secondary">Loading active accounts…</p>';
   submit.disabled=true;drawer.show();
+  const formVersion=formRequestVersion;
   try{
     const [cash,bank]=await Promise.all([
       loadActiveOptions("cash",{type:"Cash"}),
       loadActiveOptions("bank",{type:"Bank"})
     ]);
-    if(state.page!=="sales"||state.collectRaId!==bill.id)return;
+    if(state.page!==page||state.collectRaId!==bill.id||formRequestVersion!==formVersion)return;
     const accounts=[...cash,...bank];
     fields.innerHTML=`<div class="col-12"><p class="fw-semibold mb-1">${e(bill.number)} · ${e(bill.customer)}</p><p class="small text-secondary">Outstanding pre-tax: ${money.format(bill.balance)}</p><input name="raBillId" type="hidden" value="${bill.id}"></div><div class="col-12"><label class="form-label">Received into</label><select class="form-select" name="moneyAccountId" required><option value="">Select Cash/Bank</option>${accounts.map(a=>`<option value="${a.id}">${e(a.code)} · ${e(a.name)} (${e(a.type)})</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label">Receipt reference</label><input class="form-control" name="reference" maxlength="100" required></div><div class="col-sm-6"><label class="form-label">Receipt date</label><input class="form-control" name="receiptDate" type="date" min="${e(bill.date)}" required></div><div class="col-sm-6"><label class="form-label">Received amount</label><input class="form-control" name="amount" type="number" min="0.01" max="${bill.balance}" step="0.01" required></div><div class="col-12"><label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2" maxlength="300"></textarea></div>`;
     form.reset();
@@ -1332,12 +1343,12 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
       await refreshAfterSave("customerReceipts");
       return;
     }
-    if(page==="sales" && state.collectRaId){
+    if(["sales","customerReceipts"].includes(page) && state.collectRaId){
       const payload=contract.createRequest("customerReceipts",fields);
       await api.save("customerReceipts",payload);
       state.collectRaId=null;
       closeRecordDrawer();toast("Customer receipt recorded and account balance updated.");
-      await refreshAfterSave("sales");
+      await refreshAfterSave(page);
       return;
     }
     if(page==="purchasePayments" && state.allocatePaymentId){

@@ -353,8 +353,11 @@ async function main() {
     assert.equal(issued.customerId, customer.id);
     assert.equal(issued.openAmount, 1500);
 
-    await detail(page, billNumber);
-    await nextAction(page, "collectCustomerPayment");
+    await open(page, "customerReceipts", "Customer Receipts");
+    await page.locator("#createButton").click();
+    await page.locator("#returnSourceInvoice").selectOption(String(bill.id));
+    await page.locator("#returnSourceNext").click();
+    await page.locator('#recordForm [name="raBillId"]').waitFor({ state: "attached" });
     const receiptAccount = await page.locator('#recordForm [name="moneyAccountId"] option')
       .filter({ hasText: bankCode }).getAttribute("value");
     await page.locator('#recordForm [name="moneyAccountId"]')
