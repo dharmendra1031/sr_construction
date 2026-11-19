@@ -1069,6 +1069,7 @@ async function main() {
     await page.locator("#returnSourceNext").click();
     await page.locator("#returnLine").selectOption(String(uxPurchase.lines[0].id));
     await fill(page, { quantity: 1, reason: "Returned after inspection" });
+    await page.locator("#returnImpact").getByText(/123\.45/).waitFor();
     const uxReturned = await submit(page, "/api/purchase-returns");
     assert.equal(uxReturned.amount, 123.45);
     assert.equal((await request("/api/purchase-invoices/" + uxPurchase.id)).outstanding,
@@ -1106,6 +1107,7 @@ async function main() {
       creditNumber: "UX-CN-" + runId, creditDate: date,
       amount: 10.25, reason: "Corrected measurement"
     });
+    await page.locator("#creditImpact").getByText(/311\.50/).waitFor();
     const uxCredit = await submit(page, "/api/sales-credit-notes");
     assert.equal(uxCredit.amount, 10.25);
     assert.equal((await request("/api/ra-bills/" + uxBill.id)).openAmount, 311.5);

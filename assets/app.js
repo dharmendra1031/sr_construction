@@ -391,7 +391,9 @@ function details(r,s) {
       footer.insertAdjacentHTML("beforeend",
         '<button type="button" class="btn btn-primary master-action" id="receiveInvoice">Receive all materials</button>');
       footer.querySelector("#receiveInvoice").addEventListener("click",async()=>{
-        if(!window.confirm("Receive all invoice materials into site stock? This posting cannot be undone."))return;
+        if(!window.confirm(
+          "Receive "+r.number+" from "+r.supplier+" for "+money.format(r.amount)+
+          " into "+r.project+"? This posts site stock and supplier payable; it cannot be undone."))return;
         const button=footer.querySelector("#receiveInvoice");
         button.disabled=true;
         try{
@@ -1178,13 +1180,22 @@ function showSalesCreditForm(bill) {
   document.getElementById("recordDrawerTitle").textContent="Post pre-tax credit note";
   document.querySelector(".form-preview-message").textContent=
     "This reduces the open billed amount but does not refund cash, return stock or generate a GST credit note.";
-  document.getElementById("recordFormFields").innerHTML=`<div class="col-12"><p class="fw-semibold mb-1">${e(bill.number)} · ${e(bill.customer)}</p><p class="small text-secondary">Remaining pre-tax amount: ${money.format(bill.balance)}</p><input type="hidden" name="raBillId" value="${bill.id}"></div><div class="col-sm-6"><label class="form-label" for="creditNumber">Credit reference</label><input class="form-control" id="creditNumber" name="creditNumber" maxlength="50" required></div><div class="col-sm-6"><label class="form-label" for="creditDate">Credit date</label><input class="form-control" id="creditDate" name="creditDate" type="date" required></div><div class="col-sm-6"><label class="form-label" for="creditAmount">Amount</label><input class="form-control" id="creditAmount" name="amount" type="number" min="0.01" max="${bill.balance}" step="0.01" required></div><div class="col-12"><label class="form-label" for="creditReason">Reason</label><textarea class="form-control" id="creditReason" name="reason" maxlength="200" rows="2" required></textarea></div>`;
+  document.getElementById("recordFormFields").innerHTML=`<div class="col-12"><p class="fw-semibold mb-1">${e(bill.number)} · ${e(bill.customer)}</p><p class="small text-secondary">Remaining pre-tax amount: ${money.format(bill.balance)}</p><input type="hidden" name="raBillId" value="${bill.id}"></div><div class="col-sm-6"><label class="form-label" for="creditNumber">Credit reference</label><input class="form-control" id="creditNumber" name="creditNumber" maxlength="50" required></div><div class="col-sm-6"><label class="form-label" for="creditDate">Credit date</label><input class="form-control" id="creditDate" name="creditDate" type="date" required></div><div class="col-sm-6"><label class="form-label" for="creditAmount">Amount</label><input class="form-control" id="creditAmount" name="amount" type="number" min="0.01" max="${bill.balance}" step="0.01" required></div><div class="col-12"><label class="form-label" for="creditReason">Reason</label><textarea class="form-control" id="creditReason" name="reason" maxlength="200" rows="2" required></textarea></div><p class="col-12 fw-semibold small mb-0" id="creditImpact" role="status" aria-live="polite">Enter credit amount to preview the balance after adjustment.</p>`;
   const form=document.getElementById("recordForm");
   form.reset();
   const today=new Date();
   form.elements.namedItem("creditDate").value=
     [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),
       String(today.getDate()).padStart(2,"0")].join("-");
+  const amount=form.elements.namedItem("amount");
+  const preview=document.getElementById("creditImpact");
+  amount.addEventListener("input",()=>{
+    const value=Number(amount.value);
+    preview.textContent=amount.value && amount.checkValidity()
+      ? "Credit: "+money.format(value)+" · Outstanding after: "+
+        money.format(Math.max(0,Math.round((bill.balance-value)*100)/100))
+      : "Enter a valid credit amount to preview the balance after adjustment.";
+  });
   form.querySelector('[type="submit"]').disabled=false;
   drawer.show();
 }
@@ -1319,16 +1330,27 @@ function showPurchaseReturnForm(invoice) {
   document.getElementById("recordDrawerTitle").textContent="Return material to supplier";
   document.querySelector(".form-preview-message").textContent=
     "The return reduces site stock and supplier outstanding. Available stock and prior payments are checked again before posting.";
-  document.getElementById("recordFormFields").innerHTML=`<div class="col-12"><p class="small text-secondary mb-1">${e(invoice.number)} — ${e(invoice.supplier)}</p></div><div class="col-12"><label class="form-label" for="returnLine">Invoice material</label><select class="form-select" id="returnLine" name="purchaseInvoiceLineId" required><option value="">Select material</option>${lines.map(line=>`<option value="${line.id}">${e(line.materialName)} · ${number.format(line.returnableQuantity??line.quantity)} ${e(line.unit)} returnable</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="returnQuantity">Return quantity</label><input type="number" class="form-control" id="returnQuantity" name="quantity" min="0.001" step="0.001" required></div><div class="col-12"><label class="form-label" for="returnReason">Return reason</label><input class="form-control" id="returnReason" name="reason" maxlength="200" required></div>`;
+  document.getElementById("recordFormFields").innerHTML=`<div class="col-12"><p class="small text-secondary mb-1">${e(invoice.number)} — ${e(invoice.supplier)}</p></div><div class="col-12"><label class="form-label" for="returnLine">Invoice material</label><select class="form-select" id="returnLine" name="purchaseInvoiceLineId" required><option value="">Select material</option>${lines.map(line=>`<option value="${line.id}">${e(line.materialName)} · ${number.format(line.returnableQuantity??line.quantity)} ${e(line.unit)} returnable</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="returnQuantity">Return quantity</label><input type="number" class="form-control" id="returnQuantity" name="quantity" min="0.001" step="0.001" required></div><div class="col-12"><label class="form-label" for="returnReason">Return reason</label><input class="form-control" id="returnReason" name="reason" maxlength="200" required></div><p class="col-12 fw-semibold small mb-0" id="returnImpact" role="status" aria-live="polite">Select a material and quantity to preview the return value.</p>`;
   const form=document.getElementById("recordForm");
   form.reset();
   const selected=form.elements.namedItem("purchaseInvoiceLineId");
   const quantity=form.elements.namedItem("quantity");
+  const preview=document.getElementById("returnImpact");
+  const previewReturn=()=>{
+    const line=lines.find(x=>x.id===Number(selected.value));
+    const amount=Number(quantity.value);
+    preview.textContent=line && quantity.value && quantity.checkValidity()
+      ? "Return: "+number.format(amount)+" "+line.unit+
+        " · Estimated supplier credit: "+money.format(Math.round(amount*line.unitPrice*100)/100)
+      : "Select a material and valid quantity to preview the return value.";
+  };
   selected.addEventListener("change",()=>{
     const line=lines.find(x=>x.id===Number(selected.value));
     quantity.max=String(line?.returnableQuantity??line?.quantity??0);
     quantity.value="";
+    previewReturn();
   });
+  quantity.addEventListener("input",previewReturn);
   form.querySelector('[type="submit"]').disabled=false;
   drawer.show();
 }
