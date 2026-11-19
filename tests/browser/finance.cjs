@@ -492,6 +492,7 @@ async function main() {
     await page.locator("#recordFormError")
       .getByText("Insufficient account balance to reverse this receipt.").waitFor();
     assert.equal((await request(`/api/customer-receipts/${receipt.id}`)).isReversed, false);
+    page.once("dialog", dialog => dialog.accept());
     await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
     await page.locator("#recordDrawer").waitFor({ state: "hidden" });
 

@@ -215,7 +215,8 @@
       readAll("classifications"), readAll("units")
     ]);
     if (fields.querySelector("#field_group") !== originalGroup ||
-        !originalGroup?.isConnected || !document.getElementById("recordDrawer").classList.contains("show") ||
+        !originalGroup?.isConnected ||
+        !["show","showing"].some(cls=>document.getElementById("recordDrawer").classList.contains(cls)) ||
         location.hash !== "#items") return;
     const byId = id => allClasses.find(item => item.id === Number(id));
     const activeClass = (level, parent) => allClasses.filter(item => item.isActive &&
