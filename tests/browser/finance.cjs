@@ -217,7 +217,7 @@ async function main() {
     await page.locator("#createButton").click();
     await page.locator("#field_siteId").selectOption(String(site.id));
     await page.locator("#field_materialId").selectOption(String(material.id));
-    await page.locator("#stockAvailable").getByText("Book stock: 10 Bag").waitFor();
+    await page.locator("#stockAvailable").getByText("Book stock: 10 " + unit.code).waitFor();
     await page.locator('#recordForm [name="physicalQuantity"]').fill("8.125");
     await page.locator("#stockAvailable").getByText(/Difference: -1\.875/).waitFor();
     await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
@@ -227,7 +227,7 @@ async function main() {
     await page.locator("#createButton").click();
     await page.locator("#field_siteId").selectOption(String(site.id));
     await page.locator("#field_materialId").selectOption(String(material.id));
-    await page.locator("#stockAvailable").getByText("Book stock: 10 Bag").waitFor();
+    await page.locator("#stockAvailable").getByText("Book stock: 10 " + unit.code).waitFor();
     await page.locator('#recordForm [name="quantity"]').fill("2.125");
     await page.locator("#stockAvailable").getByText(/Remaining: 7\.875/).waitFor();
     await page.locator('#recordForm [name="quantity"]').fill("99");

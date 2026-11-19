@@ -5,7 +5,7 @@ namespace SRConstruction.Api.Contracts;
 public sealed class MaterialClassificationRequest
 {
     [Required, MaxLength(30)] public string Code { get; set; } = "";
-    [Required, MaxLength(100)] public string Name { get; set; } = "";
+    [Required, MaxLength(80)] public string Name { get; set; } = "";
     [Required, RegularExpression("Group|Subgroup|Category")]
     public string Level { get; set; } = "";
     public int? ParentId { get; set; }

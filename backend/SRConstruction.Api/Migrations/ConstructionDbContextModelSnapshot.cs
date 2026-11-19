@@ -84,7 +84,7 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
             entity.Property<string>("Code").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
-            entity.Property<string>("Name").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+            entity.Property<string>("Name").IsRequired().HasMaxLength(80).HasColumnType("nvarchar(80)");
             entity.Property<string>("Level").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
             entity.Property<int?>("ParentId").HasColumnType("int");
             entity.Property<bool>("IsActive").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(true);

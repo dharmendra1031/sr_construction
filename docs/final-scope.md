@@ -28,6 +28,20 @@ This is the **complete and final feature list**. Do not add more modules, screen
 | Accounts | 19 | Day Book |
 | Accounts | 20 | Outstanding Report |
 
+## Approved extension to Material / Item Master — 19 November 2026
+
+The user explicitly approved **Group Master, Subgroup Master, Category Master and Unit Master**
+as supporting configuration under the existing Inventory Item Master requirement.
+These controls are embedded in the existing Material / Item Master screen,
+not separate business modules or additional requirements in the original 20-feature list.
+A single parent-linked classification table supports Group → Subgroup → Category;
+a separate UOM table supports Unit Master. No unit conversions are approved.
+
+Existing material category/unit text and stock history remain intact. New material
+UI uses validated numeric classification and UOM references; nullable keys preserve legacy
+records until individually classified. Category/UOM creation is Admin/ProjectManager only;
+StoreKeeper can assign active classifications/units when creating materials.
+
 ## Completion rules
 
 - **Priority:** Finish Sales Invoice and Sales Return using the existing RA Bill, issue, sales credit note and customer-receipt workflows; do not build a parallel generic POS/sales stack.

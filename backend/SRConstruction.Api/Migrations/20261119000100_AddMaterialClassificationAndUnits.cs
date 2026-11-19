@@ -19,7 +19,7 @@ public partial class AddMaterialClassificationAndUnits : Migration
                 Id = table.Column<int>(type: "int", nullable: false)
                     .Annotation("SqlServer:Identity", "1, 1"),
                 Code = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: false),
-                Name = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                Name = table.Column<string>(type: "nvarchar(80)", maxLength: 80, nullable: false),
                 Level = table.Column<string>(type: "nvarchar(20)", maxLength: 20, nullable: false),
                 ParentId = table.Column<int>(type: "int", nullable: true),
                 IsActive = table.Column<bool>(type: "bit", nullable: false, defaultValue: true)

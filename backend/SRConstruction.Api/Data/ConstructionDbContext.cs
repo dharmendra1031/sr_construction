@@ -669,7 +669,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).ValueGeneratedOnAdd();
             entity.Property(x => x.Code).HasMaxLength(30).IsRequired();
-            entity.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(80).IsRequired();
             entity.Property(x => x.Level).HasMaxLength(20).IsRequired();
             entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.HasIndex(x => x.Code).IsUnique();

@@ -133,7 +133,7 @@
       escape(row?.code || "") + '"></div><div class="col-sm-6">' +
       '<label class="form-label" for="catalogName">Name</label>' +
       '<input class="form-control" name="name" id="catalogName" maxlength="' +
-      (currentType === "Unit" ? "80" : "100") + '" required value="' +
+      "80" + '" required value="' +
       escape(row?.name || "") + '"></div>' +
       (parent ? '<div class="col-12">' + parent + '</div>' : "") + extra +
       '</div><div class="d-flex gap-2 mt-3">' +
