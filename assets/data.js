@@ -38,7 +38,7 @@
       columns:columns(["code","Code"],["name","Cash account"],["openingDate","Opening date"],["opening","Opening balance","money"],["balance","Current balance","money"],["status","Status","status"]),rows:[]},
     bank:{title:"Bank Accounts",subtitle:"Opening and current bank balances; statement reconciliation is handled separately.",action:"Add bank account",
       columns:columns(["code","Code"],["name","Account name"],["bankName","Bank"],["maskedAccount","Account last 4"],["opening","Opening balance","money"],["balance","Current balance","money"],["status","Status","status"]),rows:[]},
-    moneyTransfers:{title:"Internal Transfers",subtitle:"Cash-to-bank, bank-to-cash and between active accounts; no external reconciliation.",action:null,
+    moneyTransfers:{title:"Internal Transfers",subtitle:"Cash-to-bank, bank-to-cash and between active accounts; no external reconciliation.",action:"New transfer",
       columns:columns(["reference","Transfer reference"],["date","Date"],["from","From account"],["to","To account"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
     customerReceipts:{title:"Customer Receipts",subtitle:"Recorded payments and one-time audited corrections; bank reconciliation is available separately.",action:"Record receipt",
       columns:columns(["reference","Receipt reference"],["date","Receipt date"],["customer","Customer"],["number","RA bill"],["account","Cash / bank"],["amount","Amount","money"],["status","Status","status"]),rows:[]},

@@ -93,6 +93,7 @@ function list() {
     else if(state.page==="purchase")showPurchaseDraftForm();
     else if(state.page==="sales")showRaDraftForm();
     else if(["purchaseReturns","salesReturns","customerReceipts"].includes(state.page))showReturnSourcePicker(state.page);
+    else if(state.page==="moneyTransfers")showTransferSourcePicker();
     else if(["cash","bank"].includes(state.page))showMoneyAccountForm();
     else showForm(s);
   });
@@ -544,6 +545,7 @@ function canEdit(page) {
     salesReturns:["Admin"],
     cash:["Admin","Accountant"],
     bank:["Admin","Accountant"],
+    moneyTransfers:["Admin","Accountant"],
     customerReceipts:["Admin","Accountant"]
   };
   return roles[page]?.includes(state.user?.role)||false;
@@ -976,9 +978,51 @@ function showMoneyAccountForm() {
   drawer.show();
 }
 
+async function showTransferSourcePicker(){
+  if(state.page!=="moneyTransfers"||!canEdit("moneyTransfers"))return;
+  document.getElementById("recordDrawerGroup").textContent="Accounts";
+  document.getElementById("recordDrawerTitle").textContent="Select transfer source";
+  document.querySelector(".form-preview-message").textContent=
+    "Choose the source account. A transfer is recorded only after completing the next form.";
+  const fields=document.getElementById("recordFormFields");
+  const form=document.getElementById("recordForm");
+  const submit=form.querySelector('[type="submit"]');
+  fields.innerHTML='<p class="small text-secondary">Loading accounts…</p>';
+  submit.disabled=true;
+  drawer.show();
+  const formVersion=formRequestVersion;
+  try{
+    const [cash,bank]=await Promise.all([
+      loadActiveOptions("cash",{type:"Cash"}),
+      loadActiveOptions("bank",{type:"Bank"})
+    ]);
+    if(state.page!=="moneyTransfers"||formRequestVersion!==formVersion)return;
+    const sources=[...cash,...bank].filter(a=>a.balance>0);
+    fields.innerHTML=
+      '<div class="col-12"><label class="form-label" for="transferSource">From account (positive balance)</label>' +
+      '<select class="form-select" id="transferSource" required><option value="">Select source</option>' +
+      sources.map(a=>'<option value="'+a.id+'">'+e(a.code+" · "+a.name+" · "+money.format(a.balance))+'</option>').join("") +
+      '</select></div><div class="col-12"><button type="button" id="transferSourceNext" ' +
+      'class="btn btn-outline-primary" disabled>Continue to transfer</button></div>';
+    const select=fields.querySelector("#transferSource");
+    const next=fields.querySelector("#transferSourceNext");
+    select.addEventListener("change",()=>{next.disabled=!select.value;});
+    next.addEventListener("click",()=>{
+      const account=sources.find(a=>a.id===Number(select.value));
+      if(account)showMoneyTransferForm(account);
+    });
+    if(!sources.length)
+      fields.insertAdjacentHTML("beforeend",
+        '<p class="small text-danger">Create an active funded account before transferring.</p>');
+  }catch(error){
+    if(formRequestVersion!==formVersion)return;
+    fields.textContent=error.message;
+  }
+}
+
 async function showMoneyTransferForm(account) {
   const page=state.page;
-  if(!["cash","bank"].includes(page) ||
+  if(!["cash","bank","moneyTransfers"].includes(page) ||
      !["Admin","Accountant"].includes(state.user?.role) ||
      account.status!=="Active" || account.balance<=0)return;
   state.transferFromAccountId=account.id;
@@ -1359,7 +1403,7 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
       await refreshAfterSave("purchasePayments");
       return;
     }
-    if(["cash","bank"].includes(page) && state.transferFromAccountId){
+    if(["cash","bank","moneyTransfers"].includes(page) && state.transferFromAccountId){
       const payload=contract.createRequest("moneyTransfers",fields);
       await api.save("moneyTransfers",payload);
       state.transferFromAccountId=null;

@@ -281,6 +281,16 @@ async function main() {
         bankName: "Test Bank", openingDate: date, openingBalance: 0
       });
 
+    await open(page, "moneyTransfers", "Internal Transfers");
+    await page.locator("#createButton").click();
+    await page.locator("#transferSource").selectOption(String(bank.id));
+    await page.locator("#transferSourceNext").click();
+    await page.locator("#transferDestination").waitFor({ state: "visible" });
+    assert.equal(await page.locator('#recordForm [name="fromAccountId"]').inputValue(), String(bank.id));
+    page.once("dialog", dialog => dialog.accept());
+    await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
+    await page.locator("#recordDrawer").waitFor({ state: "hidden" });
+
     await open(page, "purchasePayments", "Purchase Payments");
     await detail(page, invoiceNumber);
     // Cancelled correction must not hijack the next funding operation.
