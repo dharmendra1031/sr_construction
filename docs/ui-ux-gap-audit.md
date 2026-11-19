@@ -89,3 +89,50 @@ This is a **static source/interaction review** of `index.html`, `assets/app.css`
 6. **P2:** Clean the compact typography/navigation hierarchy and CSS duplication.
 
 **Acceptance:** Actual desktop/mobile Chromium workflow inspection with screenshots, keyboard navigation, readable rupee-paisa precision, role-specific allowed actions, full API/browser/SQL regression, unchanged original posted amounts. **No change to the approved 20-feature scope.**
+
+
+---
+
+## Implementation status — 19 November 2026
+
+This is an **update**, not a change to the historical 18 November static audit above.
+The entries above describe the code at commit `84fcb6d`; do not interpret them
+as still-open defects on `development`.
+
+**Verified code:** `0496cb7`. Backend CI (incl. SQL Server integration) and Chromium
+Browser E2E succeeded on this commit:
+
+- Backend CI: https://github.com/dharmendra1031/sr_construction/actions/runs/44509661700
+- Browser E2E: https://github.com/dharmendra1031/sr_construction/actions/runs/44509661670
+
+| Original gap | Current outcome |
+| --- | --- |
+| Monetary display hides paise | **Fixed:** 2-decimal INR across standard money views |
+| Misleading sort header | **Fixed:** non-sortable table headers no longer promise sorting |
+| Navigation and initial overview flatness | **Improved:** grouped workspace shortcuts, correct statement links |
+| Mobile Escape/focus and horizontal tables | **Improved:** menu Escape/focus return and keyboard-focusable sideways-scroll table regions; screen-reader/device audit still needed |
+| Entire main `aria-live` | **Fixed:** dedicated compact status announcements |
+| Secondary typography black | **Fixed:** muted-text hierarchy restored |
+| Error handling and form loss | **Improved:** field-adjacent API validation messages, unsaved-draft discard confirmation, and session-expiry explanation |
+| Async forms and material master requests | **Fixed:** ignore stale response after form change/close, including Bootstrap opening-animation race |
+| CSV export risk | **Fixed:** spreadsheet-formula text escaped without changing numerical amount cells |
+| Purchase/RA issue financial figures | **Improved:** invoice previews/financial detail, irreversible Receive confirmation with actual invoice context |
+| Opening Stock, Adjustment, Site Issues | **Improved:** previews for monetary total, book vs physical variance, and remaining stock |
+| Purchase Return and Sales Credit Note | **Fixed:** direct eligible-invoice selection from registers; **improved:** live supplier credit and after-credit due previews |
+| Customer Receipts | **Fixed:** direct creation from register using existing issued RA bill / cash-bank receipt path |
+| Internal Transfers | **Fixed:** direct register entry via source-account selection, using the existing posting path |
+| Customer/Supplier Ledger, Day Book | **Improved:** in-register party/account selection filters |
+| Cash/Bank detail and project history | **Improved:** bank reconciliation context link, project-switch history refresh |
+| Material Group/Subgroup/Category/Unit | **Added by user approval:** managed hierarchy and UOM inside the existing Material Master; numeric IDs, preserved legacy stock amounts |
+
+**Still open for a later in-scope UI-only pass:** filter-aware no-data messages;
+per-module detail hierarchy and source-transaction drilldowns; some project/site
+identity prominence; clearer classification of supplier payment stages; a
+step-by-step visual grouping for Bank Reconciliation; distinct all-time vs
+date-filtered GST/TDS summary labels; transfer before/after balance preview;
+and mobile assistive-technology/touch acceptance. These remain **not signed off**
+by the passing functional E2E suite.
+
+This update does **not** authorize new BOQ, scheduling, subcontractor or
+independent accounting modules. Continue only on `development`; `main`
+and the frozen scope remain unchanged.
