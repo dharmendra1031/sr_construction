@@ -51,9 +51,13 @@ test("only admin receives correction action and form demands confirmation", () =
   assert.match(app, /Receipt reversal posted and balances corrected/);
 });
 
-test("receipt screen is in the sales navigation, without a create button", () => {
+test("receipt screen can start the existing RA bill receipt flow", () => {
   const items = context.window.SR_DATA.groups
     .find(group => group.label === "Sales & Billing").items;
   assert.ok(items.some(([id]) => id === "customerReceipts"));
-  assert.equal(screens.customerReceipts.action, null);
+  assert.equal(screens.customerReceipts.action, "Record receipt");
+  const app = fs.readFileSync(path.join(root, "assets/app.js"), "utf8");
+  assert.match(app, /showReturnSourcePicker\(state\.page\)/);
+  assert.match(app, /showCustomerReceiptForm\(row\)/);
+  assert.match(app, /\["sales","customerReceipts"\]\.includes\(page\)/);
 });
