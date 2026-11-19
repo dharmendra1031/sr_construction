@@ -472,14 +472,14 @@ function exportCsv(){
   const quote=value=>{
     const raw=String(value??"");
     // Excel interprets leading =, +, -, @ as a formula, even in quoted CSV cells.
-    const safe=typeof value==="number"||! /^[\\s\\u0000-\\u001f]*[=+\\-@]/.test(raw) ? raw : "'"+raw;
+    const safe=typeof value==="number"||!/^[\s\u0000-\u001f]*[=+\-@]/.test(raw) ? raw : "'"+raw;
     return '"'+safe.replaceAll('"','""')+'"';
   };
   const lines=[
     s.columns.map(c=>quote(c.label)).join(","),
     ...filtered().map(row=>s.columns.map(c=>quote(row[c.key])).join(","))
   ];
-  const url=URL.createObjectURL(new Blob(["\\uFEFF"+lines.join("\\r\\n")],
+  const url=URL.createObjectURL(new Blob(["\uFEFF"+lines.join("\r\n")],
     {type:"text/csv;charset=utf-8"}));
   const link=document.createElement("a");
   link.href=url;link.download=`sr-construction-${state.page}.csv`;
