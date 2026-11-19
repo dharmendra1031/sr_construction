@@ -118,29 +118,41 @@ async function main() {
     const site = await submit(page, "/api/sites");
     assert.equal(site.projectId, project.id);
 
-    const createCatalog = async (kind, body) => {
-      const response = await post("/api/material-catalog/" + kind, body);
-      assert.equal(response.status(), 201, await response.text());
-      return response.json();
-    };
-    const group = await createCatalog("classifications", {
-      code: "GRP-" + runId, name: "Civil " + runId,
-      level: "Group", parentId: null
-    });
-    const subgroup = await createCatalog("classifications", {
-      code: "SUB-" + runId, name: "Binding " + runId,
-      level: "Subgroup", parentId: group.id
-    });
-    const category = await createCatalog("classifications", {
-      code: "CAT-" + runId, name: "Cement " + runId,
-      level: "Category", parentId: subgroup.id
-    });
-    const unit = await createCatalog("units", {
-      code: "BAG-" + runId, name: "Bag " + runId,
-      symbol: "bag", unitType: "Count"
-    });
     await open(page, "items", "Material / Item Master");
-    await page.locator("#materialMasterPanel").getByText("Material classification & unit masters").waitFor();
+    await page.locator("#materialMasterPanel")
+      .getByText("Material classification & unit masters").waitFor();
+
+    // Create all four supporting masters through the actual staff UI.
+    const createCatalog = async (type, code, name, parentId = null) => {
+      await page.locator('[data-catalog-tab="' + type + '"]').click();
+      await page.locator("#catalogAdd").click();
+      await page.locator("#catalogCode").fill(code);
+      await page.locator("#catalogName").fill(name);
+      if (parentId !== null)
+        await page.locator("#catalogParent").selectOption(String(parentId));
+      if (type === "Unit") {
+        await page.locator("#catalogSymbol").fill("bag");
+        await page.locator("#catalogUnitType").selectOption("Count");
+      }
+      const endpoint = "/api/material-catalog/" +
+        (type === "Unit" ? "units" : "classifications");
+      const posted = page.waitForResponse(response =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === endpoint);
+      await page.locator('#catalogForm button[type="submit"]').click();
+      const response = await posted;
+      assert.equal(response.status(), 201, await response.text());
+      const result = await response.json();
+      await page.locator("#catalogRows tbody tr")
+        .filter({ hasText: code }).waitFor();
+      return result;
+    };
+    const group = await createCatalog("Group", "GRP-" + runId, "Civil " + runId);
+    const subgroup = await createCatalog(
+      "Subgroup", "SUB-" + runId, "Binding " + runId, group.id);
+    const category = await createCatalog(
+      "Category", "CAT-" + runId, "Cement " + runId, subgroup.id);
+    const unit = await createCatalog("Unit", "BAG-" + runId, "Bag " + runId);
     await page.locator("#createButton").click();
     await page.locator("#field_group").selectOption(String(group.id));
     await page.locator("#field_subgroup").selectOption(String(subgroup.id));
