@@ -171,3 +171,8 @@ The existing Purchase Payments screen now offers **Record payment** for Admin/Ac
 - Purchase draft shows each line amount and flags duplicate material choices before submission (server validation retained). RA draft shows measured line amounts.
 - Customer receipt previews account balance before/after and invoice due after recording, using two-decimal cents; server postings remain authoritative.
 - Bank Reconciliation exposes the existing `unmatchedOnly` API parameter via a UI toggle, while bank-wide summary figures remain unchanged.
+
+## Sales history and ledger navigation — 22 November 2026
+
+- Sales History list now displays issued, credited, collected and due amounts in separate columns, derived from existing issued RA data; no sales amount is changed or recalculated on the backend.
+- Cash/Bank account details link directly to that account's existing Day Book filter; Supplier Ledger entries offer source purchase-invoice search, not an unverified exact document match.

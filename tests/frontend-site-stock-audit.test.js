@@ -62,3 +62,18 @@ test("bank reconciliation uses existing unmatchedOnly backend filter",()=>{
   assert.match(bank,/bankAccountId: bankId, unmatchedOnly/);
   assert.doesNotThrow(()=>new vm.Script(bank));
 });
+
+test("sales history reconciles credits/collections/outstanding without changing invoices",()=>{
+  const data=read("assets/data.js"),contract=read("assets/api-contract.js");
+  assert.match(data,/\["credits","Credited","money"\]/);
+  assert.match(data,/\["received","Collected","money"\]/);
+  assert.match(data,/\["balance","Still due","money"\]/);
+  assert.match(contract,/received: Math\.max\(0,Math\.round/);
+});
+test("accounts and supplier statements can reach existing source registers",()=>{
+  const app=read("assets/app.js");
+  assert.match(app,/id="accountDayBook"/);
+  assert.match(app,/state\.dayBookAccountId=String\(r\.id\)/);
+  assert.match(app,/purchasePayments","supplierLedger"/);
+  assert.doesNotThrow(()=>new vm.Script(app));
+});

@@ -33,7 +33,7 @@
     salesReturns:{title:"Sales Credit Notes",subtitle:"Pre-tax reductions against issued RA bills; no stock return or cash refund.",action:"New credit note",
       columns:columns(["number","Credit note"],["date","Date"],["customer","Client"],["project","Project"],["reference","Invoice"],["reason","Reason"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
     salesHistory:{title:"Sales History",subtitle:"Issued RA bill register with separately recorded credits and receipts.",action:null,
-      columns:columns(["number","RA bill no."],["date","Bill date"],["customer","Customer"],["project","Project"],["description","Measured work"],["amount","Issued amount","money"],["status","Status","status"]),rows:[]},
+      columns:columns(["number","RA bill no."],["date","Bill date"],["customer","Customer"],["project","Project"],["description","Measured work"],["amount","Issued amount","money"],["credits","Credited","money"],["received","Collected","money"],["balance","Still due","money"],["status","Status","status"]),rows:[]},
     cash:{title:"Cash Accounts",subtitle:"Opening and current cash balances including funded movements and internal transfers.",action:"Add cash account",
       columns:columns(["code","Code"],["name","Cash account"],["openingDate","Opening date"],["opening","Opening balance","money"],["balance","Current balance","money"],["status","Status","status"]),rows:[]},
     bank:{title:"Bank Accounts",subtitle:"Opening and current bank balances; statement reconciliation is handled separately.",action:"Add bank account",

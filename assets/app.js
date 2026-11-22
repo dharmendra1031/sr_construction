@@ -316,10 +316,11 @@ function details(r,s) {
     state.page==="purchase"?r.supplierId:null;
   const customerId=["sales","salesHistory"].includes(state.page) &&
     r.status==="Issued"?r.customerId:null;
-  const sourceScreen=["purchaseHistory","purchaseReturns","purchasePayments"].includes(state.page)?"purchase":
+  const sourceScreen=["purchaseHistory","purchaseReturns","purchasePayments","supplierLedger"].includes(state.page)?"purchase":
     ["salesHistory","salesReturns","customerReceipts"].includes(state.page)?"sales":null;
-  const sourceNumber=state.page==="purchaseHistory"||state.page==="salesHistory"?
-    r.number:state.page==="customerReceipts"?r.number:r.reference;
+  const sourceNumber=["purchaseHistory","salesHistory"].includes(state.page)?
+    r.number:state.page==="supplierLedger"?r.invoice:
+    state.page==="customerReceipts"?r.number:r.reference;
   if(sourceScreen&&sourceNumber){
     const button=document.createElement("button");
     button.type="button";button.className="btn btn-outline-primary master-action";
@@ -422,6 +423,15 @@ function details(r,s) {
       state.ledgerSupplierId=r.id;state.ledgerSupplierName=r.name;
       modal.hide();location.hash="#supplierLedger";
       if(state.page==="supplierLedger")render();
+    });
+  }
+  if(["cash","bank"].includes(state.page)&&r.id){
+    footer.insertAdjacentHTML("beforeend",
+      '<button type="button" class="btn btn-outline-primary master-action" id="accountDayBook">View account Day Book</button>');
+    footer.querySelector("#accountDayBook").addEventListener("click",()=>{
+      state.dayBookAccountId=String(r.id);
+      modal.hide();location.hash="#dayBook";
+      if(state.page==="dayBook")render();
     });
   }
   if(state.page==="sites"&&r.id&&r.projectId){
