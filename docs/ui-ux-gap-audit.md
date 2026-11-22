@@ -161,3 +161,7 @@ and the frozen scope remain unchanged.
 - Purchase History exposes supplier, site and material filters already supported by its API, alongside existing dates/search.
 - Site detail links to its scoped valuation; changing project clears a stale site filter.
 - Valuation displays a transparently labeled **current-page subtotal**, not a misleading grand total for a paginated site.
+
+## Supplier payment entry — 22 November 2026
+
+The existing Purchase Payments screen now offers **Record payment** for Admin/Accountant, selecting a received invoice with outstanding payable. It reuses the existing supplier payment form and API. Recording the payment still does **not** debit a Cash/Bank account: explicit funding remains the existing second step. Other roles remain read-only.

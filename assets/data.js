@@ -20,7 +20,7 @@
       columns:columns(["number","Invoice no."],["date","Date"],["supplier","Supplier"],["project","Project / site"],["material","Material"],["amount","Invoice value","money"],["balance","Balance","money"],["status","Status","status"]),rows:[]},
     purchaseReturns:{title:"Purchase Returns",subtitle:"Posted supplier returns linked to received purchase invoices.",action:"Return material",
       columns:columns(["number","Return no."],["date","Date"],["supplier","Supplier"],["site","Site"],["reference","Purchase invoice"],["material","Material"],["qty","Return qty","number"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
-    purchasePayments:{title:"Purchase Payments",subtitle:"Supplier payments and explicit Cash/Bank funding allocation.",action:null,
+    purchasePayments:{title:"Purchase Payments",subtitle:"Supplier payments and explicit Cash/Bank funding allocation.",action:"Record payment",
       columns:columns(["number","Payment no."],["date","Payment date"],["supplier","Supplier"],["reference","Against invoice"],["mode","Mode"],["amount","Amount paid","money"],["status","Status","status"]),rows:[]},
     supplierOutstanding:{title:"Supplier Outstanding",subtitle:"Received invoice value less returns, cash payments and recorded TDS deductions.",action:null,
       columns:columns(["code","Supplier code"],["name","Supplier"],["invoiced","Received value","money"],["paid","Paid","money"],["tds","TDS withheld","money"],["balance","Outstanding","money"]),rows:[]},

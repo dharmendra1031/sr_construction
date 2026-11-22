@@ -121,7 +121,7 @@ function list() {
     else if(["adjustment","siteIssues"].includes(state.page))showStockForm();
     else if(state.page==="purchase")showPurchaseDraftForm();
     else if(state.page==="sales")showRaDraftForm();
-    else if(["purchaseReturns","salesReturns","customerReceipts"].includes(state.page))showReturnSourcePicker(state.page);
+    else if(["purchaseReturns","purchasePayments","salesReturns","customerReceipts"].includes(state.page))showReturnSourcePicker(state.page);
     else if(state.page==="moneyTransfers")showTransferSourcePicker();
     else if(["cash","bank"].includes(state.page))showMoneyAccountForm();
     else showForm(s);
@@ -683,6 +683,7 @@ function canEdit(page) {
     siteIssues:["Admin","StoreKeeper"],
     purchase:["Admin","Accountant"],
     purchaseReturns:["Admin"],
+    purchasePayments:["Admin","Accountant"],
     sales:["Admin","ProjectManager"],
     salesReturns:["Admin"],
     cash:["Admin","Accountant"],
@@ -1261,20 +1262,22 @@ async function showRaIssueForm(bill) {
 }
 
 async function showReturnSourcePicker(page) {
-  const receipt=page==="customerReceipts";
-  if(!["purchaseReturns","salesReturns","customerReceipts"].includes(page) ||
+  const receipt=page==="customerReceipts", payment=page==="purchasePayments";
+  if(!["purchaseReturns","purchasePayments","salesReturns","customerReceipts"].includes(page) ||
      state.page!==page ||
-     !(state.user?.role==="Admin" || (receipt&&state.user?.role==="Accountant")))return;
-  const purchase=page==="purchaseReturns", source=purchase?"purchase":"sales";
+     !(state.user?.role==="Admin" || ((receipt||payment)&&state.user?.role==="Accountant")))return;
+  const purchase=page==="purchaseReturns", source=purchase||payment?"purchase":"sales";
   state.returnInvoiceId=null;
+  state.paymentInvoiceId=null;
   state.creditRaId=null;
   state.collectRaId=null;
   document.getElementById("recordDrawerGroup").textContent=
-    purchase?"Purchase Return":receipt?"Customer Receipt":"Sales Return";
+    payment?"Supplier Payment":purchase?"Purchase Return":receipt?"Customer Receipt":"Sales Return";
   document.getElementById("recordDrawerTitle").textContent=
-    purchase?"Return material":receipt?"Record customer receipt":"New sales credit note";
-  document.querySelector(".form-preview-message").textContent=receipt
-    ? "Select an issued RA bill with money due. Record only funds actually received; no bank transfer is initiated."
+    payment?"Record supplier payment":purchase?"Return material":receipt?"Record customer receipt":"New sales credit note";
+  document.querySelector(".form-preview-message").textContent=payment
+    ? "Select a received purchase invoice with supplier balance due. Recording reduces payable; Cash/Bank funding is allocated separately."
+    : receipt ? "Select an issued RA bill with money due. Record only funds actually received; no bank transfer is initiated."
     : "Select a posted invoice. Existing return/credit validations and posting rules apply.";
   const fields=document.getElementById("recordFormFields");
   fields.innerHTML='<div class="col-12"><label for="returnSourceSearch" class="form-label">Search invoice or party</label>' +
@@ -1282,7 +1285,7 @@ async function showReturnSourcePicker(page) {
     '<div class="col-12"><label for="returnSourceInvoice" class="form-label">Eligible invoice</label>' +
     '<select id="returnSourceInvoice" class="form-select" required></select></div>' +
     '<p id="returnSourceStatus" class="small text-secondary" role="status" aria-live="polite"></p>' +
-    '<div class="col-12"><button type="button" class="btn btn-outline-primary" id="returnSourceNext" disabled>'+(receipt?"Continue to receipt":"Continue to return")+'</button></div>';
+    '<div class="col-12"><button type="button" class="btn btn-outline-primary" id="returnSourceNext" disabled>'+(payment?"Continue to payment":receipt?"Continue to receipt":"Continue to return")+'</button></div>';
   const form=document.getElementById("recordForm");
   form.reset();
   form.querySelector('[type="submit"]').disabled=true;
@@ -1302,13 +1305,14 @@ async function showReturnSourcePicker(page) {
       });
       if(current!==version||state.page!==page||!search.isConnected||formRequestVersion!==formVersion)return;
       const eligible=contract.mapList(source,result).items.filter(row=>
+        payment?row.status==="Received" && row.balance>0:
         purchase?row.status==="Received" &&
           row.lines.some(line=>(line.returnableQuantity??line.quantity)>0)
           :row.status==="Issued" && row.balance>0);
       rows=new Map(eligible.map(row=>[row.id,row]));
       select.innerHTML='<option value="">Select invoice</option>' +
         eligible.map(row=>'<option value="'+row.id+'">'+e(row.number+" · "+
-          (purchase?row.supplier:row.customer)+" · Due "+money.format(row.balance??0))+
+          (purchase||payment?row.supplier:row.customer)+" · Due "+money.format(row.balance??0))+
           '</option>').join("");
       notice.textContent=eligible.length
         ? "Select an invoice; search by number for older records."
@@ -1335,7 +1339,8 @@ async function showReturnSourcePicker(page) {
   next.addEventListener("click",()=>{
     const row=rows.get(Number(select.value));
     if(!row){notice.textContent="Select an eligible invoice first.";return;}
-    if(purchase)showPurchaseReturnForm(row);
+    if(payment)showPurchasePaymentForm(row);
+    else if(purchase)showPurchaseReturnForm(row);
     else if(receipt)showCustomerReceiptForm(row);
     else showSalesCreditForm(row);
   });
@@ -1530,7 +1535,7 @@ function showPurchaseReturnForm(invoice) {
 }
 
 function showPurchasePaymentForm(invoice) {
-  if(state.page!=="purchase" || !["Admin","Accountant"].includes(state.user?.role) ||
+  if(!["purchase","purchasePayments"].includes(state.page) || !["Admin","Accountant"].includes(state.user?.role) ||
      invoice.status!=="Received" || !(invoice.balance>0))return;
   state.editId=null;
   state.returnInvoiceId=null;
@@ -1616,12 +1621,12 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
       await refreshAfterSave(page);
       return;
     }
-    if(page==="purchase" && state.paymentInvoiceId){
+    if(["purchase","purchasePayments"].includes(page) && state.paymentInvoiceId){
       const payment=contract.createRequest("purchasePayments",fields);
       await api.save("purchasePayments",payment);
       state.paymentInvoiceId=null;
-      closeRecordDrawer();toast("Supplier payment recorded.");
-      await refreshAfterSave("purchase");
+      closeRecordDrawer();toast("Supplier payment recorded. Fund it from Cash/Bank separately.");
+      await refreshAfterSave(page);
       return;
     }
     if(["sales","salesReturns"].includes(page) && state.creditRaId){
