@@ -67,6 +67,39 @@ async function run() {
     assert.match(csv, /"'=1\+1"/, "CSV must not execute user-entered formulas");
     assert.match(csv, /"100000"/, "CSV must preserve numeric amounts");
 
+    // A paged API can return more rows than one visible table page.
+    // Mock only export-sized GETs; other navigation still exercises live SQL.
+    const mockProjects=Array.from({length:101},(_,index)=>({
+      id:10000+index,code:"EXPORT-"+String(index).padStart(3,"0"),
+      name:"Export Project "+index,clientName:"Export Customer",
+      location:"Kanpur",managerName:"Site Manager",progressPercentage:0,
+      contractValue:1000+index,isActive:true
+    }));
+    const exportRoute="**/api/projects?*";
+    const exportHandler=async route=>{
+      const params=new URL(route.request().url()).searchParams;
+      if(Number(params.get("pageSize"))!==100){
+        await route.continue();return;
+      }
+      const index=(Number(params.get("page"))-1)*100;
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+        page:Number(params.get("page")),pageSize:100,total:mockProjects.length,
+        items:mockProjects.slice(index,index+100)
+      })});
+    };
+    await page.route(exportRoute,exportHandler);
+    try{
+      const downloadAll=page.waitForEvent("download");
+      await page.locator("#exportButton").click();
+      const allCsv=await fs.readFile(await (await downloadAll).path(),"utf8");
+      assert.match(allCsv,/"EXPORT-000"/);
+      assert.match(allCsv,/"EXPORT-100"/,"CSV must include the final API page");
+      assert.equal(allCsv.split("\r\n").length,102,
+        "CSV must include header and every filtered result, not 20 visible records");
+    }finally{
+      await page.unroute(exportRoute,exportHandler);
+    }
+
     // Record details have distinct fields, money and status sections.
     await page.locator("#results tbody tr").filter({ hasText: code })
       .locator("button[data-record]").click();
