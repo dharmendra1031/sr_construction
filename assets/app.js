@@ -1003,7 +1003,7 @@ async function showPurchaseDraftForm() {
     if(state.page!=="purchase"||formRequestVersion!==formVersion)return;
     const options=(items, label)=>`<option value="">Select ${e(label)}</option>${items.map(item=>`<option value="${item.id}">${e(item.name)}</option>`).join("")}`;
     const materialOptions=options(materials,"material");
-    fields.innerHTML=`<div class="col-12"><label class="form-label" for="purchaseSupplier">Supplier</label><select class="form-select" name="supplierId" id="purchaseSupplier" required>${options(suppliers,"supplier")}</select></div><div class="col-12"><label class="form-label" for="purchaseSite">Construction site</label><select class="form-select" name="siteId" id="purchaseSite" required><option value="">Select site</option>${sites.map(site=>`<option value="${site.id}">${e(site.projectName)} / ${e(site.name)}</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="purchaseNumber">Supplier invoice no.</label><input class="form-control" id="purchaseNumber" name="invoiceNumber" maxlength="60" required></div><div class="col-sm-6"><label class="form-label" for="purchaseDate">Invoice date</label><input class="form-control" id="purchaseDate" name="invoiceDate" type="date" required></div><div class="col-12"><label class="form-label" for="purchaseNotes">Notes</label><textarea class="form-control" id="purchaseNotes" name="notes" maxlength="500" rows="2"></textarea></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Material lines</strong><button type="button" class="btn btn-sm btn-outline-primary" id="addPurchaseLine">Add line</button></div><div id="purchaseLines"></div><div id="purchaseDraftTotals" class="text-end fw-semibold mt-2" role="status" aria-live="polite">Draft total: ₹0.00</div></div>`;
+    fields.innerHTML=`<div class="col-12"><label class="form-label" for="purchaseSupplier">Supplier</label><select class="form-select" name="supplierId" id="purchaseSupplier" required>${options(suppliers,"supplier")}</select></div><div class="col-12"><label class="form-label" for="purchaseSite">Construction site</label><select class="form-select" name="siteId" id="purchaseSite" required><option value="">Select site</option>${sites.map(site=>`<option value="${site.id}">${e(site.projectName)} / ${e(site.name)}</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="purchaseNumber">Supplier invoice no.</label><input class="form-control" id="purchaseNumber" name="invoiceNumber" maxlength="60" required></div><div class="col-sm-6"><label class="form-label" for="purchaseDate">Invoice date</label><input class="form-control" id="purchaseDate" name="invoiceDate" type="date" required></div><div class="col-12"><label class="form-label" for="purchaseNotes">Notes</label><textarea class="form-control" id="purchaseNotes" name="notes" maxlength="500" rows="2"></textarea></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Material lines</strong><button type="button" class="btn btn-sm btn-outline-primary" id="addPurchaseLine">Add line</button></div><div id="purchaseLines"></div><div id="purchaseDraftTotals" class="text-end fw-semibold mt-2" role="status" aria-live="polite">Draft total: ₹0.00</div><p class="small text-danger mb-0" id="purchaseDuplicateNote" role="alert" hidden>Each material can appear only once on an invoice.</p></div>`;
     const form=document.getElementById("recordForm");
     form.reset();
     const today=new Date();
@@ -1016,17 +1016,25 @@ async function showPurchaseDraftForm() {
       const amount=[...lines.querySelectorAll(".purchase-line")].reduce((sum,row)=>{
         const qty=Number(row.querySelector('[name="lineQuantity"]').value)||0;
         const rate=Number(row.querySelector('[name="lineUnitPrice"]').value)||0;
-        return sum+Math.round(qty*rate*100)/100;
+        const lineTotal=Math.round(qty*rate*100)/100;
+        row.querySelector(".purchase-line-total").textContent="Line total: "+money.format(lineTotal);
+        return sum+lineTotal;
       },0);
+      const selected=[...lines.querySelectorAll('[name="lineMaterialId"]')]
+        .map(input=>input.value).filter(Boolean);
+      const duplicate=new Set(selected).size!==selected.length;
+      const note=fields.querySelector("#purchaseDuplicateNote");
+      note.hidden=!duplicate;submit.disabled=duplicate;
       fields.querySelector("#purchaseDraftTotals").textContent=
         "Draft total: "+money.format(amount);
     }
     lines.addEventListener("input",updateDraftTotal);
+    lines.addEventListener("change",updateDraftTotal);
     function addLine(){
       if(lines.children.length>=50)return;
       const row=document.createElement("div");
       row.className="purchase-line border rounded p-2 mb-2";
-      row.innerHTML=`<div class="row g-2"><div class="col-12"><label class="form-label">Material</label><select class="form-select" name="lineMaterialId" required>${materialOptions}</select></div><div class="col-5"><label class="form-label">Qty</label><input type="number" class="form-control" name="lineQuantity" min="0.001" max="1000000" step="0.001" required></div><div class="col-5"><label class="form-label">Rate (₹)</label><input type="number" class="form-control" name="lineUnitPrice" min="0" max="1000000" step="0.01" required></div><div class="col-2 d-flex align-items-end"><button type="button" class="btn btn-outline-secondary btn-sm remove-purchase-line" aria-label="Remove material line">×</button></div></div>`;
+      row.innerHTML=`<div class="row g-2"><div class="col-12"><label class="form-label">Material</label><select class="form-select" name="lineMaterialId" required>${materialOptions}</select></div><div class="col-5"><label class="form-label">Qty</label><input type="number" class="form-control" name="lineQuantity" min="0.001" max="1000000" step="0.001" required></div><div class="col-5"><label class="form-label">Rate (₹)</label><input type="number" class="form-control" name="lineUnitPrice" min="0" max="1000000" step="0.01" required></div><div class="col-2 d-flex align-items-end"><button type="button" class="btn btn-outline-secondary btn-sm remove-purchase-line" aria-label="Remove material line">×</button></div><div class="col-12 small text-end purchase-line-total" aria-live="polite">Line total: ₹0.00</div></div>`;
       lines.appendChild(row);
       fields.querySelector("#addPurchaseLine").disabled=lines.children.length>=50;
       updateDraftTotal();
@@ -1402,12 +1410,32 @@ async function showCustomerReceiptForm(bill) {
     ]);
     if(state.page!==page||state.collectRaId!==bill.id||formRequestVersion!==formVersion)return;
     const accounts=[...cash,...bank];
-    fields.innerHTML=`<div class="col-12"><p class="fw-semibold mb-1">${e(bill.number)} · ${e(bill.customer)}</p><p class="small text-secondary">Outstanding pre-tax: ${money.format(bill.balance)}</p><input name="raBillId" type="hidden" value="${bill.id}"></div><div class="col-12"><label class="form-label">Received into</label><select class="form-select" name="moneyAccountId" required><option value="">Select Cash/Bank</option>${accounts.map(a=>`<option value="${a.id}">${e(a.code)} · ${e(a.name)} (${e(a.type)})</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label">Receipt reference</label><input class="form-control" name="reference" maxlength="100" required></div><div class="col-sm-6"><label class="form-label">Receipt date</label><input class="form-control" name="receiptDate" type="date" min="${e(bill.date)}" required></div><div class="col-sm-6"><label class="form-label">Received amount</label><input class="form-control" name="amount" type="number" min="0.01" max="${bill.balance}" step="0.01" required></div><div class="col-12"><label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2" maxlength="300"></textarea></div>`;
+    fields.innerHTML=`<div class="col-12"><p class="fw-semibold mb-1">${e(bill.number)} · ${e(bill.customer)}</p><p class="small text-secondary">Outstanding pre-tax: ${money.format(bill.balance)}</p><input name="raBillId" type="hidden" value="${bill.id}"></div><div class="col-12"><label class="form-label">Received into</label><select class="form-select" name="moneyAccountId" required><option value="">Select Cash/Bank</option>${accounts.map(a=>`<option value="${a.id}">${e(a.code)} · ${e(a.name)} (${e(a.type)})</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label">Receipt reference</label><input class="form-control" name="reference" maxlength="100" required></div><div class="col-sm-6"><label class="form-label">Receipt date</label><input class="form-control" name="receiptDate" type="date" min="${e(bill.date)}" required></div><div class="col-sm-6"><label class="form-label">Received amount</label><input class="form-control" name="amount" type="number" min="0.01" max="${bill.balance}" step="0.01" required></div><div class="col-12"><label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2" maxlength="300"></textarea></div><p class="col-12 small fw-semibold mb-0" id="receiptImpact" role="status" aria-live="polite">Select the receiving account and amount to preview balances.</p>`;
     form.reset();
     const today=new Date();
     form.elements.namedItem("receiptDate").value=
       [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),
         String(today.getDate()).padStart(2,"0")].join("-");
+    const targetAccount=form.elements.namedItem("moneyAccountId");
+    const amountField=form.elements.namedItem("amount");
+    const impact=fields.querySelector("#receiptImpact");
+    const updateImpact=()=>{
+      const selected=accounts.find(x=>x.id===Number(targetAccount.value));
+      const amount=Number(amountField.value);
+      if(!selected||!amountField.value||!amountField.checkValidity()||
+          !Number.isFinite(amount)||amount<=0){
+        impact.textContent="Select the receiving account and a valid amount to preview balances.";
+        return;
+      }
+      const after=Math.round(Number(selected.balance)*100)+Math.round(amount*100);
+      const due=Math.max(0,Math.round(Number(bill.balance)*100)-Math.round(amount*100));
+      impact.textContent="Cash/Bank before: "+money.format(selected.balance)+
+        " → after: "+money.format(after/100)+
+        " · Bill due after receipt: "+money.format(due/100)+
+        " · Server validates current balances before posting.";
+    };
+    targetAccount.addEventListener("change",updateImpact);
+    amountField.addEventListener("input",updateImpact);
     submit.disabled=!accounts.length;
     if(!accounts.length)fields.insertAdjacentHTML("beforeend",
       '<p class="small text-danger">Create an active Cash/Bank account first.</p>');
@@ -1466,7 +1494,9 @@ function showRaDraftForm() {
     const amount=[...lines.querySelectorAll(".ra-line")].reduce((sum,row)=>{
       const qty=Number(row.querySelector('[name="workQuantity"]').value)||0;
       const rate=Number(row.querySelector('[name="workRate"]').value)||0;
-      return sum+Math.round(qty*rate*100)/100;
+      const lineTotal=Math.round(qty*rate*100)/100;
+      row.querySelector(".ra-line-total").textContent="Line total: "+money.format(lineTotal);
+      return sum+lineTotal;
     },0);
     fields.querySelector("#raDraftTotals").textContent=
       "Draft total: "+money.format(amount);
@@ -1476,7 +1506,7 @@ function showRaDraftForm() {
     if(lines.children.length>=50)return;
     const row=document.createElement("div");
     row.className="ra-line border rounded p-2 mb-2";
-    row.innerHTML='<div class="row g-2"><div class="col-12"><label class="form-label">Work description</label><input class="form-control" name="workDescription" maxlength="200" required></div><div class="col-4"><label class="form-label">Unit</label><input class="form-control" name="workUnit" maxlength="30" required></div><div class="col-4"><label class="form-label">Quantity</label><input class="form-control" name="workQuantity" type="number" min="0.001" max="1000000" step="0.001" required></div><div class="col-4"><label class="form-label">Rate (₹)</label><input class="form-control" name="workRate" type="number" min="0" max="1000000" step="0.01" required></div><div class="col-12 text-end"><button type="button" class="btn btn-sm btn-outline-secondary remove-ra-line">Remove line</button></div></div>';
+    row.innerHTML='<div class="row g-2"><div class="col-12"><label class="form-label">Work description</label><input class="form-control" name="workDescription" maxlength="200" required></div><div class="col-4"><label class="form-label">Unit</label><input class="form-control" name="workUnit" maxlength="30" required></div><div class="col-4"><label class="form-label">Quantity</label><input class="form-control" name="workQuantity" type="number" min="0.001" max="1000000" step="0.001" required></div><div class="col-4"><label class="form-label">Rate (₹)</label><input class="form-control" name="workRate" type="number" min="0" max="1000000" step="0.01" required></div><div class="col-12 d-flex justify-content-between align-items-center"><span class="small ra-line-total" aria-live="polite">Line total: ₹0.00</span><button type="button" class="btn btn-sm btn-outline-secondary remove-ra-line">Remove line</button></div></div>';
     lines.appendChild(row);
     fields.querySelector("#addRaLine").disabled=lines.children.length>=50;
     updateDraftTotal();

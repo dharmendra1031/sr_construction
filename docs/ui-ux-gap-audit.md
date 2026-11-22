@@ -165,3 +165,9 @@ and the frozen scope remain unchanged.
 ## Supplier payment entry — 22 November 2026
 
 The existing Purchase Payments screen now offers **Record payment** for Admin/Accountant, selecting a received invoice with outstanding payable. It reuses the existing supplier payment form and API. Recording the payment still does **not** debit a Cash/Bank account: explicit funding remains the existing second step. Other roles remain read-only.
+
+## Invoice previews and reconciliation filtering — 22 November 2026
+
+- Purchase draft shows each line amount and flags duplicate material choices before submission (server validation retained). RA draft shows measured line amounts.
+- Customer receipt previews account balance before/after and invoice due after recording, using two-decimal cents; server postings remain authoritative.
+- Bank Reconciliation exposes the existing `unmatchedOnly` API parameter via a UI toggle, while bank-wide summary figures remain unchanged.

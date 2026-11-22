@@ -7,7 +7,7 @@
   const escape = value => String(value ?? "").replace(/[&<>"']/g, char =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 
-  let element, role, bankId = 0, banks = [], page = 1, version = 0;
+  let element, role, bankId = 0, banks = [], page = 1, version = 0, unmatchedOnly = false;
   const today = () => {
     const date = new Date();
     return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"),
@@ -64,7 +64,7 @@
     try {
       const [info, response] = await Promise.all([
         api.bankSummary(bankId),
-        api.list("bankReconciliation", { bankAccountId: bankId, page, pageSize: 20 })
+        api.list("bankReconciliation", { bankAccountId: bankId, unmatchedOnly, page, pageSize: 20 })
       ]);
       if (currentVersion !== version || location.hash !== "#bankReconciliation")
         return;
@@ -99,7 +99,7 @@
                 item.id + '">Correct match</button>' : "") +
           '<button class="btn btn-outline-secondary btn-sm" data-recon-audit="' +
               item.id + '">History</button></td></tr>').join("")
-        : '<tr><td colspan="7" class="text-center py-4">No statement entries yet.</td></tr>') +
+        : '<tr><td colspan="7" class="text-center py-4">' + (unmatchedOnly ? "No unmatched statement entries." : "No statement entries yet.") + '</td></tr>') +
         '</tbody></table></div><div class="d-flex justify-content-end align-items-center gap-2">' +
         '<span class="small text-secondary">' + response.total + ' entries · Page ' + page + '</span>' +
         '<button class="btn btn-outline-secondary btn-sm" id="reconPrev" ' +
@@ -260,6 +260,7 @@
     element = container;
     role = user.role;
     page = 1;
+    unmatchedOnly = false;
     version++;
     element.innerHTML =
       '<div class="page-head"><div><div class="section-eyebrow">Accounts</div>' +
@@ -277,6 +278,7 @@
       '<div class="d-flex flex-wrap align-items-end gap-2 mb-3">' +
       '<label class="small flex-grow-1" style="max-width:360px">Bank account' +
       '<select class="form-select mt-1" id="reconBank"><option>Loading…</option></select></label>' +
+      '<label class="small d-flex align-items-center gap-2"><input type="checkbox" class="form-check-input" id="reconUnmatchedOnly">Unmatched only</label>' +
       (canPost() ? '<button type="button" class="btn btn-primary" id="reconAdd" data-recon-write>Add bank statement line</button>' : "") +
       (canPost() ? '<button type="button" class="btn btn-outline-primary" id="reconImport" data-recon-write>Import CSV</button>' : "") +
       (role === "Admin" ? '<button type="button" class="btn btn-outline-primary" id="reconClose" data-recon-write>Record closing balance</button>' : "") +
@@ -335,6 +337,9 @@
       page = 1;
       element.querySelectorAll(".recon-form").forEach(form => form.hidden = true);
       refresh();
+    });
+    element.querySelector("#reconUnmatchedOnly").addEventListener("change", event => {
+      unmatchedOnly = event.target.checked;page = 1;refresh();
     });
     element.querySelector("#reconAdd")?.addEventListener("click", () => showForm("reconEntryForm"));
     element.querySelector("#reconImport")?.addEventListener("click", () => showForm("reconImportForm"));

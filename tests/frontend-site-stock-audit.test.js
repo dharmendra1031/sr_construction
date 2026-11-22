@@ -45,3 +45,20 @@ test("payment register uses existing received invoice selector and payment API",
   assert.match(app,/\["purchase","purchasePayments"\]\.includes\(page\) && state\.paymentInvoiceId/);
   assert.doesNotThrow(()=>new vm.Script(app));
 });
+
+test("draft invoices show line totals and prevent duplicates before posting",()=>{
+  const app=read("assets/app.js");
+  assert.match(app,/class="[^"]*purchase-line-total/);
+  assert.match(app,/class="[^"]*ra-line-total/);
+  assert.match(app,/id="purchaseDuplicateNote"/);
+  assert.match(app,/note\.hidden=!duplicate;submit\.disabled=duplicate/);
+  assert.match(app,/id="receiptImpact"/);
+  assert.match(app,/Cash\/Bank before:/);
+  assert.doesNotThrow(()=>new vm.Script(app));
+});
+test("bank reconciliation uses existing unmatchedOnly backend filter",()=>{
+  const bank=read("assets/bank-reconciliation.js");
+  assert.match(bank,/id="reconUnmatchedOnly"/);
+  assert.match(bank,/bankAccountId: bankId, unmatchedOnly/);
+  assert.doesNotThrow(()=>new vm.Script(bank));
+});
