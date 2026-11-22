@@ -139,7 +139,11 @@ async function populateLedgerParties(page){
         parties.find(p=>p.id===state[key])?.name||select.selectedOptions[0].text:"";
       state.current=1;state.total=0;screens[page].rows=[];state.error="";
       if(state[key])loadMaster();
-      else table();
+      else {
+        // Invalidate pending ledger API requests so clearing a party never
+        // leaves the previous party's rows visible after a late response.
+        requestVersion++;state.loading=false;table();
+      }
     });
   }catch(error){
     if(state.page!==page)return;

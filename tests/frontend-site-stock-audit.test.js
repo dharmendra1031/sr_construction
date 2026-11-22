@@ -1,0 +1,25 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const vm=require("node:vm");
+const read=p=>fs.readFileSync(path.resolve(__dirname,"..",p),"utf8");
+test("actual invoice/site labels are mapped without fictitious project names",()=>{
+  const data=read("assets/data.js"),contract=read("assets/api-contract.js");
+  assert.match(data,/\["invoice","Purchase invoice"\]/);
+  assert.match(data,/\["site","Site"\]/);
+  assert.match(contract,/invoice: item\.invoiceNumber/);
+  assert.match(contract,/site: item\.siteName/);
+});
+test("valuation exposes existing material reorder threshold and source IDs",()=>{
+  const c=read("assets/api-contract.js");
+  assert.match(c,/minimum: item\.reorderLevel \?\? 0/);
+  assert.match(c,/stockState:/);
+  assert.match(c,/siteId: item\.siteId/);
+  assert.match(c,/materialId: item\.materialId/);
+});
+test("ledger party clearing cancels pending loads",()=>{
+  const app=read("assets/app.js");
+  assert.match(app,/requestVersion\+\+;state\.loading=false;table\(\)/);
+  assert.doesNotThrow(()=>new vm.Script(app));
+});

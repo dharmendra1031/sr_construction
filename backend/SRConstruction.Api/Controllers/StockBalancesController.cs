@@ -131,7 +131,8 @@ public sealed class StockBalancesController(ConstructionDbContext db) : Controll
                 key.SiteId, site.Name, site.ProjectId, site.Project.Name,
                 key.MaterialId, material.Code, material.Name, material.Unit,
                 qty, decimal.Round(average, 2, MidpointRounding.AwayFromZero),
-                decimal.Round(qty * average, 2, MidpointRounding.AwayFromZero));
+                decimal.Round(qty * average, 2, MidpointRounding.AwayFromZero),
+                material.ReorderLevel);
         }).ToList();
 
         return Ok(new PagedResult<SiteStockBalanceResponse>(
