@@ -31,3 +31,7 @@ test("mobile menu traps tab and retains escape key",()=>{
   assert.match(app,/event\.shiftKey/);
   assert.match(app,/event\.key==="Escape"/);
 });
+test("outstanding switcher and money account filter cannot leak into unrelated screens",()=>{
+  assert.match(app,/state\.page==="outstanding"&&state\.outstandingType!=="All"/);
+  assert.match(app,/state\.page==="dayBook"&&state\.dayBookAccountId/);
+});

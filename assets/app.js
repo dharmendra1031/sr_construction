@@ -39,7 +39,8 @@ function table() {
   const start=(state.current-1)*20;
   const scopedProject=["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales","salesHistory"].includes(state.page);
   const filtersActive=Boolean(state.query.trim()||state.status||state.historyFrom||state.historyTo||
-    state.outstandingType!=="All"||state.dayBookAccountId||(scopedProject&&state.project));
+    (state.page==="outstanding"&&state.outstandingType!=="All")||
+    (state.page==="dayBook"&&state.dayBookAccountId)||(scopedProject&&state.project));
   const chooseLedger=["customerLedger","supplierLedger"].includes(state.page) &&
     !(state.page==="customerLedger"?state.ledgerCustomerId:state.ledgerSupplierId);
   const emptyMessage=chooseLedger?"Select a party above to view its ledger.":
