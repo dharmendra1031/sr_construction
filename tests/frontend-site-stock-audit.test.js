@@ -68,7 +68,8 @@ test("sales history reconciles credits/collections/outstanding without changing 
   assert.match(data,/\["credits","Credited","money"\]/);
   assert.match(data,/\["received","Collected","money"\]/);
   assert.match(data,/\["balance","Still due","money"\]/);
-  assert.match(contract,/received: Math\.max\(0,Math\.round/);
+  assert.match(contract,/received: item\.openAmount == null \? null/);
+  assert.match(contract,/Math\.max\(0,Math\.round/);
 });
 test("accounts and supplier statements can reach existing source registers",()=>{
   const app=read("assets/app.js");

@@ -281,7 +281,8 @@
       credits: item.creditedAmount ?? 0,
       // Issued RA amount less credit and outstanding is the receipts already allocated.
       // Keep the original billed amount unchanged.
-      received: Math.max(0,Math.round(((item.amount??0)-(item.creditedAmount??0)-(item.openAmount??0))*100)/100)
+      received: item.openAmount == null ? null :
+        Math.max(0,Math.round(((item.amount??0)-(item.creditedAmount??0)-item.openAmount)*100)/100)
     }),
     purchaseReturns: item => ({
       id: item.id,
