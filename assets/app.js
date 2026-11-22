@@ -11,7 +11,7 @@ const api=window.SR_API, contract=window.SR_API_CONTRACT;
 const liveScreens=new Set(Object.keys(contract.routes));
 const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",dayBookAccountId:"",outstandingType:"All",reverseReceiptId:null,reverseSupplierPaymentId:null,site:"",material:"",historySupplier:""};
 let requestVersion=0, searchTimer, formRequestVersion=0, formDirty=false, allowDrawerClose=false;
-let relatedSearch=null, pendingStockSite=null;
+let relatedSearch=null, pendingStockSite=null, pendingDayBookAccount=null;
 Object.values(screens).forEach(screen=>{screen.rows=[]});
 const labels=new Map(data.groups.flatMap(g=>g.items.map(item=>[item[0],{group:g.label,label:item[1]}])));
 const e=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -20,7 +20,7 @@ function go(page,form=false){if(!screens[page]&&page!=="overview")page="overview
 function renderNavigation(){navigation.innerHTML=data.groups.map(group=>`<section class="nav-group"><h3 class="nav-group-label">${e(group.label)}</h3>${group.items.map(([id,title,icon])=>`<a href="#${id}" class="side-link ${state.page===id?"active":""}" ${state.page===id?'aria-current="page"':""}><i class="bi ${e(icon)}" aria-hidden="true"></i><span>${e(title)}</span></a>`).join("")}</section>`).join("")}
 function head(s,section) {
   const write = canEdit(state.page) && liveScreens.has(state.page) && !!s.action;
-  return `<div class="page-head"><div><div class="section-eyebrow">${e(section)}</div><h1 class="page-title">${e(s.title)}</h1><p class="page-subtitle">${e(s.subtitle)}</p></div><div class="page-actions"><button type="button" class="btn btn-outline-secondary" id="exportButton"><i class="bi bi-download me-2"></i>Export page CSV</button>${write?`<button type="button" class="btn btn-primary" id="createButton"><i class="bi bi-plus-lg me-2"></i>${e(s.action)}</button>`:""}</div></div>`;
+  return `<div class="page-head"><div><div class="section-eyebrow">${e(section)}</div><h1 class="page-title">${e(s.title)}</h1><p class="page-subtitle">${e(s.subtitle)}</p></div><div class="page-actions"><button type="button" class="btn btn-outline-secondary" id="exportButton"><i class="bi bi-download me-2"></i>Export filtered CSV</button>${write?`<button type="button" class="btn btn-primary" id="createButton"><i class="bi bi-plus-lg me-2"></i>${e(s.action)}</button>`:""}</div></div>`;
 }
 function filtered() {
   return screens[state.page].rows;
@@ -50,11 +50,14 @@ function table() {
     '<button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="clearListFilters">Clear filters</button>':"";
   document.getElementById("pageStatus").textContent=state.total+" "+s.title+" records loaded.";
   const stockPageSummary=state.page==="valuation"&&rows.length
-    ? '<div class="border-bottom p-3 small" role="status"><strong>Visible stock value (this page): '+
+    ? '<div class="border-bottom p-3 small"><strong>Visible stock value (this page): '+
       money.format(rows.reduce((sum,row)=>sum+Number(row.value||0),0))+'</strong> · '+
       rows.filter(row=>row.stockState==="Low").length+' below reorder threshold · '+
-      'This subtotal is for visible rows, not all pages.</div>' : "";
+      'This subtotal is for visible rows, not all pages. '+
+      '<button type="button" class="btn btn-sm btn-outline-secondary ms-2" id="calculateStockTotal">Total across filtered pages</button>'+
+      '<span class="d-block mt-2" id="stockFullTotal" role="status" aria-live="polite"></span></div>' : "";
   result.innerHTML=`${stockPageSummary}<div class="table-responsive" role="region" tabindex="0" aria-label="${e(s.title)} table; scroll horizontally for more columns"><table class="data-table" aria-label="${e(s.title)}"><thead><tr>${s.columns.map(c=>`<th scope="col" class="${["money","number","percent"].includes(c.type)?"text-end":""}">${e(c.label)}</th>`).join("")}<th scope="col">Details</th></tr></thead><tbody>${rows.length?rows.map((row,index)=>`<tr>${s.columns.map((c,i)=>`<td class="${i===0?"primary-cell ":""}${["money","number","percent"].includes(c.type)?"numeric-cell":""}">${format(row[c.key],c)}</td>`).join("")}<td><button type="button" class="row-action" data-record="${index}">View <i class="bi bi-arrow-up-right"></i></button></td></tr>`).join(""):`<tr><td colspan="${s.columns.length+1}"><div class="empty-state">${e(emptyMessage)}${clearAction}</div></td></tr>`}</tbody></table></div><div class="table-bottom"><span>${state.total?`${start+1}–${start+rows.length}`:"0"} of ${state.total} records</span><div class="table-pages"><button type="button" class="page-number" id="previousPage" ${state.current===1?"disabled":""} aria-label="Previous page">‹</button><span class="mx-2">Page ${state.current} / ${count}</span><button type="button" class="page-number" id="nextPage" ${state.current===count?"disabled":""} aria-label="Next page">›</button></div></div>`;
+  result.querySelector("#calculateStockTotal")?.addEventListener("click",calculateFilteredStockTotal);
   result.querySelector("#clearListFilters")?.addEventListener("click",()=>{
     state.query="";state.status="";state.historyFrom="";state.historyTo="";
     state.outstandingType="All";state.dayBookAccountId="";state.project="";
@@ -429,9 +432,8 @@ function details(r,s) {
     footer.insertAdjacentHTML("beforeend",
       '<button type="button" class="btn btn-outline-primary master-action" id="accountDayBook">View account Day Book</button>');
     footer.querySelector("#accountDayBook").addEventListener("click",()=>{
-      state.dayBookAccountId=String(r.id);
+      pendingDayBookAccount=String(r.id);
       modal.hide();location.hash="#dayBook";
-      if(state.page==="dayBook")render();
     });
   }
   if(state.page==="sites"&&r.id&&r.projectId){
@@ -614,24 +616,83 @@ function showForm(s,row=null) {
   }
   document.getElementById("recordDrawer").addEventListener("shown.bs.offcanvas",()=>form.querySelector("input,select")?.focus(),{once:true});
 }
-function exportCsv(){
-  const s=screens[state.page];
+async function fetchEveryFilteredRow(page, params, stillCurrent) {
+  const rows=[];
+  let total=null, pageNo=1;
+  do {
+    if(!stillCurrent())throw new Error("Filters or screen changed. Export/total cancelled.");
+    const response=contract.mapList(page,await api.list(page,{...params,page:pageNo,pageSize:100}));
+    if(!stillCurrent())throw new Error("Filters or screen changed. Export/total cancelled.");
+    if(response.page!==pageNo || response.pageSize!==100 ||
+       (total!==null && response.total!==total) ||
+       (response.items.length===0 && response.total>rows.length))
+      throw new Error("Report changed while loading. Retry for an accurate result.");
+    if(total===null)total=response.total;
+    rows.push(...response.items);
+    if(rows.length>total)
+      throw new Error("Report changed while loading. Retry for an accurate result.");
+    pageNo++;
+  } while(rows.length<total);
+  return rows;
+}
+function reportSnapshot(page){
+  const params=listParams(page,1,100),signature=JSON.stringify(params);
+  const user=state.user;
+  return {params,stillCurrent:()=>state.page===page&&state.user===user&&
+    JSON.stringify(listParams(page,1,100))===signature};
+}
+async function exportCsv(){
+  const page=state.page, s=screens[page], button=document.getElementById("exportButton");
+  if(!s||!liveScreens.has(page)||!state.user||button?.disabled)return;
+  if(["customerLedger","supplierLedger"].includes(page)&&
+     !(page==="customerLedger"?state.ledgerCustomerId:state.ledgerSupplierId)){
+    toast("Select a party before exporting its ledger.");return;
+  }
+  const {params,stillCurrent}=reportSnapshot(page);
+  const label=button.innerHTML;
+  button.disabled=true;button.textContent="Preparing CSV…";
   const quote=value=>{
     const raw=String(value??"");
     // Excel interprets leading =, +, -, @ as a formula, even in quoted CSV cells.
-    const safe=typeof value==="number"||!/^[\s\u0000-\u001f]*[=+\-@]/.test(raw) ? raw : "'"+raw;
+    const safe=typeof value==="number"||! /^[\\s\\u0000-\\u001f]*[=+\\-@]/.test(raw) ? raw : "'"+raw;
     return '"'+safe.replaceAll('"','""')+'"';
   };
-  const lines=[
-    s.columns.map(c=>quote(c.label)).join(","),
-    ...filtered().map(row=>s.columns.map(c=>quote(row[c.key])).join(","))
-  ];
-  const url=URL.createObjectURL(new Blob(["\uFEFF"+lines.join("\r\n")],
-    {type:"text/csv;charset=utf-8"}));
-  const link=document.createElement("a");
-  link.href=url;link.download=`sr-construction-${state.page}.csv`;
-  document.body.appendChild(link);link.click();link.remove();
-  URL.revokeObjectURL(url);
+  try{
+    const rows=await fetchEveryFilteredRow(page,params,stillCurrent);
+    if(!stillCurrent())return;
+    const lines=[
+      s.columns.map(c=>quote(c.label)).join(","),
+      ...rows.map(row=>s.columns.map(c=>quote(row[c.key])).join(","))
+    ];
+    const url=URL.createObjectURL(new Blob(["\\uFEFF"+lines.join("\\r\\n")],
+      {type:"text/csv;charset=utf-8"}));
+    const link=document.createElement("a");
+    link.href=url;link.download=`sr-construction-${page}-filtered.csv`;
+    document.body.appendChild(link);link.click();link.remove();
+    URL.revokeObjectURL(url);
+    toast("Exported "+rows.length+" filtered records across all pages.");
+  }catch(error){
+    if(stillCurrent())toast(error.message);
+  }finally{
+    if(button.isConnected){button.innerHTML=label;button.disabled=false;}
+  }
+}
+async function calculateFilteredStockTotal(){
+  const button=document.getElementById("calculateStockTotal");
+  const target=document.getElementById("stockFullTotal");
+  if(!button||!target||button.disabled||state.page!=="valuation")return;
+  const {params,stillCurrent}=reportSnapshot("valuation");
+  button.disabled=true;target.textContent="Calculating all matching site/material balances…";
+  try{
+    const rows=await fetchEveryFilteredRow("valuation",params,stillCurrent);
+    if(!stillCurrent()||!target.isConnected)return;
+    const cents=rows.reduce((sum,row)=>sum+Math.round(Number(row.value||0)*100),0);
+    const low=rows.filter(row=>row.stockState==="Low").length;
+    target.textContent="All "+rows.length+" matching site-material balances · Estimated stock value: "+
+      money.format(cents/100)+" · "+low+" below reorder threshold.";
+  }catch(error){
+    if(stillCurrent()&&target.isConnected)target.textContent=error.message;
+  }finally{if(button.isConnected)button.disabled=false;}
 }
 function toast(message){const parent=document.getElementById("toastContainer"),node=document.createElement("div");node.className="toast align-items-center border-0 shadow-sm";node.setAttribute("role","status");node.innerHTML=`<div class="d-flex"><div class="toast-body">${e(message)}</div><button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button></div>`;parent.appendChild(node);node.addEventListener("hidden.bs.toast",()=>node.remove(),{once:true});bootstrap.Toast.getOrCreateInstance(node,{delay:4200}).show()}
 function render() {
@@ -640,7 +701,9 @@ function render() {
   const next=page==="overview"||screens[page]?page:"overview";
   if(state.page!==next){
     requestVersion++;
-    state.page=next;state.query="";state.status="";state.current=1;state.historyFrom="";state.historyTo="";state.dayBookAccountId="";
+    state.page=next;state.query="";state.status="";state.current=1;state.historyFrom="";state.historyTo="";
+    state.dayBookAccountId=next==="dayBook" ? (pendingDayBookAccount||"") : "";
+    pendingDayBookAccount=null;
     state.total=0;state.loading=false;state.error="";
     state.site=next==="valuation"&&pendingStockSite?String(pendingStockSite):"";
     state.material="";state.historySupplier="";
@@ -767,12 +830,8 @@ async function refreshProjects() {
   projectControl.value=state.project;
 }
 
-async function loadMaster() {
-  const page=state.page;
-  if(!liveScreens.has(page)||!state.user)return;
-  const version=++requestVersion;
-  state.error="";state.loading=true;table();
-  const params={page:state.current,pageSize:20};
+function listParams(page, pageNumber=state.current, pageSize=20) {
+  const params={page:pageNumber,pageSize};
   if(state.query.trim())params.search=state.query.trim();
   if(state.status)params.active=state.status==="Active";
   if(["purchaseHistory","salesHistory","dayBook"].includes(page)&&state.historyFrom)params.fromDate=state.historyFrom;
@@ -786,6 +845,15 @@ async function loadMaster() {
   if(page==="dayBook"&&state.dayBookAccountId)params.moneyAccountId=Number(state.dayBookAccountId);
   if(page==="cash"||page==="bank")params.type=page==="cash"?"Cash":"Bank";
   if(["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales","salesHistory"].includes(page)&&state.project)params.projectId=Number(state.project);
+  return params;
+}
+
+async function loadMaster() {
+  const page=state.page;
+  if(!liveScreens.has(page)||!state.user)return;
+  const version=++requestVersion;
+  state.error="";state.loading=true;table();
+  const params=listParams(page);
   try {
     const result=contract.mapList(page,await api.list(page,params));
     if(version!==requestVersion||state.page!==page)return;

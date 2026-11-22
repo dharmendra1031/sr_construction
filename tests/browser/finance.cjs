@@ -191,6 +191,18 @@ async function main() {
     assert.ok([material.id, supplier.id, customer.id, bank.id]
       .every(id => Number.isInteger(id) && id > 0));
 
+    // Detail navigation retains the selected bank account in the destination Day Book.
+    await detail(page, bankCode);
+    const accountBookFromDetail=page.waitForResponse(response=>{
+      const url=new URL(response.url());
+      return url.pathname==="/api/day-book" &&
+        url.searchParams.get("moneyAccountId")===String(bank.id);
+    });
+    await page.locator("#accountDayBook").click();
+    assert.equal((await accountBookFromDetail).status(),200);
+    await page.waitForFunction(id=>
+      document.querySelector("#dayBookAccount")?.value===String(id),bank.id);
+
     await open(page, "purchase", "Purchase Invoices");
     await page.locator("#createButton").click();
     await page.locator("#purchaseSupplier option").filter({ hasText: supplierName })
