@@ -236,9 +236,9 @@ async function main() {
 
     // Existing valuation API filters and reorder status are visible in the browser.
     await open(page, "valuation", "Stock Valuation");
-    await page.locator("#stockSite option").filter({ hasText: "Finance Site" }).waitFor();
+    await page.locator("#stockSite option").filter({ hasText: "Finance Site" }).waitFor({ state: "attached" });
     await page.locator("#stockSite").selectOption(String(site.id));
-    await page.locator("#stockMaterial option").filter({ hasText: materialName }).waitFor();
+    await page.locator("#stockMaterial option").filter({ hasText: materialName }).waitFor({ state: "attached" });
     await page.locator("#stockMaterial").selectOption(String(material.id));
     await page.locator("#results tbody tr").filter({ hasText: materialName }).waitFor();
     await page.locator("#results").getByText("Visible stock value (this page):", { exact: false }).waitFor();
