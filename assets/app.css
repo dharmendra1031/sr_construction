@@ -177,3 +177,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 /* The existing invoice drafts need room for multi-line entry. */
 .record-drawer:has(#purchaseLines),.record-drawer:has(#raLines){width:min(660px,100vw)}
 @media(max-width:650px){.drawer-header{padding:18px 16px}.drawer-body{padding:18px 16px}}
+
+/* Group core record facts before monetary values and workflow actions. */
+.record-detail-section{padding:14px 0;border-bottom:1px solid var(--line)}
+.record-detail-section:last-child{border-bottom:0}
+.record-detail-section .detail-grid{gap:12px 20px}
+.record-detail-section .detail-cell strong{font-variant-numeric:tabular-nums}

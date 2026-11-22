@@ -145,3 +145,12 @@ and the frozen scope remain unchanged.
 - Bank Reconciliation now explains its existing four-step sequence without creating any new posting actions.
 - Legacy material unit editing now communicates immutable posted-stock units and the absence of automatic unit conversion.
 - Latest Actions on `f320471` failed before any job steps, including on a rerun; code-level test results from those attempts are unavailable. Do not mark this pass fully CI verified until a runner executes it.
+
+
+## Follow-up navigation and record readability — 22 November 2026
+
+- Generic record detail now separates **identity/record facts**, **monetary figures** and **status** into readable headings instead of one undifferentiated grid. Site detail explicitly names its parent project.
+- Purchase History, Purchase Returns, Purchase Payments, Sales History, Sales Credit Notes and Customer Receipts now offer **Find source invoice**, using the existing Purchase/RA register search endpoint. This locates possible matching records, not an unverified direct ID relationship; users confirm the matching document.
+- Report empty states now distinguish missing records from active search/date/status/**project** filters, with a clear-filters action that also resets the project selector.
+- Mobile navigation traps Tab and Shift+Tab within the open sidebar, while retaining Escape and focus return. Screen-reader and real-device usability still require manual acceptance.
+- Backend contracts, financial amounts, transaction posting logic and role permissions unchanged.

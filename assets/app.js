@@ -11,6 +11,7 @@ const api=window.SR_API, contract=window.SR_API_CONTRACT;
 const liveScreens=new Set(Object.keys(contract.routes));
 const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",dayBookAccountId:"",outstandingType:"All",reverseReceiptId:null,reverseSupplierPaymentId:null};
 let requestVersion=0, searchTimer, formRequestVersion=0, formDirty=false, allowDrawerClose=false;
+let relatedSearch=null;
 Object.values(screens).forEach(screen=>{screen.rows=[]});
 const labels=new Map(data.groups.flatMap(g=>g.items.map(item=>[item[0],{group:g.label,label:item[1]}])));
 const e=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -36,8 +37,23 @@ function table() {
     return;
   }
   const start=(state.current-1)*20;
+  const scopedProject=["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales","salesHistory"].includes(state.page);
+  const filtersActive=Boolean(state.query.trim()||state.status||state.historyFrom||state.historyTo||
+    state.outstandingType!=="All"||state.dayBookAccountId||(scopedProject&&state.project));
+  const chooseLedger=["customerLedger","supplierLedger"].includes(state.page) &&
+    !(state.page==="customerLedger"?state.ledgerCustomerId:state.ledgerSupplierId);
+  const emptyMessage=chooseLedger?"Select a party above to view its ledger.":
+    filtersActive?"No records match the selected filters.":"No records have been posted yet.";
+  const clearAction=filtersActive&&!chooseLedger?
+    '<button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="clearListFilters">Clear filters</button>':"";
   document.getElementById("pageStatus").textContent=state.total+" "+s.title+" records loaded.";
-  result.innerHTML=`<div class="table-responsive" role="region" tabindex="0" aria-label="${e(s.title)} table; scroll horizontally for more columns"><table class="data-table" aria-label="${e(s.title)}"><thead><tr>${s.columns.map(c=>`<th scope="col" class="${["money","number","percent"].includes(c.type)?"text-end":""}">${e(c.label)}</th>`).join("")}<th scope="col">Details</th></tr></thead><tbody>${rows.length?rows.map((row,index)=>`<tr>${s.columns.map((c,i)=>`<td class="${i===0?"primary-cell ":""}${["money","number","percent"].includes(c.type)?"numeric-cell":""}">${format(row[c.key],c)}</td>`).join("")}<td><button type="button" class="row-action" data-record="${index}">View <i class="bi bi-arrow-up-right"></i></button></td></tr>`).join(""):`<tr><td colspan="${s.columns.length+1}"><div class="empty-state">${["customerLedger","supplierLedger"].includes(state.page)&&!(state.page==="customerLedger"?state.ledgerCustomerId:state.ledgerSupplierId)?"Select a party above to view its ledger.":(state.query||state.status||state.historyFrom||state.historyTo||state.outstandingType!=="All"||state.dayBookAccountId)?"No records match the selected filters.":"No records have been posted yet."}</div></td></tr>`}</tbody></table></div><div class="table-bottom"><span>${state.total?`${start+1}–${start+rows.length}`:"0"} of ${state.total} records</span><div class="table-pages"><button type="button" class="page-number" id="previousPage" ${state.current===1?"disabled":""} aria-label="Previous page">‹</button><span class="mx-2">Page ${state.current} / ${count}</span><button type="button" class="page-number" id="nextPage" ${state.current===count?"disabled":""} aria-label="Next page">›</button></div></div>`;
+  result.innerHTML=`<div class="table-responsive" role="region" tabindex="0" aria-label="${e(s.title)} table; scroll horizontally for more columns"><table class="data-table" aria-label="${e(s.title)}"><thead><tr>${s.columns.map(c=>`<th scope="col" class="${["money","number","percent"].includes(c.type)?"text-end":""}">${e(c.label)}</th>`).join("")}<th scope="col">Details</th></tr></thead><tbody>${rows.length?rows.map((row,index)=>`<tr>${s.columns.map((c,i)=>`<td class="${i===0?"primary-cell ":""}${["money","number","percent"].includes(c.type)?"numeric-cell":""}">${format(row[c.key],c)}</td>`).join("")}<td><button type="button" class="row-action" data-record="${index}">View <i class="bi bi-arrow-up-right"></i></button></td></tr>`).join(""):`<tr><td colspan="${s.columns.length+1}"><div class="empty-state">${e(emptyMessage)}${clearAction}</div></td></tr>`}</tbody></table></div><div class="table-bottom"><span>${state.total?`${start+1}–${start+rows.length}`:"0"} of ${state.total} records</span><div class="table-pages"><button type="button" class="page-number" id="previousPage" ${state.current===1?"disabled":""} aria-label="Previous page">‹</button><span class="mx-2">Page ${state.current} / ${count}</span><button type="button" class="page-number" id="nextPage" ${state.current===count?"disabled":""} aria-label="Next page">›</button></div></div>`;
+  result.querySelector("#clearListFilters")?.addEventListener("click",()=>{
+    state.query="";state.status="";state.historyFrom="";state.historyTo="";
+    state.outstandingType="All";state.dayBookAccountId="";state.project="";
+    projectControl.value="";state.current=1;
+    list();loadMaster();
+  });
   result.querySelector("#previousPage").addEventListener("click",()=>{state.current--;loadMaster();});
   result.querySelector("#nextPage").addEventListener("click",()=>{state.current++;loadMaster();});
   result.querySelectorAll("[data-record]").forEach(button=>button.addEventListener("click",()=>{
@@ -171,7 +187,22 @@ function overview() {
 }
 function details(r,s) {
   document.getElementById("detailModalTitle").textContent=s.title;
-  document.getElementById("detailModalBody").innerHTML=`<div class="detail-banner"><strong>${e(r.name||r.site||r.code||s.title)}</strong><span>${state.page==="valuation"?"Current calculated stock balance":state.page==="supplierOutstanding"?"Derived supplier outstanding":"Live database record #"+r.id}</span></div><div class="detail-grid">${s.columns.map(c=>`<div class="detail-cell"><label>${e(c.label)}</label><strong>${format(r[c.key],c)}</strong></div>`).join("")}</div>`;
+  const section=(label,fields)=>fields.length?
+    '<section class="record-detail-section" aria-label="'+e(label)+'"><h3 class="h6 mb-3">'+e(label)+
+    '</h3><div class="detail-grid">'+fields.map(c=>
+      '<div class="detail-cell"><label>'+e(c.label)+'</label><strong>'+format(r[c.key],c)+
+      '</strong></div>').join("")+'</div></section>':"";
+  const financial=s.columns.filter(c=>c.type==="money");
+  const status=s.columns.filter(c=>c.type==="status");
+  const identity=s.columns.filter(c=>c.type!=="money"&&c.type!=="status");
+  const context=state.page==="valuation"?"Current calculated stock balance":
+    state.page==="supplierOutstanding"?"Derived supplier outstanding":
+    state.page==="sites"?"Project: "+(r.project||"—"):
+    "Database record #"+r.id;
+  document.getElementById("detailModalBody").innerHTML=
+    '<div class="detail-banner"><strong>'+e(r.name||r.site||r.number||r.code||r.reference||s.title)+
+    '</strong><span>'+e(context)+'</span></div>'+
+    section("Record details",identity)+section("Financial amounts",financial)+section("Status",status);
   if(state.page==="purchase" && Array.isArray(r.lines)){
     const returned=r.returnedAmount||0;
     document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
@@ -222,6 +253,25 @@ function details(r,s) {
     state.page==="purchase"?r.supplierId:null;
   const customerId=["sales","salesHistory"].includes(state.page) &&
     r.status==="Issued"?r.customerId:null;
+  const sourceScreen=["purchaseHistory","purchaseReturns","purchasePayments"].includes(state.page)?"purchase":
+    ["salesHistory","salesReturns","customerReceipts"].includes(state.page)?"sales":null;
+  const sourceNumber=state.page==="purchaseHistory"||state.page==="salesHistory"?
+    r.number:state.page==="customerReceipts"?r.number:r.reference;
+  if(sourceScreen&&sourceNumber){
+    const button=document.createElement("button");
+    button.type="button";button.className="btn btn-outline-primary master-action";
+    button.id="findSourceInvoice";
+    button.textContent="Find source invoice";
+    footer.appendChild(button);
+    button.addEventListener("click",()=>{
+      relatedSearch={page:sourceScreen,query:sourceNumber};
+      // Document references are global; an old project filter must not hide the source.
+      state.project="";projectControl.value="";
+      modal.hide();
+      if(location.hash==="#"+sourceScreen)render();
+      else location.hash="#"+sourceScreen;
+    });
+  }
   if(supplierId||customerId){
     const customer=!!customerId;
     const button=document.createElement("button");
@@ -510,6 +560,10 @@ function render() {
     requestVersion++;
     state.page=next;state.query="";state.status="";state.current=1;state.historyFrom="";state.historyTo="";state.dayBookAccountId="";
     state.total=0;state.loading=false;state.error="";
+  }
+  if(relatedSearch&&next===relatedSearch.page){
+    state.query=relatedSearch.query;state.current=1;
+    relatedSearch=null;
   }
   renderNavigation();
   document.getElementById("topbarLocation").textContent=labels.get(next)?`${labels.get(next).group} / ${labels.get(next).label}`:"Workspace / Overview";
@@ -1550,8 +1604,18 @@ document.getElementById("openMenu").addEventListener("click",()=>{
 document.getElementById("closeMenu").addEventListener("click",closeMenu);
 document.getElementById("menuScrim").addEventListener("click",closeMenu);
 document.addEventListener("keydown",event=>{
-  if(event.key==="Escape"&&document.getElementById("sidebar").classList.contains("open")){
-    event.preventDefault();closeMenu();
+  const sidebar=document.getElementById("sidebar");
+  if(!sidebar.classList.contains("open"))return;
+  if(event.key==="Escape"){event.preventDefault();closeMenu();return;}
+  if(event.key!=="Tab"||!window.matchMedia("(max-width: 991px)").matches)return;
+  const focusable=[...sidebar.querySelectorAll('a[href],button:not([disabled]),[tabindex]:not([tabindex="-1"])')]
+    .filter(node=>node.getClientRects().length>0);
+  if(!focusable.length)return;
+  const first=focusable[0],last=focusable[focusable.length-1];
+  if(event.shiftKey&&(document.activeElement===first||!sidebar.contains(document.activeElement))){
+    event.preventDefault();last.focus();
+  }else if(!event.shiftKey&&(document.activeElement===last||!sidebar.contains(document.activeElement))){
+    event.preventDefault();first.focus();
   }
 });
 window.addEventListener("resize",syncMenuAccess);
