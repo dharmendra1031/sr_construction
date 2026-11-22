@@ -105,7 +105,9 @@
     const target = panel.querySelector("#catalogEditor");
     const parentLevel = currentType === "Subgroup" ? "Group" :
       currentType === "Category" ? "Subgroup" : null;
-    const parents = parentLevel ? active(parentLevel) : [];
+    const parents = parentLevel ? classes.filter(item =>
+      item.level === parentLevel &&
+      (item.isActive || item.id === row?.parentId)) : [];
     if (parentLevel && !parents.length) {
       status("Create an active " + parentLevel.toLowerCase() + " first.", true);
       return;
@@ -146,17 +148,18 @@
       event.preventDefault();
       const submit = form.querySelector('[type="submit"]');
       submit.disabled = true;
+      const editingType = currentType;
       try {
         const values = Object.fromEntries(new FormData(form));
-        const unit = currentType === "Unit";
+        const unit = editingType === "Unit";
         const body = unit ?
           { code: values.code, name: values.name, symbol: values.symbol, unitType: values.unitType } :
-          { code: values.code, name: values.name, level: currentType,
+          { code: values.code, name: values.name, level: editingType,
             parentId: row ? row.parentId : (parentLevel ? Number(values.parentId) : null) };
         await api.save(unit ? "units" : "classifications", body, row?.id);
         await reload();
         render();
-        status(typeNames[currentType] + " saved.");
+        status(typeNames[editingType] + " saved.");
       } catch (error) {
         status(error.message, true);
         submit.disabled = false;
@@ -257,8 +260,14 @@
     sg.addEventListener("change", () => updateCategories(null));
     c.addEventListener("change", sync);
     u.addEventListener("change", sync);
-    const missing = !activeClass("Category", null).length ||
-      !allUnits.some(item => item.isActive);
+    const availableCategories = allClasses.some(category => {
+      if (!category.isActive || category.level !== "Category") return false;
+      const parent = byId(category.parentId);
+      const ancestor = byId(parent?.parentId);
+      return parent?.isActive && parent.level === "Subgroup" &&
+        ancestor?.isActive && ancestor.level === "Group";
+    });
+    const missing = !availableCategories || !allUnits.some(item => item.isActive);
     if (row && (!row.categoryId || !row.unitId))
       fields.insertAdjacentHTML("beforeend",
         '<p class="small text-secondary mb-0">Legacy material: ' +

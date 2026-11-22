@@ -65,7 +65,10 @@ public sealed class MaterialCatalogController(ConstructionDbContext db) : Contro
         if (row.Level == "Category" && row.Name != request.Name.Trim()
             && await db.Materials.AnyAsync(x => x.ClassificationId == id, ct))
             return Conflict("Category is used by materials. Keep the name to preserve existing labels.");
-        if (!await ValidateClassification(request, id, ct)) return ValidationProblem(ModelState);
+        // Inactive records may be renamed without first reactivating their parent.
+        // Reactivation is validated separately by the status endpoint.
+        if (!await ValidateClassification(request, id, ct, allowInactiveParent: !row.IsActive))
+            return ValidationProblem(ModelState);
         Apply(row, request);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (Duplicate(ex)) { return Conflict("Classification code already exists."); }
@@ -162,7 +165,8 @@ public sealed class MaterialCatalogController(ConstructionDbContext db) : Contro
     }
 
     private async Task<bool> ValidateClassification(
-        MaterialClassificationRequest request, int? currentId, CancellationToken ct)
+        MaterialClassificationRequest request, int? currentId, CancellationToken ct,
+        bool allowInactiveParent = false)
     {
         var code = request.Code.Trim().ToUpperInvariant();
         var name = request.Name.Trim();
@@ -175,7 +179,8 @@ public sealed class MaterialCatalogController(ConstructionDbContext db) : Contro
             var expected = request.Level == "Subgroup" ? "Group" : "Subgroup";
             var parent = await db.MaterialClassifications.AsNoTracking()
                 .FirstOrDefaultAsync(x => x.Id == request.ParentId, ct);
-            if (parent?.Level != expected || !parent.IsActive)
+            if (parent?.Level != expected ||
+                (!parent.IsActive && !allowInactiveParent))
                 ModelState.AddModelError("parentId", "Select an active " + expected + " parent.");
         }
         if (await db.MaterialClassifications.AnyAsync(

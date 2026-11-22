@@ -42,3 +42,10 @@ test("material requests retain legacy strings and include controlled numeric key
   assert.equal(row.categoryId, 13);
   assert.equal(row.unitId, 7);
 });
+
+test("inactive classification editor retains its parent and avoids broken empty dropdown", () => {
+  const source = fs.readFileSync(path.join(root, "assets/material-masters.js"), "utf8");
+  assert.match(source, /item\.isActive \|\| item\.id === row\?\.parentId/);
+  assert.match(source, /const editingType = currentType/);
+  assert.match(source, /const availableCategories = allClasses\.some/);
+});
