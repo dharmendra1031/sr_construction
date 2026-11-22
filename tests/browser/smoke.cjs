@@ -97,8 +97,13 @@ async function run() {
     await page.locator("#results tbody tr").filter({ hasText: "Browser Site" })
       .locator("button[data-record]").click();
     await page.locator("#detailModalBody").getByText("Project: " + projectName).waitFor();
-    await page.locator('#detailModal [data-bs-dismiss="modal"]').last().click();
-    await page.locator("#detailModal").waitFor({ state: "hidden" });
+    // The construction-site detail carries its project and opens its own stock scope.
+    await page.locator("#siteStockLink").click();
+    await page.locator(".page-title").getByText("Stock Valuation", { exact: true }).waitFor();
+    await page.waitForFunction(() => Boolean(document.querySelector("#stockSite")?.value));
+    assert.match(await page.locator("#stockSite option:checked").innerText(), /Browser Site/);
+    await page.locator("#stockMaterial option").last().waitFor();
+    assert.equal(await page.locator("#activeProject").inputValue() !== "", true);
 
     await page.locator("#logoutButton").click();
     await page.locator("#loginForm").waitFor({ state: "visible" });

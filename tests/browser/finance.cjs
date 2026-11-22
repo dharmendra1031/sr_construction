@@ -234,6 +234,15 @@ async function main() {
     });
     assert.equal(stock.items.find(row => row.materialId === material.id).quantity, 10);
 
+    // Existing valuation API filters and reorder status are visible in the browser.
+    await open(page, "valuation", "Stock Valuation");
+    await page.locator("#stockSite option").filter({ hasText: "Finance Site" }).waitFor();
+    await page.locator("#stockSite").selectOption(String(site.id));
+    await page.locator("#stockMaterial option").filter({ hasText: materialName }).waitFor();
+    await page.locator("#stockMaterial").selectOption(String(material.id));
+    await page.locator("#results tbody tr").filter({ hasText: materialName }).waitFor();
+    await page.locator("#results").getByText("Visible stock value (this page):", { exact: false }).waitFor();
+
     // P1 stock UI: show the book/physical/remaining quantities without posting.
     await open(page, "adjustment", "Stock Adjustment");
     await page.locator("#createButton").click();
@@ -270,6 +279,19 @@ async function main() {
     await choose(page, "method", "Bank transfer");
     const payment = await submit(page, "/api/purchase-payments");
     assert.equal(payment.amount, 200);
+
+    // Record payment entry is also accessible from its own register.
+    // Cancel this second draft; the amount already posted must remain unchanged.
+    await open(page, "purchasePayments", "Purchase Payments");
+    await page.locator("#createButton").click();
+    await page.locator('#returnSourceInvoice option[value="' + invoice.id + '"]')
+      .waitFor({ state: "attached" });
+    await page.locator("#returnSourceInvoice").selectOption(String(invoice.id));
+    await page.locator("#returnSourceNext").click();
+    await page.locator("#paymentAmount").waitFor({ state: "visible" });
+    await page.once("dialog", dialog => dialog.accept());
+    await page.locator('#recordDrawer [data-bs-dismiss="offcanvas"]').last().click();
+    await page.locator("#recordDrawer").waitFor({ state: "hidden" });
 
     const payable = await request("/api/supplier-outstanding", {
       search: supplierName
