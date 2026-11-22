@@ -74,7 +74,7 @@ test("sales history reconciles credits/collections/outstanding without changing 
 test("accounts and supplier statements can reach existing source registers",()=>{
   const app=read("assets/app.js");
   assert.match(app,/id="accountDayBook"/);
-  assert.match(app,/state\.dayBookAccountId=String\(r\.id\)/);
+  assert.match(app,/pendingDayBookAccount=String\(r\.id\)/);
   assert.match(app,/purchasePayments","supplierLedger"/);
   assert.doesNotThrow(()=>new vm.Script(app));
 });
