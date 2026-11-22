@@ -93,7 +93,8 @@ test("CSV preview is local and never posts a bank transaction",()=>{
   assert.match(src,/Preview only; duplicates against saved bank records/);
   assert.doesNotThrow(()=>new vm.Script(src));
 });
-\ntest("Day Book account context survives navigation, and reports export all pages",()=>{
+
+test("Day Book account context survives navigation, and reports export all pages",()=>{
   const app=read("assets/app.js");
   assert.match(app,/pendingDayBookAccount=String\(r\.id\)/);
   assert.match(app,/state\.dayBookAccountId=next==="dayBook" \?/);
