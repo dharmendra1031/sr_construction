@@ -220,6 +220,15 @@ async function main() {
     assert.equal(received.status, "Received");
     assert.equal(received.outstanding, 1000);
 
+    // Purchase history drill-down searches the original supplier invoice register.
+    await open(page, "purchaseHistory", "Purchase History");
+    await page.locator("#tableSearch").fill(invoiceNumber);
+    await detail(page, invoiceNumber);
+    await page.locator("#findSourceInvoice").click();
+    await page.locator(".page-title").getByText("Purchase Invoices", { exact: true }).waitFor();
+    assert.equal(await page.locator("#tableSearch").inputValue(), invoiceNumber);
+    await page.locator("#results tbody tr").filter({ hasText: invoiceNumber }).first().waitFor();
+
     const stock = await request("/api/stock/balances", {
       siteId: site.id, materialId: material.id
     });
@@ -362,6 +371,14 @@ async function main() {
     assert.equal(issued.status, "Issued");
     assert.equal(issued.customerId, customer.id);
     assert.equal(issued.openAmount, 1500);
+
+    // Sales history uses the existing RA bill register to find the source.
+    await open(page, "salesHistory", "Sales History");
+    await detail(page, billNumber);
+    await page.locator("#findSourceInvoice").click();
+    await page.locator(".page-title").getByText("Sales Invoices / RA Bills", { exact: true }).waitFor();
+    assert.equal(await page.locator("#tableSearch").inputValue(), billNumber);
+    await page.locator("#results tbody tr").filter({ hasText: billNumber }).first().waitFor();
 
     await open(page, "customerReceipts", "Customer Receipts");
     await page.locator("#createButton").click();

@@ -67,6 +67,23 @@ async function run() {
     assert.match(csv, /"'=1\+1"/, "CSV must not execute user-entered formulas");
     assert.match(csv, /"100000"/, "CSV must preserve numeric amounts");
 
+    // Record details have distinct fields, money and status sections.
+    await page.locator("#results tbody tr").filter({ hasText: code })
+      .locator("button[data-record]").click();
+    await page.locator("#detailModal .record-detail-section")
+      .filter({ hasText: "Financial amounts" }).waitFor();
+    await page.locator("#detailModal .record-detail-section")
+      .filter({ hasText: "Status" }).waitFor();
+    await page.locator('#detailModal [data-bs-dismiss="modal"]').last().click();
+    await page.locator("#detailModal").waitFor({ state: "hidden" });
+
+    // Search empty states distinguish a filtered miss and offer recovery.
+    await page.locator("#tableSearch").fill("NO-MATCH-" + code);
+    await page.locator("#clearListFilters").waitFor({ state: "visible" });
+    await page.locator("#results").getByText("No records match the selected filters.").waitFor();
+    await page.locator("#clearListFilters").click();
+    await page.locator("#results tbody tr").filter({ hasText: code }).waitFor();
+
     await openPage(page, "sites", "Construction Sites");
     await page.locator("#createButton").click();
     await page.locator('#recordForm [name="projectId"]').selectOption({ label: projectName });
@@ -77,6 +94,11 @@ async function run() {
     await page.locator('#recordForm [name="stage"]').fill("Foundation");
     await page.locator('#recordForm button[type="submit"]').click();
     await page.locator("#results tbody tr").filter({ hasText: "Browser Site" }).waitFor();
+    await page.locator("#results tbody tr").filter({ hasText: "Browser Site" })
+      .locator("button[data-record]").click();
+    await page.locator("#detailModalBody").getByText("Project: " + projectName).waitFor();
+    await page.locator('#detailModal [data-bs-dismiss="modal"]').last().click();
+    await page.locator("#detailModal").waitFor({ state: "hidden" });
 
     await page.locator("#logoutButton").click();
     await page.locator("#loginForm").waitFor({ state: "visible" });
@@ -116,6 +138,15 @@ async function run() {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator("#openMenu").click();
     await page.locator("#sidebar.open").waitFor();
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await page.locator("#sidebar").evaluate(sidebar => {
+      const focusable=[...sidebar.querySelectorAll('a[href],button:not([disabled]),[tabindex]:not([tabindex="-1"])')]
+        .filter(node=>node.getClientRects().length>0);
+      return document.activeElement === focusable[focusable.length-1];
+    }), true, "Shift+Tab should wrap to the last mobile navigation control");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.locator("#closeMenu").evaluate(node => node === document.activeElement),
+      true, "Tab should wrap to the first mobile navigation control");
     await page.locator('#primaryNav a[href="#sites"]').click();
     await page.locator(".page-title").getByText("Construction Sites", { exact: true }).waitFor();
     await page.locator("#results tbody tr").filter({ hasText: "Browser Site" }).waitFor();
