@@ -291,6 +291,7 @@
         'Maximum 200 lines per file. If any row fails, none are imported.</p>' +
         '<label class="form-label">Statement file (.csv)' +
         '<input class="form-control" type="file" name="statementFile" accept=".csv,text/csv" required></label>' +
+        '<p id="reconImportPreview" class="small text-secondary mt-2 mb-1" role="status">Choose a CSV to preview line count and total Money In/Out before import.</p>' +
         '<div class="d-flex gap-2 mt-3"><button class="btn btn-primary" type="submit">Import statement</button>' +
         '<button class="btn btn-outline-secondary" type="button" data-cancel>Cancel</button></div></form>' +
         '<form class="recon-form border rounded p-3 mb-3" id="reconEntryForm" hidden>' +
@@ -343,6 +344,21 @@
     });
     element.querySelector("#reconAdd")?.addEventListener("click", () => showForm("reconEntryForm"));
     element.querySelector("#reconImport")?.addEventListener("click", () => showForm("reconImportForm"));
+    element.querySelector('#reconImportForm input[type="file"]')?.addEventListener("change",async event=>{
+      const target=element.querySelector("#reconImportPreview");
+      const chosen=event.target.files?.[0];
+      if(!chosen){target.textContent="Choose a CSV to preview it.";return;}
+      try{
+        if(chosen.size>100000)throw new Error("CSV file must be smaller than 100 KB.");
+        const entries=root.SR_BANK_CSV.parse(await chosen.text());
+        if(event.target.files?.[0]!==chosen)return;
+        const total=direction=>entries.filter(row=>row.direction===direction)
+          .reduce((sum,row)=>sum+Math.round(row.amount*100),0)/100;
+        target.textContent=entries.length+" bank statement lines · Money in: "+
+          money.format(total("In"))+" · Money out: "+money.format(total("Out"))+
+          ". Preview only; duplicates against saved bank records are checked during import.";
+      }catch(error){if(event.target.files?.[0]===chosen)target.textContent=error.message;}
+    });
     element.querySelector("#reconClose")?.addEventListener("click", () => showForm("reconClosingForm"));
     element.querySelectorAll("[data-cancel]").forEach(button =>
       button.addEventListener("click", () => button.closest("form").hidden = true));

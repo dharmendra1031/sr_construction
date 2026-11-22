@@ -176,3 +176,8 @@ The existing Purchase Payments screen now offers **Record payment** for Admin/Ac
 
 - Sales History list now displays issued, credited, collected and due amounts in separate columns, derived from existing issued RA data; no sales amount is changed or recalculated on the backend.
 - Cash/Bank account details link directly to that account's existing Day Book filter; Supplier Ledger entries offer source purchase-invoice search, not an unverified exact document match.
+
+## Supplier return site availability and CSV read-before-import — 22 November 2026
+
+- Purchase Return checks real site/material on-hand quantity before allowing a return. Form caps at the smaller of invoice returnable quantity and currently available site stock; the backend still applies full concurrency and payable validations.
+- Bank statement CSV selection now displays a local parse-only preview of line count, incoming and outgoing totals before the existing import action; the server remains responsible for duplicate/transaction validation.

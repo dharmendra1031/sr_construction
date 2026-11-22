@@ -77,3 +77,18 @@ test("accounts and supplier statements can reach existing source registers",()=>
   assert.match(app,/purchasePayments","supplierLedger"/);
   assert.doesNotThrow(()=>new vm.Script(app));
 });
+
+test("supplier return checks physical site availability before allowing posting",()=>{
+  const app=read("assets/app.js");
+  assert.match(app,/stockQty=Math\.max\(0,Number\(response\.items\?\.\[0\]\?\.quantity\?\?0\)\)/);
+  assert.match(app,/siteId:invoice\.siteId,materialId:line\.materialId,page:1,pageSize:1/);
+  assert.match(app,/Maximum return now:/);
+  assert.doesNotThrow(()=>new vm.Script(app));
+});
+test("CSV preview is local and never posts a bank transaction",()=>{
+  const src=read("assets/bank-reconciliation.js");
+  assert.match(src,/id="reconImportPreview"/);
+  assert.match(src,/root\.SR_BANK_CSV\.parse\(await chosen\.text\(\)\)/);
+  assert.match(src,/Preview only; duplicates against saved bank records/);
+  assert.doesNotThrow(()=>new vm.Script(src));
+});

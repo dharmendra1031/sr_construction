@@ -1555,22 +1555,53 @@ function showPurchaseReturnForm(invoice) {
   const selected=form.elements.namedItem("purchaseInvoiceLineId");
   const quantity=form.elements.namedItem("quantity");
   const preview=document.getElementById("returnImpact");
+  const submit=form.querySelector('[type="submit"]');
+  let stockQty=null, stockRequest=0;
   const previewReturn=()=>{
     const line=lines.find(x=>x.id===Number(selected.value));
     const amount=Number(quantity.value);
-    preview.textContent=line && quantity.value && quantity.checkValidity()
-      ? "Return: "+number.format(amount)+" "+line.unit+
-        " · Estimated supplier credit: "+money.format(Math.round(amount*line.unitPrice*100)/100)
-      : "Select a material and valid quantity to preview the return value.";
+    if(!line || stockQty===null){
+      preview.textContent=line?"Checking current site stock…":
+        "Select an invoice material to see current site availability.";
+      submit.disabled=true;return;
+    }
+    const max=Math.min(Number(line.returnableQuantity??line.quantity),stockQty);
+    const valid=Boolean(quantity.value)&&quantity.checkValidity()&&
+      Number.isFinite(amount)&&amount>0&&amount<=max;
+    submit.disabled=!valid;
+    preview.textContent=valid
+      ? "Site stock: "+number.format(stockQty)+" "+line.unit+
+        " · Return: "+number.format(amount)+
+        " · Stock remaining: "+number.format(stockQty-amount)+
+        " · Estimated supplier credit: "+money.format(Math.round(amount*line.unitPrice*100)/100)+
+        " · Server also checks remaining payable."
+      : "Available at site: "+number.format(stockQty)+" "+line.unit+
+        " · Maximum return now: "+number.format(max)+
+        " · Enter a valid quantity.";
   };
-  selected.addEventListener("change",()=>{
+  selected.addEventListener("change",async()=>{
     const line=lines.find(x=>x.id===Number(selected.value));
+    const current=++stockRequest;
+    stockQty=null;quantity.value="";submit.disabled=true;
     quantity.max=String(line?.returnableQuantity??line?.quantity??0);
-    quantity.value="";
     previewReturn();
+    if(!line)return;
+    try{
+      const response=await api.list("valuation",{
+        siteId:invoice.siteId,materialId:line.materialId,page:1,pageSize:1
+      });
+      if(current!==stockRequest||!selected.isConnected||state.returnInvoiceId!==invoice.id)return;
+      stockQty=Math.max(0,Number(response.items?.[0]?.quantity??0));
+      quantity.max=String(Math.min(Number(line.returnableQuantity??line.quantity),stockQty));
+      previewReturn();
+    }catch(error){
+      if(current!==stockRequest||!selected.isConnected||state.returnInvoiceId!==invoice.id)return;
+      preview.textContent="Could not verify site stock: "+error.message;
+      submit.disabled=true;
+    }
   });
   quantity.addEventListener("input",previewReturn);
-  form.querySelector('[type="submit"]').disabled=false;
+  submit.disabled=true;
   drawer.show();
 }
 
