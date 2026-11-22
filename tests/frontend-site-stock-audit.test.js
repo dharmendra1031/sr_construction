@@ -95,11 +95,11 @@ test("CSV preview is local and never posts a bank transaction",()=>{
 });
 \ntest("Day Book account context survives navigation, and reports export all pages",()=>{
   const app=read("assets/app.js");
-  assert.match(app,/pendingDayBookAccount=String\\(r\\.id\\)/);
-  assert.match(app,/state\\.dayBookAccountId=next==="dayBook" \\?/);
+  assert.match(app,/pendingDayBookAccount=String\(r\.id\)/);
+  assert.match(app,/state\.dayBookAccountId=next==="dayBook" \?/);
   assert.match(app,/pageSize:100/);
-  assert.match(app,/fetchEveryFilteredRow\\(page,params,stillCurrent\\)/);
-  assert.match(app,/reportSnapshot\\(page\\)/);
+  assert.match(app,/fetchEveryFilteredRow\(page,params,stillCurrent\)/);
+  assert.match(app,/reportSnapshot\(page\)/);
   assert.match(app,/Total across filtered pages/);
   assert.doesNotThrow(()=>new vm.Script(app));
 });
