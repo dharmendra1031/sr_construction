@@ -266,6 +266,14 @@
       '<h1 class="page-title">Bank Reconciliation</h1><p class="page-subtitle">' +
       'Compare actual bank statements with posted transactions. Reconciliation never changes the ledger.' +
       '</p></div></div><section class="panel p-4">' +
+      '<div class="border rounded p-3 mb-3" aria-label="Reconciliation steps">' +
+      '<h2 class="h6 mb-2">Reconciliation workflow</h2>' +
+      '<div class="row g-2 small text-secondary">' +
+      '<div class="col-sm-6 col-xl-3"><strong class="text-body">1. Choose bank</strong><div>Use an active bank account.</div></div>' +
+      '<div class="col-sm-6 col-xl-3"><strong class="text-body">2. Load statement</strong><div>Import CSV or add bank lines.</div></div>' +
+      '<div class="col-sm-6 col-xl-3"><strong class="text-body">3. Match and review</strong><div>Match book entries; correct mistakes with audit history.</div></div>' +
+      '<div class="col-sm-6 col-xl-3"><strong class="text-body">4. Record closing</strong><div>Admin records the bank statement closing balance.</div></div>' +
+      '</div></div>' +
       '<div class="d-flex flex-wrap align-items-end gap-2 mb-3">' +
       '<label class="small flex-grow-1" style="max-width:360px">Bank account' +
       '<select class="form-select mt-1" id="reconBank"><option>Loading…</option></select></label>' +

@@ -185,6 +185,17 @@ function details(r,s) {
     document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
       `<h3 class="h6 mt-4">Invoice lines</h3><div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Material</th><th>Quantity</th><th>Returned</th><th>Returnable</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${r.lines.map(line=>`<tr><td>${e(line.materialName)} (${e(line.unit)})</td><td>${number.format(line.quantity)}</td><td>${number.format(line.returnedQuantity||0)}</td><td>${number.format(line.returnableQuantity??line.quantity)}</td><td>${money.format(line.unitPrice)}</td><td>${money.format(line.amount)}</td></tr>`).join("")}</tbody></table></div><p class="text-secondary small">${r.status==="Draft"?"Draft — no material receipt or supplier payable posted.":"Received — stock and supplier payable updated. Returns: "+money.format(r.returnedAmount)} Funding of supplier payments is tracked separately.</p>`);
   }
+  if(state.page==="purchasePayments"){
+    const stage=r.status==="Unallocated"
+      ?"Recorded payment: supplier payable has been reduced, but no Cash/Bank account has been debited. Fund this payment from an account to record the book movement."
+      :r.status==="Funded"
+        ?"Funded payment: the supplier payable was reduced at payment recording; a Cash/Bank account was debited when funding was allocated. This does not execute an external bank payment."
+        :"Reversed payment: supplier payable was restored. Any linked Cash/Bank funding correction is recorded in the reversal.";
+    document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
+      '<section class="border rounded p-3 mt-3" aria-label="Supplier payment lifecycle">' +
+      '<h3 class="h6 mb-2">Payment and funding status</h3>' +
+      '<p class="small mb-0">'+e(stage)+'</p></section>');
+  }
   if(state.page==="purchaseHistory"){
     document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
       `<p class="small text-secondary mt-3">Gross material value: ${money.format(r.gross)}. Returned: ${money.format(r.returnedAmount)}. Net: ${money.format(r.amount)}. Amount is based on the supplier invoice rate, not a cash ledger.</p>`);
@@ -1047,17 +1058,48 @@ async function showMoneyTransferForm(account) {
     ]);
     if(state.page!==page||state.transferFromAccountId!==account.id||formRequestVersion!==formVersion)return;
     const destinations=[...cash,...bank].filter(x=>x.id!==account.id);
-    fields.innerHTML=`<div class="col-12"><p class="small text-secondary mb-1">From ${e(account.name)}</p><p class="fw-semibold">Available: ${money.format(account.balance)}</p><input type="hidden" name="fromAccountId" value="${account.id}"></div><div class="col-12"><label class="form-label" for="transferDestination">To account</label><select class="form-select" name="toAccountId" id="transferDestination" required><option value="">Select destination</option>${destinations.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)}</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="transferReference">Voucher reference</label><input class="form-control" name="reference" id="transferReference" maxlength="80" required></div><div class="col-sm-6"><label class="form-label" for="transferDate">Transfer date</label><input class="form-control" type="date" name="transferDate" id="transferDate" required></div><div class="col-12"><label class="form-label" for="transferAmount">Amount (₹)</label><input class="form-control" name="amount" type="number" id="transferAmount" min="0.01" max="${account.balance}" step="0.01" required></div><div class="col-12"><label class="form-label" for="transferNotes">Notes</label><textarea class="form-control" name="notes" id="transferNotes" maxlength="300" rows="2"></textarea></div>`;
+    fields.innerHTML=`<div class="col-12"><p class="small text-secondary mb-1">From ${e(account.name)}</p><p class="fw-semibold">Available: ${money.format(account.balance)}</p><input type="hidden" name="fromAccountId" value="${account.id}"></div><div class="col-12"><label class="form-label" for="transferDestination">To account</label><select class="form-select" name="toAccountId" id="transferDestination" required><option value="">Select destination</option>${destinations.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)}</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="transferReference">Voucher reference</label><input class="form-control" name="reference" id="transferReference" maxlength="80" required></div><div class="col-sm-6"><label class="form-label" for="transferDate">Transfer date</label><input class="form-control" type="date" name="transferDate" id="transferDate" required></div><div class="col-12"><label class="form-label" for="transferAmount">Amount (₹)</label><input class="form-control" name="amount" type="number" id="transferAmount" min="0.01" max="${account.balance}" step="0.01" required></div><div class="col-12"><label class="form-label" for="transferNotes">Notes</label><textarea class="form-control" name="notes" id="transferNotes" maxlength="300" rows="2"></textarea></div><div class="col-12"><section id="transferPreview" class="border rounded p-3 small" role="status" aria-live="polite">Select a destination and enter an amount to preview both account balances.</section></div>`;
     form.reset();
     const today=new Date();
     form.elements.namedItem("transferDate").value=
       [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),
         String(today.getDate()).padStart(2,"0")].join("-");
+    const destinationSelect=fields.querySelector("#transferDestination");
+    const amountInput=fields.querySelector("#transferAmount");
+    const preview=fields.querySelector("#transferPreview");
+    const updatePreview=()=>{
+      const destination=destinations.find(x=>x.id===Number(destinationSelect.value));
+      const raw=amountInput.value;
+      if(!destination || !raw){
+        preview.textContent="Select a destination and enter an amount to preview both account balances.";
+        return;
+      }
+      const amount=Number(raw);
+      if(!Number.isFinite(amount)||amount<=0||amount>account.balance||
+         !/^\\d+(?:\\.\\d{1,2})?$/.test(raw)){
+        preview.textContent="Enter a positive two-decimal amount within the available source balance.";
+        return;
+      }
+      const cents=Math.round(amount*100);
+      const sourceAfter=(Math.round(account.balance*100)-cents)/100;
+      const destAfter=(Math.round(destination.balance*100)+cents)/100;
+      preview.innerHTML='<strong>Preview — before → after</strong>' +
+        '<div class="mt-2">'+e(account.name)+': '+money.format(account.balance)+
+        ' → <strong>'+money.format(sourceAfter)+'</strong></div>' +
+        '<div>'+e(destination.name)+': '+money.format(destination.balance)+
+        ' → <strong>'+money.format(destAfter)+'</strong></div>' +
+        '<p class="text-secondary mb-0 mt-2">Illustrative book balances only; the server rechecks current funds when posting. No external bank transfer is initiated.</p>';
+    };
+    destinationSelect.addEventListener("change",updatePreview);
+    amountInput.addEventListener("input",updatePreview);
     submit.disabled=!destinations.length;
     if(!destinations.length)
       fields.insertAdjacentHTML("beforeend",
         '<p class="text-danger small">Create a second active account before transferring.</p>');
-  }catch(error){fields.textContent=error.message;submit.disabled=true;}
+  }catch(error){
+    if(formRequestVersion!==formVersion || state.transferFromAccountId!==account.id)return;
+    fields.textContent=error.message;submit.disabled=true;
+  }
 }
 
 async function showRaIssueForm(bill) {

@@ -38,6 +38,11 @@
       if (token !== version || location.hash !== "#taxRegister") return;
       const rows = contract.mapList("taxRegister", listing).items;
       panel.querySelector("#taxTotals").innerHTML =
+        '<section class="border rounded p-3 mb-2" aria-label="Filtered invoice tax figures">' +
+        '<h2 class="h6 mb-1">Filtered invoice totals</h2>' +
+        '<p class="small text-secondary mb-2">Document: '+escape(type||"All")+
+        ' · From: '+escape(fromDate||"Any")+' · To: '+escape(toDate||"Any")+
+        '. Amounts below reflect only these invoice filters, before all-time adjustments.</p>' +
         '<div class="d-flex flex-wrap gap-3 small">' +
         '<span>Invoices <strong>' + summary.documents + '</strong></span>' +
         '<span>Taxable <strong>' + currency.format(summary.taxableAmount) + '</strong></span>' +
@@ -48,6 +53,11 @@
         '<span>RA output GST <strong>' + currency.format(summary.outputGst) + '</strong></span>' +
         '<span>Gross GST (not net payable) <strong>' + currency.format(summary.gstTotal) + '</strong></span>' +
         '<span>Estimated TDS <strong>' + currency.format(summary.estimatedTds) + '</strong></span>' +
+        '</div></section>' +
+        '<section class="border rounded p-3" aria-label="All-time adjustments and withholding">' +
+        '<h2 class="h6 mb-1">All-time adjustments and TDS withholding</h2>' +
+        '<p class="small text-secondary mb-2">These figures are not restricted by the document/date filters above; do not subtract them from filtered invoice totals.</p>' +
+        '<div class="d-flex flex-wrap gap-3 small">' +
         '<span>All-time Purchase GST reductions <strong>' +
         currency.format(adjustments.purchaseCgstReductions +
           adjustments.purchaseSgstReductions + adjustments.purchaseIgstReductions) + '</strong></span>' +
@@ -55,7 +65,7 @@
         currency.format(adjustments.outputCgstReductions +
           adjustments.outputSgstReductions + adjustments.outputIgstReductions) + '</strong></span>' +
         '<span>TDS withheld, government deposit pending <strong>' +
-        currency.format(withholding.pendingGovernmentDeposit) + '</strong></span></div>';
+        currency.format(withholding.pendingGovernmentDeposit) + '</strong></span></div></section>';
       result.innerHTML =
         '<div class="table-responsive"><table class="table table-striped table-sm">' +
         '<thead><tr><th>Date</th><th>Invoice</th><th>Type</th><th class="text-end">Base</th>' +

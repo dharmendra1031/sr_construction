@@ -272,7 +272,10 @@
       fields.insertAdjacentHTML("beforeend",
         '<p class="small text-secondary mb-0">Legacy material: ' +
         escape(row.category) + ' / ' + escape(row.unit) +
-        '. Select the managed category and unit before saving.</p>');
+        '. Select matching managed category and unit before saving; posted stock quantities are not converted.</p>');
+    if (row)
+      fields.insertAdjacentHTML("beforeend",
+        '<p class="small text-secondary mb-0">Base unit cannot be changed after stock has been posted. Unit selection does not convert quantities.</p>');
     if (missing)
       fields.insertAdjacentHTML("beforeend",
         '<p class="small text-danger mb-0">Create an active Group, Subgroup, Category and Unit above first.</p>');

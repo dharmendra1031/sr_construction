@@ -136,3 +136,12 @@ by the passing functional E2E suite.
 This update does **not** authorize new BOQ, scheduling, subcontractor or
 independent accounting modules. Continue only on `development`; `main`
 and the frozen scope remain unchanged.
+
+## Follow-up UI-only pass — 22 November 2026
+
+- Supplier payment detail explains the distinction between **recorded**, **funded** and **reversed** payments. No settlement or Cash/Bank postings were changed.
+- Internal transfer drawer previews source/destination book balances before/after the entered amount, using cents to avoid decimal display drift; server checks remain authoritative.
+- GST/TDS separates **filtered invoice tax totals** from **all-time** adjustments and withheld TDS, and names the active filters.
+- Bank Reconciliation now explains its existing four-step sequence without creating any new posting actions.
+- Legacy material unit editing now communicates immutable posted-stock units and the absence of automatic unit conversion.
+- Latest Actions on `f320471` failed before any job steps, including on a rerun; code-level test results from those attempts are unavailable. Do not mark this pass fully CI verified until a runner executes it.
