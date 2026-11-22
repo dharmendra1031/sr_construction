@@ -154,3 +154,10 @@ and the frozen scope remain unchanged.
 - Report empty states now distinguish missing records from active search/date/status/**project** filters, with a clear-filters action that also resets the project selector.
 - Mobile navigation traps Tab and Shift+Tab within the open sidebar, while retaining Escape and focus return. Screen-reader and real-device usability still require manual acceptance.
 - Backend contracts, financial amounts, transaction posting logic and role permissions unchanged.
+
+## Site-wise stock and historical purchase filters — 22 November 2026
+
+- Stock Valuation now offers project, site and material filters and exposes existing per-material reorder thresholds (not a new site-specific policy). Each result is derived from existing opening, receipts, returns, adjustments and issues.
+- Purchase History exposes supplier, site and material filters already supported by its API, alongside existing dates/search.
+- Site detail links to its scoped valuation; changing project clears a stale site filter.
+- Valuation displays a transparently labeled **current-page subtotal**, not a misleading grand total for a paginated site.

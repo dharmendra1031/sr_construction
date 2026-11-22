@@ -23,3 +23,16 @@ test("ledger party clearing cancels pending loads",()=>{
   assert.match(app,/requestVersion\+\+;state\.loading=false;table\(\)/);
   assert.doesNotThrow(()=>new vm.Script(app));
 });
+
+test("stock filters and site navigation are wired to scoped API parameters",()=>{
+  const app=read("assets/app.js");
+  assert.match(app,/id="stockSite"/);
+  assert.match(app,/id="stockMaterial"/);
+  assert.match(app,/id="historySupplier"/);
+  assert.match(app,/params\.siteId=Number\(state\.site\)/);
+  assert.match(app,/params\.materialId=Number\(state\.material\)/);
+  assert.match(app,/params\.supplierId=Number\(state\.historySupplier\)/);
+  assert.match(app,/id="siteStockLink"/);
+  assert.match(app,/Visible stock value \(this page\)/);
+  assert.doesNotThrow(()=>new vm.Script(app));
+});

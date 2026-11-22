@@ -183,3 +183,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .record-detail-section:last-child{border-bottom:0}
 .record-detail-section .detail-grid{gap:12px 20px}
 .record-detail-section .detail-cell strong{font-variant-numeric:tabular-nums}
+
+/* Stock badges reuse the standard status field. */
+.status.low{color:#a71d2a;background:#fff0f1}
+.status.ok{color:#17603b;background:#eef8f1}

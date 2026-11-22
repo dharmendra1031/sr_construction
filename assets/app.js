@@ -9,9 +9,9 @@ const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",minim
 const number=new Intl.NumberFormat("en-IN",{maximumFractionDigits:3});
 const api=window.SR_API, contract=window.SR_API_CONTRACT;
 const liveScreens=new Set(Object.keys(contract.routes));
-const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",dayBookAccountId:"",outstandingType:"All",reverseReceiptId:null,reverseSupplierPaymentId:null};
+const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",dayBookAccountId:"",outstandingType:"All",reverseReceiptId:null,reverseSupplierPaymentId:null,site:"",material:"",historySupplier:""};
 let requestVersion=0, searchTimer, formRequestVersion=0, formDirty=false, allowDrawerClose=false;
-let relatedSearch=null;
+let relatedSearch=null, pendingStockSite=null;
 Object.values(screens).forEach(screen=>{screen.rows=[]});
 const labels=new Map(data.groups.flatMap(g=>g.items.map(item=>[item[0],{group:g.label,label:item[1]}])));
 const e=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -40,7 +40,8 @@ function table() {
   const scopedProject=["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales","salesHistory"].includes(state.page);
   const filtersActive=Boolean(state.query.trim()||state.status||state.historyFrom||state.historyTo||
     (state.page==="outstanding"&&state.outstandingType!=="All")||
-    (state.page==="dayBook"&&state.dayBookAccountId)||(scopedProject&&state.project));
+    (state.page==="dayBook"&&state.dayBookAccountId)||(scopedProject&&state.project)||
+    (["valuation","purchaseHistory"].includes(state.page)&&(state.site||state.material||state.historySupplier)));
   const chooseLedger=["customerLedger","supplierLedger"].includes(state.page) &&
     !(state.page==="customerLedger"?state.ledgerCustomerId:state.ledgerSupplierId);
   const emptyMessage=chooseLedger?"Select a party above to view its ledger.":
@@ -48,10 +49,16 @@ function table() {
   const clearAction=filtersActive&&!chooseLedger?
     '<button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="clearListFilters">Clear filters</button>':"";
   document.getElementById("pageStatus").textContent=state.total+" "+s.title+" records loaded.";
-  result.innerHTML=`<div class="table-responsive" role="region" tabindex="0" aria-label="${e(s.title)} table; scroll horizontally for more columns"><table class="data-table" aria-label="${e(s.title)}"><thead><tr>${s.columns.map(c=>`<th scope="col" class="${["money","number","percent"].includes(c.type)?"text-end":""}">${e(c.label)}</th>`).join("")}<th scope="col">Details</th></tr></thead><tbody>${rows.length?rows.map((row,index)=>`<tr>${s.columns.map((c,i)=>`<td class="${i===0?"primary-cell ":""}${["money","number","percent"].includes(c.type)?"numeric-cell":""}">${format(row[c.key],c)}</td>`).join("")}<td><button type="button" class="row-action" data-record="${index}">View <i class="bi bi-arrow-up-right"></i></button></td></tr>`).join(""):`<tr><td colspan="${s.columns.length+1}"><div class="empty-state">${e(emptyMessage)}${clearAction}</div></td></tr>`}</tbody></table></div><div class="table-bottom"><span>${state.total?`${start+1}–${start+rows.length}`:"0"} of ${state.total} records</span><div class="table-pages"><button type="button" class="page-number" id="previousPage" ${state.current===1?"disabled":""} aria-label="Previous page">‹</button><span class="mx-2">Page ${state.current} / ${count}</span><button type="button" class="page-number" id="nextPage" ${state.current===count?"disabled":""} aria-label="Next page">›</button></div></div>`;
+  const stockPageSummary=state.page==="valuation"&&rows.length
+    ? '<div class="border-bottom p-3 small" role="status"><strong>Visible stock value (this page): '+
+      money.format(rows.reduce((sum,row)=>sum+Number(row.value||0),0))+'</strong> · '+
+      rows.filter(row=>row.stockState==="Low").length+' below reorder threshold · '+
+      'This subtotal is for visible rows, not all pages.</div>' : "";
+  result.innerHTML=`${stockPageSummary}<div class="table-responsive" role="region" tabindex="0" aria-label="${e(s.title)} table; scroll horizontally for more columns"><table class="data-table" aria-label="${e(s.title)}"><thead><tr>${s.columns.map(c=>`<th scope="col" class="${["money","number","percent"].includes(c.type)?"text-end":""}">${e(c.label)}</th>`).join("")}<th scope="col">Details</th></tr></thead><tbody>${rows.length?rows.map((row,index)=>`<tr>${s.columns.map((c,i)=>`<td class="${i===0?"primary-cell ":""}${["money","number","percent"].includes(c.type)?"numeric-cell":""}">${format(row[c.key],c)}</td>`).join("")}<td><button type="button" class="row-action" data-record="${index}">View <i class="bi bi-arrow-up-right"></i></button></td></tr>`).join(""):`<tr><td colspan="${s.columns.length+1}"><div class="empty-state">${e(emptyMessage)}${clearAction}</div></td></tr>`}</tbody></table></div><div class="table-bottom"><span>${state.total?`${start+1}–${start+rows.length}`:"0"} of ${state.total} records</span><div class="table-pages"><button type="button" class="page-number" id="previousPage" ${state.current===1?"disabled":""} aria-label="Previous page">‹</button><span class="mx-2">Page ${state.current} / ${count}</span><button type="button" class="page-number" id="nextPage" ${state.current===count?"disabled":""} aria-label="Next page">›</button></div></div>`;
   result.querySelector("#clearListFilters")?.addEventListener("click",()=>{
     state.query="";state.status="";state.historyFrom="";state.historyTo="";
     state.outstandingType="All";state.dayBookAccountId="";state.project="";
+    state.site="";state.material="";state.historySupplier="";
     projectControl.value="";state.current=1;
     list();loadMaster();
   });
@@ -72,6 +79,10 @@ function list() {
   const outstandingFilter=state.page==="outstanding"
     ? `<label class="small text-secondary">Party type <select class="form-select form-select-sm" id="outstandingType"><option value="All" ${state.outstandingType==="All"?"selected":""}>All</option><option value="Customer" ${state.outstandingType==="Customer"?"selected":""}>Customers</option><option value="Supplier" ${state.outstandingType==="Supplier"?"selected":""}>Suppliers</option></select></label>`
     : "";
+  const stockFilters=["valuation","purchaseHistory"].includes(state.page)
+    ? '<label class="small text-secondary">Site <select id="stockSite" class="form-select form-select-sm" aria-label="Filter by construction site"><option value="">Loading sites…</option></select></label>' +
+      '<label class="small text-secondary">Material <select id="stockMaterial" class="form-select form-select-sm" aria-label="Filter by material"><option value="">Loading materials…</option></select></label>' +
+      (state.page==="purchaseHistory"?'<label class="small text-secondary">Supplier <select id="historySupplier" class="form-select form-select-sm" aria-label="Filter by supplier"><option value="">Loading suppliers…</option></select></label>':"") : "";
   const ledgerFilter=["customerLedger","supplierLedger"].includes(state.page)
     ? '<label class="small text-secondary">Party <select id="ledgerParty" class="form-select form-select-sm" aria-label="Select party for ledger"><option value="">Loading parties…</option></select></label>' : "";
   const accountFilter=state.page==="dayBook"
@@ -79,7 +90,7 @@ function list() {
   const dateFilters=["purchaseHistory","salesHistory","dayBook"].includes(state.page)
     ? `<label class="small text-secondary">From <input type="date" class="form-control form-control-sm" id="historyFrom" value="${e(state.historyFrom)}"></label><label class="small text-secondary">To <input type="date" class="form-control form-control-sm" id="historyTo" value="${e(state.historyTo)}"></label>`
     : "";
-  content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}${state.page==="items"?'<section class="panel p-3 mb-3" id="materialMasterPanel"></section>':""}<section class="panel"><div class="table-toolbar">${filters}${outstandingFilter}${ledgerFilter}${accountFilter}${dateFilters}<div class="toolbar-spacer"></div><span class="toolbar-info">Live database records</span></div><div id="results"></div></section>`;
+  content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}${state.page==="items"?'<section class="panel p-3 mb-3" id="materialMasterPanel"></section>':""}<section class="panel"><div class="table-toolbar">${filters}${outstandingFilter}${stockFilters}${ledgerFilter}${accountFilter}${dateFilters}<div class="toolbar-spacer"></div><span class="toolbar-info">Live database records</span></div><div id="results"></div></section>`;
   if(state.page==="items")window.SR_MATERIAL_MASTERS.mount(document.getElementById("materialMasterPanel"),state.user);
   document.getElementById("tableSearch")?.addEventListener("input",event=>{
     state.query=event.target.value;state.current=1;
@@ -103,6 +114,7 @@ function list() {
   if(["customerLedger","supplierLedger"].includes(state.page))
     populateLedgerParties(state.page);
   if(state.page==="dayBook")populateDayBookAccounts();
+  if(["valuation","purchaseHistory"].includes(state.page))populateStockFilters(state.page);
   document.getElementById("exportButton").addEventListener("click",exportCsv);
   document.getElementById("createButton")?.addEventListener("click",()=>{
     if(state.page==="opening")showOpeningForm();
@@ -116,6 +128,52 @@ function list() {
   });
   table();
 }
+async function populateStockFilters(page){
+  const siteSelect=document.getElementById("stockSite");
+  const materialSelect=document.getElementById("stockMaterial");
+  const supplierSelect=document.getElementById("historySupplier");
+  if(!siteSelect||!materialSelect)return;
+  for(const input of [siteSelect,materialSelect,supplierSelect].filter(Boolean))input.disabled=true;
+  try{
+    const [sites,materials,suppliers]=await Promise.all([
+      loadActiveOptions("sites",{},true),
+      loadActiveOptions("items",{},true),
+      page==="purchaseHistory"?loadActiveOptions("suppliers",{},true):Promise.resolve([])
+    ]);
+    if(state.page!==page||document.getElementById("stockSite")!==siteSelect)return;
+    const visibleSites=sites.filter(x=>!state.project||x.projectId===Number(state.project));
+    siteSelect.innerHTML='<option value="">All sites</option>'+
+      visibleSites.map(x=>'<option value="'+x.id+'">'+e(x.projectName+" / "+x.name)+'</option>').join("");
+    materialSelect.innerHTML='<option value="">All materials</option>'+
+      materials.map(x=>'<option value="'+x.id+'">'+e(x.code+" · "+x.name)+'</option>').join("");
+    if(supplierSelect){
+      supplierSelect.innerHTML='<option value="">All suppliers</option>'+
+        suppliers.map(x=>'<option value="'+x.id+'">'+e(x.code+" · "+x.name)+'</option>').join("");
+      supplierSelect.value=state.historySupplier;
+      supplierSelect.disabled=false;
+      supplierSelect.addEventListener("change",()=>{
+        state.historySupplier=supplierSelect.value;state.current=1;loadMaster();
+      });
+    }
+    if(state.site&&!visibleSites.some(x=>x.id===Number(state.site)))state.site="";
+    siteSelect.value=state.site;materialSelect.value=state.material;
+    siteSelect.disabled=false;materialSelect.disabled=false;
+    siteSelect.addEventListener("change",()=>{
+      state.site=siteSelect.value;state.current=1;loadMaster();
+    });
+    materialSelect.addEventListener("change",()=>{
+      state.material=materialSelect.value;state.current=1;loadMaster();
+    });
+  }catch(error){
+    if(state.page!==page||document.getElementById("stockSite")!==siteSelect)return;
+    for(const input of [siteSelect,materialSelect,supplierSelect].filter(Boolean))
+      input.innerHTML='<option value="">Unable to load filters</option>';
+    const notice=document.createElement("span");notice.className="text-danger small";
+    notice.setAttribute("role","alert");notice.textContent=error.message;
+    siteSelect.after(notice);
+  }
+}
+
 async function populateLedgerParties(page){
   const customer=page==="customerLedger",key=customer?"ledgerCustomerId":"ledgerSupplierId";
   const nameKey=customer?"ledgerCustomerName":"ledgerSupplierName";
@@ -366,6 +424,15 @@ function details(r,s) {
       if(state.page==="supplierLedger")render();
     });
   }
+  if(state.page==="sites"&&r.id&&r.projectId){
+    footer.insertAdjacentHTML("beforeend",
+      '<button type="button" class="btn btn-outline-primary master-action" id="siteStockLink">View site stock</button>');
+    footer.querySelector("#siteStockLink").addEventListener("click",()=>{
+      state.project=String(r.projectId);projectControl.value=state.project;
+      pendingStockSite=r.id;
+      modal.hide();location.hash="#valuation";
+    });
+  }
   if(state.page==="bank"){
     footer.insertAdjacentHTML("beforeend",
       '<button type="button" class="btn btn-outline-primary master-action" id="reconcileBank">Open reconciliation</button>');
@@ -565,6 +632,9 @@ function render() {
     requestVersion++;
     state.page=next;state.query="";state.status="";state.current=1;state.historyFrom="";state.historyTo="";state.dayBookAccountId="";
     state.total=0;state.loading=false;state.error="";
+    state.site=next==="valuation"&&pendingStockSite?String(pendingStockSite):"";
+    state.material="";state.historySupplier="";
+    pendingStockSite=null;
   }
   if(relatedSearch&&next===relatedSearch.page){
     state.query=relatedSearch.query;state.current=1;
@@ -697,6 +767,9 @@ async function loadMaster() {
   if(["purchaseHistory","salesHistory","dayBook"].includes(page)&&state.historyFrom)params.fromDate=state.historyFrom;
   if(["purchaseHistory","salesHistory","dayBook"].includes(page)&&state.historyTo)params.toDate=state.historyTo;
   if(page==="outstanding")params.type=state.outstandingType;
+  if(["valuation","purchaseHistory"].includes(page)&&state.site)params.siteId=Number(state.site);
+  if(["valuation","purchaseHistory"].includes(page)&&state.material)params.materialId=Number(state.material);
+  if(page==="purchaseHistory"&&state.historySupplier)params.supplierId=Number(state.historySupplier);
   if(page==="customerLedger")params.customerId=state.ledgerCustomerId;
   if(page==="supplierLedger")params.supplierId=state.ledgerSupplierId;
   if(page==="dayBook"&&state.dayBookAccountId)params.moneyAccountId=Number(state.dayBookAccountId);
@@ -1647,7 +1720,11 @@ recordDrawer.addEventListener("hidden.bs.offcanvas",()=>{
   formDirty=false;
 });
 document.getElementById("helpButton").addEventListener("click",()=>toast("Purchase, RA billing, customer receipts, supplier payment funding and bank reconciliation are recorded. GST/TDS uses a separate verified tax register."));
-projectControl.addEventListener("change",event=>{state.project=event.target.value;state.current=1;if(["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales","salesHistory"].includes(state.page))loadMaster();});
+projectControl.addEventListener("change",event=>{
+  state.project=event.target.value;state.site="";state.current=1;
+  if(["valuation","purchaseHistory"].includes(state.page))list();
+  if(["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales","salesHistory"].includes(state.page))loadMaster();
+});
 window.addEventListener("hashchange",render);
 if(!location.hash)location.hash="#overview";
 syncMenuAccess();
