@@ -6,8 +6,12 @@
       columns:columns(["code","Project code"],["name","Project name"],["client","Client"],["location","Location"],["manager","Project manager"],["progress","Progress","percent"],["budget","Contract value","money"],["status","Status","status"]),rows:[]},
     sites:{title:"Construction Sites",subtitle:"Site registers, project allocation and on-site supervision.",action:"Add site",
       columns:columns(["code","Site code"],["site","Site / block"],["project","Project"],["location","Address"],["supervisor","Site in-charge"],["stage","Current stage"],["status","Status","status"]),rows:[]},
-    items:{title:"Material / Item Master",subtitle:"Managed material groups, subgroups, categories, units and standard rates.",action:"Add material",
+    items:{title:"Material / Item Master",subtitle:"Material records, units and standard rates.",action:"Add material",
       columns:columns(["code","Material code"],["name","Description"],["category","Category"],["unit","UOM"],["rate","Standard rate","money"],["min","Reorder level","number"],["status","Status","status"]),rows:[]},
+    materialGroups:{title:"Material Groups",subtitle:"Define the top level of the material classification.",action:"Add group",catalogType:"Group",rows:[]},
+    materialSubgroups:{title:"Material Subgroups",subtitle:"Organize materials within a group.",action:"Add subgroup",catalogType:"Subgroup",rows:[]},
+    materialCategories:{title:"Material Categories",subtitle:"Define the categories assigned to individual materials.",action:"Add category",catalogType:"Category",rows:[]},
+    materialUnits:{title:"Material Units",subtitle:"Manage units of measure used by materials.",action:"Add unit",catalogType:"Unit",rows:[]},
     opening:{title:"Opening Stock",subtitle:"Opening material quantity recorded against each construction site.",action:"New opening entry",
       columns:columns(["number","Voucher no."],["date","Date"],["project","Project / site"],["material","Material"],["qty","Quantity","number"],["unit","UOM"],["rate","Rate","money"],["value","Value","money"],["status","Status","status"]),rows:[]},
     adjustment:{title:"Stock Adjustment",subtitle:"Record verified physical-count differences, loss or damaged materials.",action:"New adjustment",
@@ -59,7 +63,11 @@
   };
   const groups=[
     {label:"Workspace",items:[["overview","Overview","bi-grid-1x2"],["projects","Projects","bi-buildings"],["sites","Construction Sites","bi-geo-alt"]]},
-    {label:"Inventory",items:[["items","Material / Item Master","bi-box-seam"],["opening","Opening Stock","bi-box-arrow-in-down"],["adjustment","Stock Adjustment","bi-sliders"],["valuation","Stock Valuation","bi-bar-chart-line"],["siteIssues","Site Material Issues","bi-box-arrow-right"]]},
+    {label:"Inventory",items:[["items","Material / Item Master","bi-box-seam"],
+      ["materialGroups","Material Groups","bi-folder"],
+      ["materialSubgroups","Material Subgroups","bi-folder2-open"],
+      ["materialCategories","Material Categories","bi-tags"],
+      ["materialUnits","Material Units","bi-rulers"],["opening","Opening Stock","bi-box-arrow-in-down"],["adjustment","Stock Adjustment","bi-sliders"],["valuation","Stock Valuation","bi-bar-chart-line"],["siteIssues","Site Material Issues","bi-box-arrow-right"]]},
     {label:"Purchase",items:[["suppliers","Supplier Management","bi-truck"],["purchase","Purchase Invoices","bi-receipt"],["purchaseReturns","Purchase Returns","bi-arrow-return-left"],["purchasePayments","Purchase Payments","bi-wallet2"],["supplierOutstanding","Supplier Outstanding","bi-hourglass-split"],["purchaseHistory","Purchase History","bi-clock-history"]]},
     {label:"Sales & Billing",items:[["customers","Customer Management","bi-people"],["sales","Sales Invoices / RA Bills","bi-file-earmark-text"],["salesReturns","Credit Notes","bi-arrow-counterclockwise"],["salesHistory","Sales History","bi-journal-text"],["customerReceipts","Customer Receipts","bi-cash-coin"]]},
     {label:"Accounts",items:[["cash","Cash Account","bi-cash-stack"],["bank","Bank Account","bi-bank"],["bankReconciliation","Bank Reconciliation","bi-check2-square"],["taxRegister","GST / TDS Register","bi-receipt-cutoff"],["moneyTransfers","Internal Transfers","bi-arrow-left-right"],["customerLedger","Customer Ledger","bi-journal-bookmark"],["supplierLedger","Supplier Ledger","bi-journal-check"],["dayBook","Day Book","bi-calendar3"],["outstanding","Outstanding Report","bi-clipboard-data"]]}

@@ -4,11 +4,6 @@
   const api = root.SR_API;
   const escape = value => String(value ?? "").replace(/[&<>"']/g, ch =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
-  const types = ["Group", "Subgroup", "Category", "Unit"];
-  const typeNames = { Group: "Groups", Subgroup: "Subgroups", Category: "Categories", Unit: "Units" };
-  let panel = null, writable = false, currentType = "Group", search = "";
-  let classes = [], units = [], requestToken = 0;
-
   async function readAll(screen) {
     let page = 1, rows = [], total = 0;
     do {
@@ -24,166 +19,168 @@
     return rows;
   }
 
-  async function reload() {
-    [classes, units] = await Promise.all([
-      readAll("classifications"), readAll("units")
-    ]);
-  }
-
-  function find(id) { return classes.find(row => row.id === Number(id)); }
-  function active(level, parentId = null) {
-    return classes.filter(row => row.level === level && row.isActive &&
-      (parentId === null || row.parentId === Number(parentId)));
-  }
   function options(rows, placeholder, selected = null) {
     return '<option value="">' + escape(placeholder) + '</option>' +
       rows.map(row => '<option value="' + row.id + '"' +
         (Number(selected) === row.id ? " selected" : "") + '>' +
         escape(row.code + " · " + row.name) + '</option>').join("");
   }
-  function status(message, isError = false) {
-    const node = panel?.querySelector("#catalogNotice");
-    if (!node) return;
-    node.className = isError ? "small text-danger mt-2" : "small text-success mt-2";
-    node.textContent = message;
-  }
+  async function mount(container, user, screen) {
+    const currentType = screen.catalogType;
+    const writable = ["Admin", "ProjectManager"].includes(user?.role);
+    const endpoint = currentType === "Unit" ? "units" : "classifications";
+    const detailLabel = { Unit: "Symbol / type", Subgroup: "Group", Category: "Subgroup" }[currentType];
+    let search = "", groupFilter = "", classes = [], units = [];
 
-  function currentRows() {
-    return currentType === "Unit" ? units : classes.filter(row => row.level === currentType);
-  }
-  function renderRows() {
-    const target = panel?.querySelector("#catalogRows");
-    if (!target) return;
-    const q = search.trim().toLowerCase();
-    const rows = currentRows().filter(row => !q ||
-      [row.code, row.name, row.symbol, find(row.parentId)?.name]
-        .some(value => String(value ?? "").toLowerCase().includes(q)));
-    target.innerHTML =
-      '<div class="table-responsive"><table class="table table-sm align-middle mb-0">' +
-      '<thead><tr><th>Code</th><th>Name</th><th>' +
-      (currentType === "Unit" ? "Symbol / type" : "Parent") +
-      '</th><th>Status</th>' + (writable ? '<th>Actions</th>' : "") +
-      '</tr></thead><tbody>' + (rows.length ? rows.map(row =>
-        '<tr><td>' + escape(row.code) + '</td><td>' + escape(row.name) +
-        '</td><td>' + escape(currentType === "Unit" ?
-          row.symbol + " · " + row.unitType : (find(row.parentId)?.name || "—")) +
-        '</td><td>' + (row.isActive ? "Active" : "Inactive") + '</td>' +
-        (writable ? '<td class="text-nowrap"><button type="button" class="btn btn-sm btn-outline-primary me-1" data-catalog-edit="' +
-          row.id + '">Edit</button><button type="button" class="btn btn-sm btn-outline-secondary" data-catalog-status="' +
-          row.id + '">' + (row.isActive ? "Deactivate" : "Activate") + '</button></td>' : "") +
-        '</tr>').join("") : '<tr><td colspan="5" class="text-secondary py-3">No ' +
-        escape(typeNames[currentType].toLowerCase()) + ' found.</td></tr>') +
-      '</tbody></table></div>';
-  }
+    container.innerHTML =
+      '<div class="page-head"><div><div class="section-eyebrow">Inventory</div>' +
+      '<h1 class="page-title">' + escape(screen.title) + '</h1>' +
+      '<p class="page-subtitle">' + escape(screen.subtitle) + '</p></div>' +
+      (writable ? '<div class="page-actions"><button type="button" class="btn btn-primary" id="catalogAdd" disabled>' +
+        escape(screen.action) + '</button></div>' : "") +
+      '</div><section class="panel p-3" id="materialMasterPanel">' +
+      '<div id="catalogNotice" role="status">Loading records&hellip;</div></section>';
+    const panel = container.querySelector("#materialMasterPanel");
 
-  function render() {
-    if (!panel?.isConnected || location.hash !== "#items") return;
-    panel.innerHTML =
-      '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">' +
-      '<div><h2 class="h6 mb-1">Material classification & unit masters</h2>' +
-      '<p class="small text-secondary mb-0">Group → Subgroup → Category → Material. Units are independent.</p></div>' +
-      (writable ? '<button type="button" class="btn btn-sm btn-primary" id="catalogAdd">Add ' +
-        escape(currentType.toLowerCase()) + '</button>' : "") + '</div>' +
-      '<div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Material master type">' +
-      types.map(type => '<button type="button" class="btn btn-sm ' +
-        (type === currentType ? "btn-primary" : "btn-outline-secondary") +
-        '" data-catalog-tab="' + type + '">' + typeNames[type] + '</button>').join("") +
-      '</div><label class="form-label" for="catalogSearch">Search this master</label>' +
-      '<input class="form-control form-control-sm mb-2" id="catalogSearch" type="search" placeholder="Code or name" value="' +
-      escape(search) + '"><div id="catalogEditor"></div><div id="catalogNotice" role="status"></div>' +
-      '<div id="catalogRows" class="mt-2"></div>';
-    panel.querySelector("#catalogSearch").addEventListener("input", event => {
-      search = event.target.value;
-      renderRows();
-    });
-    renderRows();
-  }
-
-  function editor(id = null) {
-    if (!writable) return;
-    const row = currentRows().find(x => x.id === Number(id)) || null;
-    const target = panel.querySelector("#catalogEditor");
-    const parentLevel = currentType === "Subgroup" ? "Group" :
-      currentType === "Category" ? "Subgroup" : null;
-    const parents = parentLevel ? classes.filter(item =>
-      item.level === parentLevel &&
-      (item.isActive || item.id === row?.parentId)) : [];
-    if (parentLevel && !parents.length) {
-      status("Create an active " + parentLevel.toLowerCase() + " first.", true);
-      return;
+    async function reload() {
+      const rows = await readAll(endpoint);
+      if (currentType === "Unit") units = rows;
+      else classes = rows;
     }
-    const parent = parentLevel ?
-      '<label class="form-label" for="catalogParent">Parent ' + parentLevel +
-      '</label><select class="form-select" name="parentId" id="catalogParent" required' +
-      (row ? " disabled" : "") + '>' +
-      options(parents, "Select " + parentLevel.toLowerCase(), row?.parentId) +
-      '</select>' : "";
-    const extra = currentType === "Unit" ?
-      '<div class="col-sm-6"><label class="form-label" for="catalogSymbol">Symbol</label>' +
-      '<input class="form-control" id="catalogSymbol" name="symbol" maxlength="20" required value="' +
-      escape(row?.symbol || "") + '"></div><div class="col-sm-6"><label class="form-label" for="catalogUnitType">Unit type</label>' +
-      '<select class="form-select" id="catalogUnitType" name="unitType" required>' +
-      '<option value="">Select type</option>' +
-      ["Weight", "Length", "Area", "Volume", "Count", "Other"].map(t =>
-        '<option value="' + t + '"' + (t === row?.unitType ? " selected" : "") +
-        '>' + t + '</option>').join("") + '</select></div>' : "";
-    target.innerHTML =
-      '<form id="catalogForm" class="border rounded p-3 mb-3">' +
-      '<h3 class="h6 mb-3">' + (row ? "Edit " : "New ") + escape(currentType) + '</h3>' +
-      '<div class="row g-2"><div class="col-sm-6"><label class="form-label" for="catalogCode">Code</label>' +
-      '<input class="form-control" name="code" id="catalogCode" maxlength="30" required value="' +
-      escape(row?.code || "") + '"></div><div class="col-sm-6">' +
-      '<label class="form-label" for="catalogName">Name</label>' +
-      '<input class="form-control" name="name" id="catalogName" maxlength="' +
-      "80" + '" required value="' +
-      escape(row?.name || "") + '"></div>' +
-      (parent ? '<div class="col-12">' + parent + '</div>' : "") + extra +
-      '</div><div class="d-flex gap-2 mt-3">' +
-      '<button class="btn btn-primary btn-sm" type="submit">Save</button>' +
-      '<button class="btn btn-outline-secondary btn-sm" type="button" id="catalogCancel">Cancel</button>' +
-      '</div></form>';
-    const form = target.querySelector("#catalogForm");
-    target.querySelector("#catalogCancel").addEventListener("click", () => target.replaceChildren());
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
-      const submit = form.querySelector('[type="submit"]');
-      submit.disabled = true;
-      const editingType = currentType;
-      try {
-        const values = Object.fromEntries(new FormData(form));
-        const unit = editingType === "Unit";
-        const body = unit ?
-          { code: values.code, name: values.name, symbol: values.symbol, unitType: values.unitType } :
-          { code: values.code, name: values.name, level: editingType,
-            parentId: row ? row.parentId : (parentLevel ? Number(values.parentId) : null) };
-        await api.save(unit ? "units" : "classifications", body, row?.id);
-        await reload();
-        render();
-        status(typeNames[editingType] + " saved.");
-      } catch (error) {
-        status(error.message, true);
-        submit.disabled = false;
-      }
-    });
-    form.querySelector("#catalogCode").focus();
-  }
 
-  async function mount(target, user) {
-    panel = target;
-    writable = ["Admin", "ProjectManager"].includes(user?.role);
-    currentType = "Group";
-    search = "";
-    const token = ++requestToken;
-    target.innerHTML = '<p class="text-secondary mb-0">Loading material masters…</p>';
-    target.addEventListener("click", async event => {
-      const tab = event.target.closest("[data-catalog-tab]");
-      if (tab) {
-        currentType = tab.dataset.catalogTab;
-        search = "";
-        render();
+    function find(id) { return classes.find(row => row.id === Number(id)); }
+
+    function status(message, isError = false) {
+      const node = panel?.querySelector("#catalogNotice");
+      if (!panel.isConnected || !node) return;
+      node.className = isError ? "small text-danger mt-2" : "small text-success mt-2";
+      node.textContent = message;
+    }
+
+    function currentRows() {
+      return currentType === "Unit" ? units : classes.filter(row => row.level === currentType);
+    }
+    function renderRows() {
+      const target = panel?.querySelector("#catalogRows");
+      if (!target) return;
+      const q = search.trim().toLowerCase();
+      const rows = currentRows().filter(row => (!groupFilter || row.parentId === Number(groupFilter)) && (!q ||
+        [row.code, row.name, row.symbol, find(row.parentId)?.name]
+          .some(value => String(value ?? "").toLowerCase().includes(q))));
+      target.innerHTML =
+        '<div class="table-responsive" tabindex="0" role="region" aria-label="' + escape(screen.title) + ' table"><table class="table table-sm align-middle mb-0">' +
+        '<thead><tr><th>Code</th><th>Name</th>' +
+        (detailLabel ? '<th>' + detailLabel + '</th>' : '') + '<th>Status</th>' + (writable ? '<th>Actions</th>' : "") +
+        '</tr></thead><tbody>' + (rows.length ? rows.map(row =>
+          '<tr><td>' + escape(row.code) + '</td><td>' + escape(row.name) +
+          '</td>' + (detailLabel ? '<td>' + escape(currentType === "Unit" ?
+            row.symbol + " · " + row.unitType : (find(row.parentId)?.name || "—")) +
+          '</td>' : '') + '<td><span class="status ' + (row.isActive ? 'active">Active' : 'inactive">Inactive') + '</span></td>' +
+          (writable ? '<td class="text-nowrap"><button type="button" class="btn btn-sm btn-outline-primary me-1" data-catalog-edit="' +
+            row.id + '">Edit</button><button type="button" class="btn btn-sm btn-outline-secondary" data-catalog-status="' +
+            row.id + '">' + (row.isActive ? "Deactivate" : "Activate") + '</button></td>' : "") +
+          '</tr>').join("") : '<tr><td colspan="' + (3 + Number(Boolean(detailLabel)) + Number(writable)) +
+          '" class="text-secondary py-3">' +
+          (q || groupFilter ? "No matching records." : "No records yet.") + '</td></tr>') +
+        '</tbody></table></div>';
+    }
+
+    function render() {
+      if (!panel.isConnected) return;
+      container.querySelector("#catalogAdd")?.removeAttribute("disabled");
+      const groupControl = currentType === "Subgroup" ?
+        '<div class="col-sm-5"><label class="form-label" for="catalogGroupFilter">Group</label>' +
+        '<select class="form-select form-select-sm" id="catalogGroupFilter">' +
+        options(classes.filter(row => row.level === "Group"), "All groups", groupFilter) +
+        '</select></div>' : "";
+      panel.innerHTML =
+        '<div class="row g-2 mb-3"><div class="col-sm-5">' +
+        '<label class="form-label" for="catalogSearch">Search</label>' +
+        '<input class="form-control form-control-sm" id="catalogSearch" type="search" placeholder="Code or name" value="' +
+        escape(search) + '"></div>' + groupControl +
+        '</div><div id="catalogEditor"></div><div id="catalogNotice" role="status"></div>' +
+        '<div id="catalogRows"></div>';
+      panel.querySelector("#catalogGroupFilter")?.addEventListener("change", event => {
+        groupFilter = event.target.value;
+        renderRows();
+      });
+      panel.querySelector("#catalogSearch").addEventListener("input", event => {
+        search = event.target.value;
+        renderRows();
+      });
+      renderRows();
+    }
+
+    function editor(id = null) {
+      if (!writable) return;
+      const row = currentRows().find(x => x.id === Number(id)) || null;
+      const target = panel.querySelector("#catalogEditor");
+      const parentLevel = currentType === "Subgroup" ? "Group" :
+        currentType === "Category" ? "Subgroup" : null;
+      const parents = parentLevel ? classes.filter(item =>
+        item.level === parentLevel &&
+        (item.isActive || item.id === row?.parentId)) : [];
+      if (parentLevel && !parents.length) {
+        status("Create an active " + parentLevel.toLowerCase() + " first.", true);
         return;
       }
-      if (event.target.closest("#catalogAdd")) { editor(); return; }
+      const parent = parentLevel ?
+        '<label class="form-label" for="catalogParent">Parent ' + parentLevel +
+        '</label><select class="form-select" name="parentId" id="catalogParent" required' +
+        (row ? " disabled" : "") + '>' +
+        options(parents, "Select " + parentLevel.toLowerCase(), row?.parentId ?? groupFilter) +
+        '</select>' : "";
+      const extra = currentType === "Unit" ?
+        '<div class="col-sm-6"><label class="form-label" for="catalogSymbol">Symbol</label>' +
+        '<input class="form-control" id="catalogSymbol" name="symbol" maxlength="20" required value="' +
+        escape(row?.symbol || "") + '"></div><div class="col-sm-6"><label class="form-label" for="catalogUnitType">Unit type</label>' +
+        '<select class="form-select" id="catalogUnitType" name="unitType" required>' +
+        '<option value="">Select type</option>' +
+        ["Weight", "Length", "Area", "Volume", "Count", "Other"].map(t =>
+          '<option value="' + t + '"' + (t === row?.unitType ? " selected" : "") +
+          '>' + t + '</option>').join("") + '</select></div>' : "";
+      target.innerHTML =
+        '<form id="catalogForm" class="border rounded p-3 mb-3">' +
+        '<h2 class="h6 mb-3">' + (row ? "Edit " : "New ") + escape(currentType) + '</h2>' +
+        '<div class="row g-2"><div class="col-sm-6"><label class="form-label" for="catalogCode">Code</label>' +
+        '<input class="form-control" name="code" id="catalogCode" maxlength="30" required value="' +
+        escape(row?.code || "") + '"></div><div class="col-sm-6">' +
+        '<label class="form-label" for="catalogName">Name</label>' +
+        '<input class="form-control" name="name" id="catalogName" maxlength="80" required value="' +
+        escape(row?.name || "") + '"></div>' +
+        (parent ? '<div class="col-12">' + parent + '</div>' : "") + extra +
+        '</div><div class="d-flex gap-2 mt-3">' +
+        '<button class="btn btn-primary btn-sm" type="submit">Save</button>' +
+        '<button class="btn btn-outline-secondary btn-sm" type="button" id="catalogCancel">Cancel</button>' +
+        '</div></form>';
+      const form = target.querySelector("#catalogForm");
+      target.querySelector("#catalogCancel").addEventListener("click", () => target.replaceChildren());
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        const submit = form.querySelector('[type="submit"]');
+        submit.disabled = true;
+        const editingType = currentType;
+        try {
+          const values = Object.fromEntries(new FormData(form));
+          const unit = editingType === "Unit";
+          const body = unit ?
+            { code: values.code, name: values.name, symbol: values.symbol, unitType: values.unitType } :
+            { code: values.code, name: values.name, level: editingType,
+              parentId: row ? row.parentId : (parentLevel ? Number(values.parentId) : null) };
+          await api.save(endpoint, body, row?.id);
+          await reload();
+          render();
+          status(editingType + " saved.");
+        } catch (error) {
+          status(error.message, true);
+          submit.disabled = false;
+        }
+      });
+      form.querySelector("#catalogCode").focus();
+    }
+
+    container.querySelector("#catalogAdd")?.addEventListener("click", () => editor());
+    panel.addEventListener("click", async event => {
       const edit = event.target.closest("[data-catalog-edit]");
       if (edit) { editor(edit.dataset.catalogEdit); return; }
       const change = event.target.closest("[data-catalog-status]");
@@ -192,8 +189,7 @@
       if (!row) return;
       change.disabled = true;
       try {
-        await api.setStatus(currentType === "Unit" ? "units" : "classifications",
-          row.id, !row.isActive);
+        await api.setStatus(endpoint, row.id, !row.isActive);
         await reload();
         render();
         status("Status updated.");
@@ -204,9 +200,9 @@
     });
     try {
       await reload();
-      if (token === requestToken && panel === target && target.isConnected) render();
+      render();
     } catch (error) {
-      if (token === requestToken && panel === target) target.textContent = error.message;
+      status(error.message, true);
     }
   }
 
@@ -278,7 +274,7 @@
         '<p class="small text-secondary mb-0">Base unit cannot be changed after stock has been posted. Unit selection does not convert quantities.</p>');
     if (missing)
       fields.insertAdjacentHTML("beforeend",
-        '<p class="small text-danger mb-0">Create an active Group, Subgroup, Category and Unit above first.</p>');
+        '<p class="small text-danger mb-0">Create an active group, subgroup, category and unit from the Inventory sidebar first.</p>');
     submit.disabled = missing;
   }
 

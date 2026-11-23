@@ -118,13 +118,16 @@ async function main() {
     const site = await submit(page, "/api/sites");
     assert.equal(site.projectId, project.id);
 
-    await open(page, "items", "Material / Item Master");
-    await page.locator("#materialMasterPanel")
-      .getByText("Material classification & unit masters").waitFor();
-
-    // Create all four supporting masters through the actual staff UI.
+    const catalogScreens = {
+      Group: ["materialGroups", "Material Groups"],
+      Subgroup: ["materialSubgroups", "Material Subgroups"],
+      Category: ["materialCategories", "Material Categories"],
+      Unit: ["materialUnits", "Material Units"]
+    };
     const createCatalog = async (type, code, name, parentId = null) => {
-      await page.locator('[data-catalog-tab="' + type + '"]').click();
+      const [route, title] = catalogScreens[type];
+      await page.locator(`#primaryNav a[href="#${route}"]`).click();
+      await page.getByRole("heading", { name: title, exact: true }).waitFor();
       await page.locator("#catalogAdd").click();
       await page.locator("#catalogCode").fill(code);
       await page.locator("#catalogName").fill(name);
@@ -153,6 +156,12 @@ async function main() {
     const category = await createCatalog(
       "Category", "CAT-" + runId, "Cement " + runId, subgroup.id);
     const unit = await createCatalog("Unit", "BAG-" + runId, "Bag " + runId);
+    await page.locator('#primaryNav a[href="#materialSubgroups"]').click();
+    await page.locator("#catalogGroupFilter").selectOption(String(group.id));
+    assert.equal(await page.locator("#catalogRows tbody tr").count(), 1);
+    assert.match(await page.locator("#catalogRows tbody").innerText(), new RegExp(subgroup.code));
+    await open(page, "items", "Material / Item Master");
+    assert.equal(await page.locator("#materialMasterPanel").count(), 0);
     await page.locator("#createButton").click();
     await page.locator("#field_group").selectOption(String(group.id));
     await page.locator("#field_subgroup").selectOption(String(subgroup.id));
