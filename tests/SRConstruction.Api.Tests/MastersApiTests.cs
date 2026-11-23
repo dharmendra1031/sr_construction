@@ -122,9 +122,13 @@ public sealed class MastersApiTests : IClassFixture<ConstructionApiFactory>
     [Fact]
     public async Task Material_UpdateAndStatusWork()
     {
-        var created = await _client.PostAsJsonAsync("/api/materials", NewMaterial());
+        var request = NewMaterial();
+        request.Name = null;
+        var created = await _client.PostAsJsonAsync("/api/materials", request);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var material = await created.Content.ReadFromJsonAsync<MaterialResponse>();
         Assert.NotNull(material);
+        Assert.Equal(material.Code, material.Name);
 
         var update = new MaterialRequest
         {

@@ -23,6 +23,8 @@ public sealed class RaBillApiTests : IClassFixture<ConstructionApiFactory>
         using var client = _factory.CreateAuthenticatedClient();
         var projectId = await CreateProject(client);
         var request = NewDraft(projectId);
+        request.Lines[0].Description = null;
+        request.Lines[1].Description = " ";
         request.Lines[0].Quantity = 12.500m;
         request.Lines[0].Rate = 410.25m;
         request.Lines[1].Quantity = 2;
@@ -37,6 +39,7 @@ public sealed class RaBillApiTests : IClassFixture<ConstructionApiFactory>
         Assert.Equal(5328.13m, bill.Amount);
         Assert.Equal(2, bill.Lines.Count);
         Assert.All(bill.Lines, line => Assert.True(line.Id > 0));
+        Assert.All(bill.Lines, line => Assert.Empty(line.Description));
         Assert.Equal(projectId, bill.ProjectId);
 
         var detail = await client.GetFromJsonAsync<RaBillResponse>(
@@ -290,7 +293,7 @@ public sealed class RaBillApiTests : IClassFixture<ConstructionApiFactory>
             new CustomerRequest
             {
                 Code = $"RA-CUS-{sequence}", Name = "Construction Owner",
-                ContactName = "Accounts", Phone = "9000000000", City = "Kanpur"
+                ContactName = "Accounts", City = "Kanpur"
             });
         response.EnsureSuccessStatusCode();
         var customer = await response.Content.ReadFromJsonAsync<CustomerResponse>();

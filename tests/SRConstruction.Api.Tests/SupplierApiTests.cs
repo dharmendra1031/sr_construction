@@ -123,7 +123,6 @@ public sealed class SupplierApiTests : IClassFixture<ConstructionApiFactory>
         Code = $"SUP-{Interlocked.Increment(ref _counter):D6}",
         Name = "Steel Trader",
         ContactName = "Purchase Manager",
-        Phone = "9000000000",
         City = "Kanpur"
     };
 }

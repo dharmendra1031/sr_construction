@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using SRConstruction.Api.Entities;
+using SRConstruction.Api.Services;
 
 namespace SRConstruction.Api.Data;
 
@@ -114,6 +115,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             entity.Property(x => x.Name).HasMaxLength(150).IsRequired();
             entity.Property(x => x.ContactName).HasMaxLength(120).IsRequired();
             entity.Property(x => x.Phone).HasMaxLength(20).IsRequired();
+            entity.HasIndex(x => x.Phone).IsUnique().HasFilter(PartyMobileNumbers.NonEmptyFilter);
             entity.Property(x => x.City).HasMaxLength(100).IsRequired();
             entity.Property(x => x.IsActive).HasDefaultValue(true);
         });
@@ -128,6 +130,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             entity.Property(x => x.Name).HasMaxLength(150).IsRequired();
             entity.Property(x => x.ContactName).HasMaxLength(120).IsRequired();
             entity.Property(x => x.Phone).HasMaxLength(20).IsRequired();
+            entity.HasIndex(x => x.Phone).IsUnique().HasFilter(PartyMobileNumbers.NonEmptyFilter);
             entity.Property(x => x.City).HasMaxLength(100).IsRequired();
             entity.Property(x => x.IsActive).HasDefaultValue(true);
         });

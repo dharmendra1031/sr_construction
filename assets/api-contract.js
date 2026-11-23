@@ -458,7 +458,7 @@
       periodEnd: fields.periodEnd,
       notes: (fields.notes || "").trim(),
       lines: fields.lines.map(line => ({
-        description: line.description.trim(),
+        description: (line.description ?? "").trim(),
         unit: line.unit.trim(),
         quantity: Number(line.quantity),
         rate: Number(line.rate)

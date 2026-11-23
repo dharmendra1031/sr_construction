@@ -52,8 +52,8 @@ public sealed class MaterialRequest
     [Required, MaxLength(30)]
     public string Code { get; set; } = "";
 
-    [Required, MaxLength(150)]
-    public string Name { get; set; } = "";
+    [MaxLength(150)]
+    public string? Name { get; set; }
 
     [Required, MaxLength(80)]
     public string Category { get; set; } = "";

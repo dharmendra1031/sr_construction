@@ -144,7 +144,7 @@ public sealed class InvoiceTaxPostingApiTests : IClassFixture<ConstructionApiFac
             new CustomerRequest
             {
                 Code = Reference("TAX-CUST"), Name = "RA Tax Customer",
-                ContactName = "Accounts", Phone = "9000000000", City = "Kanpur"
+                ContactName = "Accounts", City = "Kanpur"
             });
         var draft = await Create<RaBillResponse>(admin, "/api/ra-bills",
             new RaBillDraftRequest
@@ -334,7 +334,7 @@ public sealed class InvoiceTaxPostingApiTests : IClassFixture<ConstructionApiFac
             new CustomerRequest
             {
                 Code = Reference("ADJ-CUS"), Name = "Credit Customer",
-                ContactName = "Accounts", Phone = "9000000000", City = "Kanpur"
+                ContactName = "Accounts", City = "Kanpur"
             });
         var bill = await Create<RaBillResponse>(admin, "/api/ra-bills",
             new RaBillDraftRequest
@@ -421,7 +421,7 @@ public sealed class InvoiceTaxPostingApiTests : IClassFixture<ConstructionApiFac
             new SupplierRequest
             {
                 Code = Reference("TAX-SUP"), Name = "Vendor",
-                ContactName = "Sales", Phone = "9000000000", City = "Kanpur"
+                ContactName = "Sales", City = "Kanpur"
             });
         var project = await Create<ProjectResponse>(client, "/api/projects",
             new ProjectRequest

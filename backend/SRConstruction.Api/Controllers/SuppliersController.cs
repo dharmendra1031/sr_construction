@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using SRConstruction.Api.Contracts;
 using SRConstruction.Api.Data;
 using SRConstruction.Api.Entities;
+using SRConstruction.Api.Services;
 
 namespace SRConstruction.Api.Controllers;
 
@@ -65,23 +66,31 @@ public sealed class SuppliersController(ConstructionDbContext db) : ControllerBa
     public async Task<ActionResult<SupplierResponse>> Create(
         SupplierRequest request, CancellationToken cancellationToken)
     {
-        if (!ValidateText(request))
+        if (!ValidateText(request, out var phone))
             return ValidationProblem(ModelState);
 
         var code = request.Code.Trim().ToUpperInvariant();
         if (await db.Suppliers.AnyAsync(x => x.Code == code, cancellationToken))
             return Conflict("Supplier code already exists.");
 
+        await using var mobileLock = await PartyMobileNumbers.LockAsync(db, phone, cancellationToken);
+        if (await PartyMobileNumbers.ExistsAsync(db, phone, null, null, cancellationToken))
+            return DuplicateMobile();
+
         var supplier = new Supplier();
-        Apply(supplier, request);
+        Apply(supplier, request, phone);
         db.Suppliers.Add(supplier);
 
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            if (mobileLock is not null)
+                await mobileLock.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException ex) when (IsDuplicateKey(ex))
         {
+            if (ex.InnerException!.Message.Contains("IX_Suppliers_Phone", StringComparison.Ordinal))
+                return DuplicateMobile();
             return Conflict("Supplier code already exists.");
         }
 
@@ -94,7 +103,7 @@ public sealed class SuppliersController(ConstructionDbContext db) : ControllerBa
     public async Task<ActionResult<SupplierResponse>> Update(
         int id, SupplierRequest request, CancellationToken cancellationToken)
     {
-        if (!ValidateText(request))
+        if (!ValidateText(request, out var phone))
             return ValidationProblem(ModelState);
 
         var supplier = await db.Suppliers.FindAsync([id], cancellationToken);
@@ -106,14 +115,22 @@ public sealed class SuppliersController(ConstructionDbContext db) : ControllerBa
             x => x.Id != id && x.Code == code, cancellationToken))
             return Conflict("Supplier code already exists.");
 
-        Apply(supplier, request);
+        await using var mobileLock = await PartyMobileNumbers.LockAsync(db, phone, cancellationToken);
+        if (await PartyMobileNumbers.ExistsAsync(db, phone, null, id, cancellationToken))
+            return DuplicateMobile();
+
+        Apply(supplier, request, phone);
 
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            if (mobileLock is not null)
+                await mobileLock.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException ex) when (IsDuplicateKey(ex))
         {
+            if (ex.InnerException!.Message.Contains("IX_Suppliers_Phone", StringComparison.Ordinal))
+                return DuplicateMobile();
             return Conflict("Supplier code already exists.");
         }
 
@@ -134,21 +151,29 @@ public sealed class SuppliersController(ConstructionDbContext db) : ControllerBa
         return NoContent();
     }
 
-    private bool ValidateText(SupplierRequest request)
+    private bool ValidateText(SupplierRequest request, out string phone)
     {
         if (string.IsNullOrWhiteSpace(request.Code))
             ModelState.AddModelError(nameof(request.Code), "Supplier code is required.");
         if (string.IsNullOrWhiteSpace(request.Name))
             ModelState.AddModelError(nameof(request.Name), "Supplier name is required.");
+        if (!PartyMobileNumbers.TryNormalize(request.Phone, out phone))
+            ModelState.AddModelError(nameof(request.Phone), PartyMobileNumbers.InvalidMessage);
         return ModelState.IsValid;
     }
 
-    private static void Apply(Supplier supplier, SupplierRequest request)
+    private ActionResult DuplicateMobile()
+    {
+        ModelState.AddModelError("Phone", PartyMobileNumbers.DuplicateMessage);
+        return ValidationProblem(statusCode: StatusCodes.Status409Conflict);
+    }
+
+    private static void Apply(Supplier supplier, SupplierRequest request, string phone)
     {
         supplier.Code = request.Code.Trim().ToUpperInvariant();
         supplier.Name = request.Name.Trim();
         supplier.ContactName = request.ContactName?.Trim() ?? "";
-        supplier.Phone = request.Phone?.Trim() ?? "";
+        supplier.Phone = phone;
         supplier.City = request.City?.Trim() ?? "";
     }
 

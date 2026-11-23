@@ -23,8 +23,8 @@ public sealed class RaBillDraftRequest
 
 public sealed class RaBillLineRequest
 {
-    [Required, MaxLength(200)]
-    public string Description { get; set; } = "";
+    [MaxLength(200)]
+    public string? Description { get; set; }
 
     [Required, MaxLength(30)]
     public string Unit { get; set; } = "";

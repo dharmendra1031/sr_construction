@@ -90,6 +90,18 @@ public sealed class SqlServerIntegrationTests
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", login.AccessToken);
 
+        var mobileAttempts = await Task.WhenAll(
+            client.PostAsJsonAsync("/api/customers", new CustomerRequest
+            {
+                Code = "SQL-MOBILE-CUSTOMER", Name = "Mobile Customer", Phone = "+91 98765-43210"
+            }),
+            client.PostAsJsonAsync("/api/suppliers", new SupplierRequest
+            {
+                Code = "SQL-MOBILE-SUPPLIER", Name = "Mobile Supplier", Phone = "9876543210"
+            }));
+        Assert.Single(mobileAttempts, x => x.StatusCode == HttpStatusCode.Created);
+        Assert.Single(mobileAttempts, x => x.StatusCode == HttpStatusCode.Conflict);
+
         var project = await Create<ProjectResponse>(client, "/api/projects",
             new ProjectRequest
             {

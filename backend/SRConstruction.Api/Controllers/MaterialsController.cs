@@ -149,8 +149,6 @@ public sealed class MaterialsController(ConstructionDbContext db) : ControllerBa
     {
         if (string.IsNullOrWhiteSpace(request.Code))
             ModelState.AddModelError(nameof(request.Code), "Material code is required.");
-        if (string.IsNullOrWhiteSpace(request.Name))
-            ModelState.AddModelError(nameof(request.Name), "Material name is required.");
         if (string.IsNullOrWhiteSpace(request.Category))
             ModelState.AddModelError(nameof(request.Category), "Material category is required.");
         if (string.IsNullOrWhiteSpace(request.Unit))
@@ -209,7 +207,7 @@ public sealed class MaterialsController(ConstructionDbContext db) : ControllerBa
     private static void Apply(Material material, MaterialRequest request)
     {
         material.Code = request.Code.Trim().ToUpperInvariant();
-        material.Name = request.Name.Trim();
+        material.Name = string.IsNullOrWhiteSpace(request.Name) ? material.Code : request.Name.Trim();
         material.Category = request.Category.Trim();
         material.Unit = request.Unit.Trim();
         material.ClassificationId = request.ClassificationId;

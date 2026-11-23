@@ -248,7 +248,10 @@
       preview = JSON.stringify(data);
       showTaxResult(tax, "Tax calculation preview");
       const postButton = panel.querySelector("#taxPost");
-      if (postButton) postButton.disabled = !isAdmin();
+      if (postButton) {
+        postButton.disabled = !isAdmin();
+        if (!postButton.disabled) postButton.focus();
+      }
     } catch (error) {
       resetPreview();
       message(error.message, true);
@@ -321,7 +324,7 @@
         '</div><div id="taxLines"></div>' +
         '<label class="small d-block my-3"><input type="checkbox" class="form-check-input me-2" name="complianceConfirmed" required>' +
         'I verified tax classification, rates, place of supply and TDS applicability.</label>' +
-        '<div class="d-flex gap-2"><button type="button" id="taxPreview" class="btn btn-outline-primary">Preview calculation</button>' +
+        '<div class="d-flex gap-2"><button type="submit" id="taxPreview" class="btn btn-outline-primary">Preview calculation</button>' +
         (isAdmin() ? '<button type="button" id="taxPost" class="btn btn-primary" disabled>Post approved tax</button>' : "") +
         '<button type="button" id="taxCancel" class="btn btn-outline-secondary">Cancel</button></div>' +
         '</form>' : "") +
@@ -340,7 +343,10 @@
     panel.querySelector("#taxForm")?.addEventListener("input", event => {
       if (event.target.id !== "taxPreview") resetPreview();
     });
-    panel.querySelector("#taxPreview")?.addEventListener("click", previewTax);
+    panel.querySelector("#taxForm")?.addEventListener("submit", event => {
+      event.preventDefault();
+      previewTax();
+    });
     panel.querySelector("#taxPost")?.addEventListener("click", postTax);
     panel.querySelector("#taxCancel")?.addEventListener("click", () => {
       panel.querySelector("#taxForm").hidden = true;

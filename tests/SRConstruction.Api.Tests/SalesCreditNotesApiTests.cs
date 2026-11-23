@@ -211,7 +211,7 @@ public sealed class SalesCreditNotesApiTests : IClassFixture<ConstructionApiFact
         var response = await client.PostAsJsonAsync("/api/customers", new CustomerRequest
         {
             Code = $"CR-CUS-{id}", Name = "Owner",
-            ContactName = "Accounts", Phone = "9000000000", City = "Kanpur"
+            ContactName = "Accounts", City = "Kanpur"
         });
         response.EnsureSuccessStatusCode();
         var customer = await response.Content.ReadFromJsonAsync<CustomerResponse>();

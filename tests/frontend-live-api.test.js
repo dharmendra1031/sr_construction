@@ -96,7 +96,7 @@ test("frontend loads API adapters before app and does not persist tokens",()=>{
   const html=fs.readFileSync(path.join(root,"index.html"),"utf8");
   const clientCode=fs.readFileSync(path.join(root,"assets/api-client.js"),"utf8");
   assert.ok(html.indexOf('src="assets/api-contract.js"')<html.indexOf('src="assets/api-client.js"'));
-  assert.ok(html.indexOf('src="assets/api-client.js"')<html.indexOf('src="assets/app.js"'));
+  assert.ok(html.indexOf('src="assets/api-client.js"')<html.indexOf('src="assets/app.js'));
   assert.doesNotMatch(clientCode,/localStorage|sessionStorage|document\.cookie/);
   assert.match(html,/id="loginForm"/);
   assert.match(html,/id="appShell" hidden/);

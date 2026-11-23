@@ -742,7 +742,7 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
             new SupplierRequest
             {
                 Code = $"PUR-SUP-{sequence}", Name = "Cement Traders",
-                ContactName = "Sales", Phone = "9000000000", City = "Kanpur"
+                ContactName = "Sales", City = "Kanpur"
             });
         supplierResponse.EnsureSuccessStatusCode();
         var supplier = (await supplierResponse.Content.ReadFromJsonAsync<SupplierResponse>())!;

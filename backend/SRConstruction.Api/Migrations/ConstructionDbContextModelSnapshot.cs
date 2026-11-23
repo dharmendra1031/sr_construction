@@ -513,6 +513,7 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Property<bool>("IsActive").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(true);
             entity.HasKey("Id");
             entity.HasIndex("Code").IsUnique();
+            entity.HasIndex("Phone").IsUnique().HasFilter("[Phone] <> ''");
             entity.ToTable("Customers");
         });
 
@@ -528,6 +529,7 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Property<bool>("IsActive").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(true);
             entity.HasKey("Id");
             entity.HasIndex("Code").IsUnique();
+            entity.HasIndex("Phone").IsUnique().HasFilter("[Phone] <> ''");
             entity.ToTable("Suppliers");
         });
 

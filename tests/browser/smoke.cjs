@@ -46,6 +46,16 @@ async function run() {
 
     await signIn(page);
     await openPage(page, "projects", "Projects");
+    await page.locator("#createButton").click();
+    await page.locator("#recordDrawer").waitFor({ state: "visible" });
+    await openPage(page, "adjustment", "Stock Adjustment");
+    await page.locator("#recordDrawer").waitFor({ state: "hidden" });
+    await page.locator(".offcanvas-backdrop").waitFor({ state: "detached" });
+    await openPage(page, "projects", "Projects");
+    await page.locator("#createButton").click();
+    await page.locator("#recordDrawer").waitFor({ state: "visible" });
+    await openPage(page, "projects", "Projects");
+    await page.locator("#recordDrawer").waitFor({ state: "hidden" });
     const code = `E2E-${Date.now().toString(36).toUpperCase()}`;
     const projectName = "Browser Construction Project";
 

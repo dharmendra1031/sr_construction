@@ -65,11 +65,10 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
             return BadRequest("Bill number, period, date and 1–50 work lines are required.");
 
         if (request.Lines.Any(line =>
-            string.IsNullOrWhiteSpace(line.Description) ||
             string.IsNullOrWhiteSpace(line.Unit) ||
             line.Quantity != decimal.Round(line.Quantity, 3) ||
             line.Rate != decimal.Round(line.Rate, 2)))
-            return BadRequest("Work lines require description, unit, 3-decimal quantity and 2-decimal rate.");
+            return BadRequest("Work lines require a unit, quantity with up to 3 decimal places, and rate with up to 2 decimal places.");
 
         var project = await db.Projects.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == request.ProjectId, cancellationToken);
@@ -100,7 +99,7 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
             CreatedByUserId = userId.Value,
             Lines = request.Lines.Select(x => new RaBillLine
             {
-                Description = x.Description.Trim(),
+                Description = x.Description?.Trim() ?? "",
                 Unit = x.Unit.Trim(),
                 Quantity = x.Quantity,
                 Rate = x.Rate

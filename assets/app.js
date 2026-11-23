@@ -10,7 +10,7 @@ const number=new Intl.NumberFormat("en-IN",{maximumFractionDigits:3});
 const api=window.SR_API, contract=window.SR_API_CONTRACT;
 const liveScreens=new Set(Object.keys(contract.routes));
 const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",dayBookAccountId:"",outstandingType:"All",reverseReceiptId:null,reverseSupplierPaymentId:null,site:"",material:"",historySupplier:""};
-let requestVersion=0, searchTimer, formRequestVersion=0, formDirty=false, allowDrawerClose=false;
+let requestVersion=0, searchTimer, formRequestVersion=0, formDirty=false, formSaving=false, allowDrawerClose=false;
 let relatedSearch=null, pendingStockSite=null, pendingDayBookAccount=null;
 Object.values(screens).forEach(screen=>{screen.rows=[]});
 const labels=new Map(data.groups.flatMap(g=>g.items.map(item=>[item[0],{group:g.label,label:item[1]}])));
@@ -52,7 +52,7 @@ function table() {
   const stockPageSummary=state.page==="valuation"&&rows.length
     ? '<div class="border-bottom p-3 small"><strong>Visible stock value (this page): '+
       money.format(rows.reduce((sum,row)=>sum+Number(row.value||0),0))+'</strong> · '+
-      rows.filter(row=>row.stockState==="Low").length+' below reorder threshold · '+
+      rows.filter(row=>row.stockState==="Low").length+' at or below the stock alert limit · '+
       'This subtotal is for visible rows, not all pages. '+
       '<button type="button" class="btn btn-sm btn-outline-secondary ms-2" id="calculateStockTotal">Total across filtered pages</button>'+
       '<span class="d-block mt-2" id="stockFullTotal" role="status" aria-live="polite"></span></div>' : "";
@@ -250,6 +250,14 @@ function overview() {
     '</div></div><section class="panel p-4"><h2 class="h6 mb-3">Workspaces</h2>' +
     '<div class="row g-3">'+groups+'</div></section>';
 }
+function afterDetailsClose(action) {
+  const page=state.page;
+  const route=location.hash;
+  document.getElementById("detailModal").addEventListener("hidden.bs.modal",()=>{
+    if(state.user && state.page===page && location.hash===route)action();
+  },{once:true});
+  modal.hide();
+}
 function details(r,s) {
   document.getElementById("detailModalTitle").textContent=s.title;
   const section=(label,fields)=>fields.length?
@@ -374,7 +382,7 @@ function details(r,s) {
 
   if(["projects","sites","items","suppliers","customers"].includes(state.page) && canEdit(state.page)){
     footer.insertAdjacentHTML("beforeend",`<button type="button" class="btn btn-outline-primary master-action" id="editRecord">Edit</button><button type="button" class="btn btn-outline-secondary master-action" id="statusRecord">${r.status==="Active"?"Deactivate":"Activate"}</button>`);
-    footer.querySelector("#editRecord").addEventListener("click",()=>{document.getElementById("detailModal").addEventListener("hidden.bs.modal",()=>showForm(s,r),{once:true});modal.hide();});
+    footer.querySelector("#editRecord").addEventListener("click",()=>{afterDetailsClose(()=>showForm(s,r));});
     footer.querySelector("#statusRecord").addEventListener("click",async()=>{
       const button=footer.querySelector("#statusRecord");button.disabled=true;
       try {
@@ -398,9 +406,7 @@ function details(r,s) {
       footer.insertAdjacentHTML("beforeend",
         '<button type="button" class="btn btn-primary master-action" id="transferAccount">Transfer funds</button>');
       footer.querySelector("#transferAccount").addEventListener("click",()=>{
-        document.getElementById("detailModal").addEventListener("hidden.bs.modal",
-          ()=>showMoneyTransferForm(r),{once:true});
-        modal.hide();
+        afterDetailsClose(()=>showMoneyTransferForm(r));
       });
     }
   }
@@ -409,9 +415,7 @@ function details(r,s) {
     footer.insertAdjacentHTML("beforeend",
       '<button type="button" class="btn btn-outline-danger master-action" id="reverseReceipt">Reverse receipt</button>');
     footer.querySelector("#reverseReceipt").addEventListener("click",()=>{
-      document.getElementById("detailModal").addEventListener("hidden.bs.modal",
-        ()=>showReceiptReversalForm(r),{once:true});
-      modal.hide();
+      afterDetailsClose(()=>showReceiptReversalForm(r));
     });
   }
   if(state.page==="customerReceipts" && r.status==="Reversed"){
@@ -481,9 +485,7 @@ function details(r,s) {
     footer.insertAdjacentHTML("beforeend",
       '<button type="button" class="btn btn-primary master-action" id="collectCustomerPayment">Record receipt</button>');
     footer.querySelector("#collectCustomerPayment").addEventListener("click",()=>{
-      document.getElementById("detailModal").addEventListener("hidden.bs.modal",
-        ()=>showCustomerReceiptForm(r),{once:true});
-      modal.hide();
+      afterDetailsClose(()=>showCustomerReceiptForm(r));
     });
   }
   if(state.page==="purchasePayments" && r.status!=="Reversed" &&
@@ -491,9 +493,7 @@ function details(r,s) {
     footer.insertAdjacentHTML("beforeend",
       '<button type="button" class="btn btn-outline-danger master-action" id="reverseSupplierPayment">Reverse payment</button>');
     footer.querySelector("#reverseSupplierPayment").addEventListener("click",()=>{
-      document.getElementById("detailModal").addEventListener("hidden.bs.modal",
-        ()=>showSupplierPaymentReversalForm(r),{once:true});
-      modal.hide();
+      afterDetailsClose(()=>showSupplierPaymentReversalForm(r));
     });
   }
   if(state.page==="purchasePayments" && r.status==="Reversed"){
@@ -505,9 +505,7 @@ function details(r,s) {
     footer.insertAdjacentHTML("beforeend",
       '<button type="button" class="btn btn-primary master-action" id="allocateSupplierPayment">Fund from account</button>');
     footer.querySelector("#allocateSupplierPayment").addEventListener("click",()=>{
-      document.getElementById("detailModal").addEventListener("hidden.bs.modal",
-        ()=>showSupplierAllocationForm(r),{once:true});
-      modal.hide();
+      afterDetailsClose(()=>showSupplierAllocationForm(r));
     });
   }
   if(state.page==="sales" && r.status==="Issued" &&
@@ -515,9 +513,7 @@ function details(r,s) {
     footer.insertAdjacentHTML("beforeend",
       '<button type="button" class="btn btn-outline-primary master-action" id="createCreditNote">Credit adjustment</button>');
     footer.querySelector("#createCreditNote").addEventListener("click",()=>{
-      document.getElementById("detailModal").addEventListener("hidden.bs.modal",
-        ()=>showSalesCreditForm(r),{once:true});
-      modal.hide();
+      afterDetailsClose(()=>showSalesCreditForm(r));
     });
   }
   if(state.page==="sales" && r.status==="Draft" &&
@@ -525,9 +521,7 @@ function details(r,s) {
     footer.insertAdjacentHTML("beforeend",
       '<button type="button" class="btn btn-primary master-action" id="issueRaBill">Issue RA bill</button>');
     footer.querySelector("#issueRaBill").addEventListener("click",()=>{
-      document.getElementById("detailModal").addEventListener("hidden.bs.modal",
-        ()=>showRaIssueForm(r),{once:true});
-      modal.hide();
+      afterDetailsClose(()=>showRaIssueForm(r));
     });
   }
   if(state.page==="purchase"){
@@ -552,9 +546,7 @@ function details(r,s) {
       footer.insertAdjacentHTML("beforeend",
         '<button type="button" class="btn btn-outline-primary master-action" id="returnMaterial">Return material</button>');
       footer.querySelector("#returnMaterial").addEventListener("click",()=>{
-        document.getElementById("detailModal").addEventListener("hidden.bs.modal",
-          ()=>showPurchaseReturnForm(r),{once:true});
-        modal.hide();
+        afterDetailsClose(()=>showPurchaseReturnForm(r));
       });
     }
     if(r.status==="Received" && r.balance>0 &&
@@ -562,9 +554,7 @@ function details(r,s) {
       footer.insertAdjacentHTML("beforeend",
         '<button type="button" class="btn btn-primary master-action" id="recordInvoicePayment">Record payment</button>');
       footer.querySelector("#recordInvoicePayment").addEventListener("click",()=>{
-        document.getElementById("detailModal").addEventListener("hidden.bs.modal",
-          ()=>showPurchasePaymentForm(r),{once:true});
-        modal.hide();
+        afterDetailsClose(()=>showPurchasePaymentForm(r));
       });
     }
   }
@@ -582,10 +572,12 @@ function showForm(s,row=null) {
     suppliers:["code","name","contact","phone","city"],
     customers:["code","name","contact","phone","city"]
   }[key];
-  const labelsMap={projectId:"Project",min:"Reorder level",budget:"Contract value",progress:"Progress (%)"};
+  const labelsMap={projectId:"Project",min:"Stock Alert",budget:"Contract value",progress:"Progress (%)"};
+  if(key==="items")labelsMap.name="Description (optional)";
   document.getElementById("recordDrawerGroup").textContent=s.title;
   document.getElementById("recordDrawerTitle").textContent=row?"Edit "+s.title:s.action;
   document.getElementById("recordFormFields").innerHTML=fields.map(name=>{
+    if(name==="phone")return `<div class="col-12"><label class="form-label" for="field_phone">Mobile number</label><input class="form-control" id="field_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" pattern=" *(?:[+]91[ \\-]*)?[6-9](?:[ \\-]*[0-9]){9} *| *" title="Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9." aria-describedby="mobileFormat"><div id="mobileFormat" class="form-text">10-digit Indian mobile number. +91 is optional.</div></div>`;
     if(name==="projectId")return `<div class="col-12"><label class="form-label" for="field_projectId">Project</label><select class="form-select" id="field_projectId" name="projectId" required><option value="">Select a project</option>${state.projects.filter(p=>p.isActive||p.id===row?.projectId).map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div>`;
     if(key==="items"&&["group","subgroup","categoryId","unitId"].includes(name)){
       const label={group:"Material group",subgroup:"Subgroup",categoryId:"Category",unitId:"Base unit"}[name];
@@ -593,15 +585,16 @@ function showForm(s,row=null) {
     }
     const column=s.columns.find(c=>c.key===name);
     const numeric=["budget","progress","rate","min"].includes(name);
-    const required=!["contact","phone","city"].includes(name);
-    const max=name==="code"||name==="unit"?30:name==="category"?80:name==="location"?200:name==="contact"?120:name==="phone"?20:name==="city"?100:150;
-    return `<div class="${numeric?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" ${name==="progress"?'max="100"':""}`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"></div>`;
+    const required=!["contact","city"].includes(name) && !(key==="items" && name==="name");
+    const max=name==="code"?30:name==="location"?200:name==="contact"?120:name==="city"?100:150;
+    return `<div class="${numeric?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"></div>`;
   }).join("");
   const form=document.getElementById("recordForm");form.reset();
   if(row)fields.forEach(name=>{
     const element=form.elements.namedItem(name);
     if(element)element.value=row[name]??"";
   });
+  else if(key==="items")form.elements.namedItem("min").value="0";
   const saveButton=form.querySelector('[type="submit"]');
   saveButton.disabled=key==="items";
   drawer.show();
@@ -688,16 +681,26 @@ async function calculateFilteredStockTotal(){
     const cents=rows.reduce((sum,row)=>sum+Math.round(Number(row.value||0)*100),0);
     const low=rows.filter(row=>row.stockState==="Low").length;
     target.textContent="All "+rows.length+" matching site-material balances · Estimated stock value: "+
-      money.format(cents/100)+" · "+low+" below reorder threshold.";
+      money.format(cents/100)+" · "+low+" at or below the stock alert limit.";
   }catch(error){
     if(stillCurrent()&&target.isConnected)target.textContent=error.message;
   }finally{if(button.isConnected)button.disabled=false;}
 }
 function toast(message){const parent=document.getElementById("toastContainer"),node=document.createElement("div");node.className="toast align-items-center border-0 shadow-sm";node.setAttribute("role","status");node.innerHTML=`<div class="d-flex"><div class="toast-body">${e(message)}</div><button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button></div>`;parent.appendChild(node);node.addEventListener("hidden.bs.toast",()=>node.remove(),{once:true});bootstrap.Toast.getOrCreateInstance(node,{delay:4200}).show()}
-function render() {
+function render(reopenCurrentScreen = false) {
   if(!state.user)return;
   const page=location.hash.slice(1);
   const next=page==="overview"||screens[page]?page:"overview";
+  if(state.page!==next || reopenCurrentScreen===true){
+    const drawerOpen=recordDrawer.matches(".show:not(.hiding), .showing");
+    if(formSaving || (drawerOpen && formDirty && !window.confirm("Discard unsaved changes?"))){
+      history.replaceState(history.state,"","#"+state.page);
+      if(formSaving)toast("Wait for the current save to finish.");
+      return;
+    }
+    if(drawerOpen)closeRecordDrawer();
+    modal.hide();
+  }
   if(state.page!==next){
     requestVersion++;
     state.page=next;state.query="";state.status="";state.current=1;state.historyFrom="";state.historyTo="";
@@ -730,6 +733,13 @@ function render() {
   else content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">${e(labels.get(next)?.group||"Workspace")}</div><h1 class="page-title">${e(screens[next].title)}</h1></div></div><section class="panel p-4"><h2 class="h6">Module not available yet</h2><p class="text-secondary mb-0">This module has no live posting API. Demo transactions and financial balances are intentionally hidden.</p></section>`;
   closeMenu();
 }
+navigation.addEventListener("click",event=>{
+  const link=event.target.closest('a[aria-current="page"]');
+  if(!link || link.hash!==location.hash || event.button!==0 ||
+      event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)return;
+  event.preventDefault();
+  render(true);
+});
 function syncMenuAccess(){
   const sidebar=document.getElementById("sidebar");
   sidebar.inert=window.matchMedia("(max-width: 991px)").matches &&
@@ -775,6 +785,7 @@ function showFieldErrors(form,errors) {
     Category:"categoryId",Unit:"unitId"};
   for(const [key,messages] of Object.entries(errors)){
     const raw=key.split(".").pop();
+    if(!raw)continue;
     const name=aliases[raw]||raw[0].toLowerCase()+raw.slice(1);
     const field=form.elements.namedItem(name);
     if(!field?.classList)continue;
@@ -961,6 +972,7 @@ async function showOpeningForm() {
     }
     submit.disabled=!sites.length||!materials.length;
   } catch(error) {
+    if(formRequestVersion!==formVersion)return;
     fields.textContent=error.message;
     submit.disabled=true;
   }
@@ -1051,6 +1063,7 @@ async function showStockForm() {
     if(!sites.length||!materials.length)
       fields.insertAdjacentHTML("beforeend",'<p class="text-danger small">Create active sites and materials first.</p>');
   } catch(error) {
+    if(formRequestVersion!==formVersion)return;
     fields.textContent=error.message;
     submit.disabled=true;
   }
@@ -1131,6 +1144,7 @@ async function showPurchaseDraftForm() {
     }
     submit.disabled=!sites.length||!suppliers.length||!materials.length;
   } catch(error){
+    if(formRequestVersion!==formVersion)return;
     fields.textContent=error.message;
     submit.disabled=true;
   }
@@ -1344,7 +1358,10 @@ async function showRaIssueForm(bill) {
       fields.insertAdjacentHTML("beforeend",
         '<p class="text-danger small">Create an active customer before issuing.</p>');
     submit.disabled=!customers.length;
-  } catch(error){fields.textContent=error.message;submit.disabled=true;}
+  } catch(error){
+    if(formRequestVersion!==formVersion)return;
+    fields.textContent=error.message;submit.disabled=true;
+  }
 }
 
 async function showReturnSourcePicker(page) {
@@ -1381,6 +1398,7 @@ async function showReturnSourcePicker(page) {
   const next=fields.querySelector("#returnSourceNext");
   let rows=new Map(),version=0,debounce;
   async function load(){
+    if(formRequestVersion!==formVersion || !search.isConnected)return;
     const current=++version;
     next.disabled=true;
     select.innerHTML='<option value="">Loading…</option>';
@@ -1517,7 +1535,10 @@ async function showCustomerReceiptForm(bill) {
     submit.disabled=!accounts.length;
     if(!accounts.length)fields.insertAdjacentHTML("beforeend",
       '<p class="small text-danger">Create an active Cash/Bank account first.</p>');
-  }catch(error){fields.textContent=error.message;submit.disabled=true;}
+  }catch(error){
+    if(formRequestVersion!==formVersion)return;
+    fields.textContent=error.message;submit.disabled=true;
+  }
 }
 
 async function showSupplierAllocationForm(payment) {
@@ -1534,16 +1555,20 @@ async function showSupplierAllocationForm(payment) {
   const submit=form.querySelector('[type="submit"]');
   fields.innerHTML='<p class="small text-secondary">Loading eligible accounts…</p>';
   submit.disabled=true;drawer.show();
+  const formVersion=formRequestVersion;
   try {
     const type=payment.mode==="Cash"?"Cash":"Bank";
     const options=await loadActiveOptions(type==="Cash"?"cash":"bank",{type});
-    if(state.page!=="purchasePayments"||state.allocatePaymentId!==payment.id)return;
+    if(state.page!=="purchasePayments"||state.allocatePaymentId!==payment.id||formRequestVersion!==formVersion)return;
     const accounts=options.filter(a=>a.balance>=payment.amount);
     fields.innerHTML=`<div class="col-12"><p class="fw-semibold mb-1">${e(payment.number)} · ${e(payment.supplier)}</p><p class="small text-secondary">Recorded ${money.format(payment.amount)} by ${e(payment.mode)}. Not yet allocated.</p><input type="hidden" name="purchasePaymentId" value="${payment.id}"></div><div class="col-12"><label class="form-label">Source account (sufficient balance)</label><select class="form-select" name="moneyAccountId" required><option value="">Select account</option>${accounts.map(a=>`<option value="${a.id}">${e(a.code)} · ${e(a.name)} · ${money.format(a.balance)}</option>`).join("")}</select></div>`;
     submit.disabled=!accounts.length;
     if(!accounts.length)fields.insertAdjacentHTML("beforeend",
       '<p class="text-danger small">No active matching account with enough balance.</p>');
-  }catch(error){fields.textContent=error.message;submit.disabled=true;}
+  }catch(error){
+    if(formRequestVersion!==formVersion)return;
+    fields.textContent=error.message;submit.disabled=true;
+  }
 }
 
 function showRaDraftForm() {
@@ -1584,7 +1609,7 @@ function showRaDraftForm() {
     if(lines.children.length>=50)return;
     const row=document.createElement("div");
     row.className="ra-line border rounded p-2 mb-2";
-    row.innerHTML='<div class="row g-2"><div class="col-12"><label class="form-label">Work description</label><input class="form-control" name="workDescription" maxlength="200" required></div><div class="col-4"><label class="form-label">Unit</label><input class="form-control" name="workUnit" maxlength="30" required></div><div class="col-4"><label class="form-label">Quantity</label><input class="form-control" name="workQuantity" type="number" min="0.001" max="1000000" step="0.001" required></div><div class="col-4"><label class="form-label">Rate (₹)</label><input class="form-control" name="workRate" type="number" min="0" max="1000000" step="0.01" required></div><div class="col-12 d-flex justify-content-between align-items-center"><span class="small ra-line-total" aria-live="polite">Line total: ₹0.00</span><button type="button" class="btn btn-sm btn-outline-secondary remove-ra-line">Remove line</button></div></div>';
+    row.innerHTML='<div class="row g-2"><div class="col-12"><label class="form-label">Work description (optional)</label><input class="form-control" name="workDescription" maxlength="200"></div><div class="col-4"><label class="form-label">Unit</label><input class="form-control" name="workUnit" maxlength="30" required></div><div class="col-4"><label class="form-label">Quantity</label><input class="form-control" name="workQuantity" type="number" min="0.001" max="1000000" step="0.001" required></div><div class="col-4"><label class="form-label">Rate (₹)</label><input class="form-control" name="workRate" type="number" min="0" max="1000000" step="0.01" required></div><div class="col-12 d-flex justify-content-between align-items-center"><span class="small ra-line-total" aria-live="polite">Line total: ₹0.00</span><button type="button" class="btn btn-sm btn-outline-secondary remove-ra-line">Remove line</button></div></div>';
     lines.appendChild(row);
     fields.querySelector("#addRaLine").disabled=lines.children.length>=50;
     updateDraftTotal();
@@ -1699,11 +1724,13 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
   const form=event.currentTarget;
   if(!form.reportValidity()||!liveScreens.has(state.page))return;
   const button=form.querySelector('[type="submit"]');
+  if(button.disabled)return;
   const errorBox=document.getElementById("recordFormError");
   form.querySelectorAll("[data-server-error]").forEach(node=>node.remove());
   form.querySelectorAll('[aria-invalid="true"]').forEach(node=>node.removeAttribute("aria-invalid"));
   errorBox.textContent="";
   button.disabled=true;
+  formSaving=true;
   const page=state.page;
   try {
     const fields=Object.fromEntries(new FormData(form));
@@ -1814,7 +1841,7 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
     showFieldErrors(form,error.validationErrors);
     errorBox.focus();
   }
-  finally{button.disabled=false;}
+  finally{formSaving=false;button.disabled=false;}
 });
 document.getElementById("openMenu").addEventListener("click",()=>{
   document.getElementById("sidebar").classList.add("open");
@@ -1825,6 +1852,44 @@ document.getElementById("openMenu").addEventListener("click",()=>{
 });
 document.getElementById("closeMenu").addEventListener("click",closeMenu);
 document.getElementById("menuScrim").addEventListener("click",closeMenu);
+function validateRequiredText(field){
+  if(field.willValidate && field.required && field.matches("input:not([type]), input[type=text], textarea") &&
+      field.value && !field.value.trim() && field.validity.valid){
+    field.setCustomValidity("Enter a value. Spaces alone are invalid.");
+    field.reportValidity();
+    field.setCustomValidity("");
+    return false;
+  }
+  return true;
+}
+document.addEventListener("submit",event=>{
+  const invalid=[...event.target.elements].find(field=>!validateRequiredText(field));
+  if(invalid){
+    event.preventDefault();
+    event.stopPropagation();
+  }
+},true);
+document.addEventListener("keydown",event=>{
+  if(event.key!=="Enter" || event.defaultPrevented || event.isComposing ||
+      event.shiftKey || event.ctrlKey || event.altKey || event.metaKey)return;
+  const field=event.target;
+  const form=field.form;
+  if(!form || !field.matches("input, select, textarea"))return;
+  const submit=[...form.elements].find(control=>
+    control.matches('button[type="submit"], input[type="submit"]'));
+  if(!submit)return;
+  const fields=[...form.elements].filter(control=>
+    control.matches("input, select, textarea") &&
+    !control.matches(':disabled, [readonly], [type="hidden"], [type="button"], [type="reset"], [type="submit"], [type="image"]') &&
+    control.tabIndex>=0 && control.getClientRects().length>0 &&
+    getComputedStyle(control).visibility==="visible");
+  const index=fields.indexOf(field);
+  if(index<0 || (field.type==="file" && !field.files.length))return;
+  event.preventDefault();
+  if(event.repeat || !validateRequiredText(field) || !field.reportValidity())return;
+  if(index+1<fields.length)fields[index+1].focus();
+  else if(!submit.disabled)form.requestSubmit(submit);
+});
 document.addEventListener("keydown",event=>{
   const sidebar=document.getElementById("sidebar");
   if(!sidebar.classList.contains("open"))return;
@@ -1842,8 +1907,11 @@ document.addEventListener("keydown",event=>{
 });
 window.addEventListener("resize",syncMenuAccess);
 const recordForm=document.getElementById("recordForm");
-recordForm.addEventListener("input",()=>{formDirty=true;});
-recordForm.addEventListener("change",()=>{formDirty=true;});
+function markFormDirty(event){
+  if(!event.target.matches("#returnSourceSearch, #returnSourceInvoice"))formDirty=true;
+}
+recordForm.addEventListener("input",markFormDirty);
+recordForm.addEventListener("change",markFormDirty);
 recordDrawer.addEventListener("show.bs.offcanvas",()=>{
   formRequestVersion++;
   formDirty=false;

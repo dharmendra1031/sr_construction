@@ -596,7 +596,7 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
             new CustomerRequest
             {
                 Code = $"REC-CUS-{n}", Name = "Customer",
-                ContactName = "Accounts", Phone = "9000000000", City = "Kanpur"
+                ContactName = "Accounts", City = "Kanpur"
             });
         customerResponse.EnsureSuccessStatusCode();
         var customer = (await customerResponse.Content.ReadFromJsonAsync<CustomerResponse>())!;
@@ -630,7 +630,7 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
             new SupplierRequest
             {
                 Code = $"REC-SUP-{n}", Name = "Cement Vendor",
-                ContactName = "Sales", Phone = "9000000000", City = "Kanpur"
+                ContactName = "Sales", City = "Kanpur"
             });
         supplierResponse.EnsureSuccessStatusCode();
         var supplier = (await supplierResponse.Content.ReadFromJsonAsync<SupplierResponse>())!;

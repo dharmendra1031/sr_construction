@@ -107,12 +107,46 @@ public sealed class CustomerApiTests : IClassFixture<ConstructionApiFactory>
             (await anonymous.GetAsync("/api/customers")).StatusCode);
     }
 
+    [Fact]
+    public async Task MobileNumbersAreValidatedNormalizedAndUniqueAcrossBothMasters()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var request = NewCustomer();
+        request.Phone = "1234567890";
+        var invalid = await client.PostAsJsonAsync("/api/customers", request);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Contains("\"Phone\"", await invalid.Content.ReadAsStringAsync());
+
+        request.Phone = "+91 98765-43210";
+        var created = await client.PostAsJsonAsync("/api/customers", request);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var customer = await created.Content.ReadFromJsonAsync<CustomerResponse>();
+        Assert.NotNull(customer);
+        Assert.Equal("9876543210", customer.Phone);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync(
+            $"/api/customers/{customer.Id}", request)).StatusCode);
+
+        var second = NewCustomer();
+        second.Phone = customer.Phone;
+        var duplicate = await client.PostAsJsonAsync("/api/customers", second);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Contains("\"Phone\"", await duplicate.Content.ReadAsStringAsync());
+
+        var supplier = new SupplierRequest { Code = "MOBILE-SUP", Name = "Supplier" };
+        var supplierCreated = await client.PostAsJsonAsync("/api/suppliers", supplier);
+        Assert.Equal(HttpStatusCode.Created, supplierCreated.StatusCode);
+        var savedSupplier = await supplierCreated.Content.ReadFromJsonAsync<SupplierResponse>();
+        Assert.NotNull(savedSupplier);
+        supplier.Phone = customer.Phone;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(
+            $"/api/suppliers/{savedSupplier.Id}", supplier)).StatusCode);
+    }
+
     private static CustomerRequest NewCustomer() => new()
     {
         Code = $"CUS-{Interlocked.Increment(ref _counter):D6}",
         Name = "Construction Client",
         ContactName = "Billing Contact",
-        Phone = "9000000000",
         City = "Kanpur"
     };
 }
