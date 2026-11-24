@@ -1,6 +1,6 @@
 # SR Construction — User Manual (Easy Hinglish)
 
-**Version:** Client V5.1 · **Dated:** 24 November 2026 · **Source:** `development` branch
+**Version:** Client V5.2 · **Dated:** 24 November 2026 · **Source:** `development` branch
 
 > Current client guide: 30 active views, daily workflows, permissions and troubleshooting.
 
@@ -17,7 +17,7 @@ Current text edition for the simplified client release.
 | **WHAT YOU WILL LEARN** 30 active views explained • 5 real workflows • Which field to fill • What happens after Save • Role-wise permission • Quick troubleshooting |
 |----------------------------------------------------------------------------------------------------------------------------------------------------------------|
 
-**Version 5.1 \| 24 November 2026**
+**Version 5.2 \| 24 November 2026**
 
 Source: sr_construction / development branch \| Roles: Admin, ProjectManager, StoreKeeper, Accountant, Viewer
 
@@ -919,3 +919,6 @@ Based on the current development branch navigation, screen definitions and exist
 Sample data sirf training ke liye hai. No real customer passwords or bank details included.
 
 Repository: https://github.com/dharmendra1031/sr_construction/tree/development
+## Fast invoice entry
+
+Purchase Invoice aur RA Bill mein desktop par ek material/work line ek compact row mein hai. Mobile par wahi fields aasani se fill karne ke liye wrap hoti hain. Amount auto-calculate hota hai; Add material/Add work line se aur entries jodein. Ek purchase invoice mein same material dobara select nahi kar sakte. Save purchase draft / Save RA draft se sirf draft save hota hai. Receive all materials / Issue RA bill se final posting hoti hai.

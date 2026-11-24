@@ -237,6 +237,22 @@ async function main() {
     assert.match(await page.locator('#purchaseLines [name="lineMaterialId"] option:checked').innerText(),new RegExp(unit.code));
     assert.match(await page.locator(".purchase-qty-label").innerText(),new RegExp(unit.code));
     await fill(page, { lineQuantity: 10, lineUnitPrice: 100 });
+    await page.locator(".purchase-line-total").getByText(/1,000/).waitFor();
+    assert.equal(await page.locator(".remove-purchase-line").isDisabled(),true);
+    await page.locator("#addPurchaseLine").click();
+    assert.equal(await page.locator(".purchase-line").count(),2);
+    await page.locator('.purchase-line:nth-child(2) [name="lineMaterialId"]').selectOption(String(material.id));
+    assert.equal(await page.locator("#purchaseDuplicateNote").isVisible(),true);
+    assert.equal(await page.locator('#recordForm button[type="submit"]').isDisabled(),true);
+    await page.locator(".remove-purchase-line").last().click();
+    assert.equal(await page.locator("#purchaseDuplicateNote").isHidden(),true);
+    assert.equal(await page.locator('#recordForm button[type="submit"]').isEnabled(),true);
+    const desktop=await page.locator(".purchase-grid").evaluate(grid=>({columns:getComputedStyle(grid).gridTemplateColumns.split(" ").length,overflow:grid.scrollWidth>grid.clientWidth+1}));
+    assert.equal(desktop.columns,5);assert.equal(desktop.overflow,false);
+    await page.setViewportSize({width:390,height:844});
+    const mobile=await page.locator(".purchase-grid").evaluate(grid=>({columns:getComputedStyle(grid).gridTemplateColumns.split(" ").length,overflow:grid.scrollWidth>grid.clientWidth+1}));
+    assert.equal(mobile.columns,2);assert.equal(mobile.overflow,false);
+    await page.setViewportSize({width:1366,height:900});
     const invoice = await submit(page, "/api/purchase-invoices");
     assert.equal(invoice.amount, 1000);
     assert.equal(invoice.status, "Draft");
@@ -428,6 +444,9 @@ async function main() {
       workDescription: "Foundation work", workUnit: "Sqm",
       workQuantity: 5, workRate: 300
     });
+    const raLayout=await page.locator(".ra-grid").evaluate(grid=>({columns:getComputedStyle(grid).gridTemplateColumns.split(" ").length,overflow:grid.scrollWidth>grid.clientWidth+1}));
+    assert.equal(raLayout.columns,6);assert.equal(raLayout.overflow,false);
+    await page.locator(".ra-line-total").getByText(/1,500/).waitFor();
     const bill = await submit(page, "/api/ra-bills");
     assert.equal(bill.status, "Draft");
     assert.equal(bill.amount, 1500);

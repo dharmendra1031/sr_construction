@@ -190,7 +190,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .login-card{width:min(410px,100%);border:1px solid #d8dfe6;border-radius:8px}
 
 /* The existing invoice drafts need room for multi-line entry. */
-.record-drawer:has(#purchaseLines),.record-drawer:has(#raLines){width:min(660px,100vw)}
+.record-drawer:has(#purchaseLines),.record-drawer:has(#raLines){width:min(920px,100vw)}
 @media(max-width:650px){.drawer-header{padding:18px 16px}.drawer-body{padding:18px 16px}}
 
 /* Group core record facts before monetary values and workflow actions. */
@@ -206,3 +206,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .status.unallocated,.status.low{color:#79500c;background:#fff3dc}.status.funded,.status.ok{color:#205a3c;background:#e8f5ed}.status.reversed{color:#8a2632;background:#fdecef}
 
 .dashboard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.dashboard-card{display:flex;flex-direction:column;gap:8px;padding:16px;background:#fff;border:1px solid var(--line);border-radius:6px;text-decoration:none;color:var(--ink);min-width:0}.dashboard-card span{font-size:13px;font-weight:600;color:#344759}.dashboard-card strong{font-size:23px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.dashboard-card small{font-size:12px;color:#345d7a}.dashboard-card:hover,.dashboard-card:focus-visible{border-color:#345d7a;outline-offset:2px}
+
+/* Compact invoice entry: same form fields on every viewport. */
+.invoice-line-grid{display:grid;gap:8px;align-items:end;min-width:0}.invoice-line-grid>label,.invoice-line-amount{min-width:0;margin:0}.invoice-line-grid .form-label{display:block;margin-bottom:4px}.invoice-line-grid .form-control,.invoice-line-grid .form-select{width:100%;min-width:0}.purchase-grid{grid-template-columns:minmax(0,2.6fr) minmax(90px,1fr) minmax(90px,1fr) minmax(100px,1.1fr) 36px}.ra-grid{grid-template-columns:minmax(0,2.4fr) minmax(75px,.8fr) minmax(80px,.8fr) minmax(90px,1fr) minmax(100px,1.1fr) 36px}.invoice-line-amount output{display:block;min-height:37px;padding:8px 0;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.invoice-line-remove{height:37px;font-size:20px;line-height:1}.record-drawer:has(#returnSourceNext) .drawer-actions button[type=submit],.record-drawer:has(#transferSourceNext) .drawer-actions button[type=submit]{display:none}.drawer-actions{position:sticky;bottom:0;background:#fff;padding:12px 0;border-top:1px solid var(--line);z-index:2}.record-drawer:has(#purchaseLines) .form-preview-message,.record-drawer:has(#raLines) .form-preview-message{margin-top:12px}
+@media(max-width:767px){.purchase-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ra-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.invoice-line-material{grid-column:1/-1}.ra-grid .invoice-line-amount{grid-column:span 2}.invoice-line-remove{justify-self:end;width:36px}.drawer-actions{flex-wrap:wrap}.drawer-actions .btn{min-height:40px}}
