@@ -149,7 +149,7 @@ async function run() {
     await page.locator("#detailModalBody").getByText("Project: " + projectName).waitFor();
     // The construction-site detail carries its project and opens its own stock scope.
     await page.locator("#siteStockLink").click();
-    await page.locator(".page-title").getByText("Stock Valuation", { exact: true }).waitFor();
+    await page.locator(".page-title").getByText("Site Stock", { exact: true }).waitFor();
     await page.waitForFunction(() => Boolean(document.querySelector("#stockSite")?.value));
     assert.match(await page.locator("#stockSite option:checked").innerText(), /Browser Site/);
     await page.waitForFunction(() => document.querySelector("#stockMaterial")?.disabled === false);

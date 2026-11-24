@@ -177,3 +177,9 @@ Run the frontend server bound to the PC's LAN interface on port 5500, and allow 
 ### Optional GST/TDS workspace
 
 The default client release keeps tax screens hidden. To restore the existing tax register, invoice review buttons and GST/TDS adjustment forms, set `const taxEnabled = true;` in `assets/data.js`, republish the frontend and refresh the browser (clear cached assets if necessary). Set it to `false` to hide them again. No database migration or deletion is required. This is a presentation setting, not an API authorization switch: existing server permissions, stored tax records and financial calculations remain unchanged. Use statutory tax workflows as required; the simplified workspace is not a substitute for tax compliance.
+
+### Simplified client navigation
+
+Bank reconciliation is optional and OFF by default. Change `const bankReconciliationEnabled = true;` in `assets/data.js` and republish to restore the menu, bank account action and existing matching/import screens. No schema or API change. Tax has its independent existing flag. These switches control frontend presentation only, not API authorization.
+
+Material Settings groups the four existing classification and UOM screens. Purchase and Sales registers each retain their History tab. Outstanding Report includes All parties and Supplier summary tabs. Site Stock is the existing valuation screen with its existing filters and calculations. Old history and catalog URLs remain valid.

@@ -14,6 +14,10 @@ let requestVersion=0, searchTimer, formRequestVersion=0, formDirty=false, formSa
 let relatedSearch=null, pendingStockSite=null, pendingDayBookAccount=null;
 Object.values(screens).forEach(screen=>{screen.rows=[]});
 const labels=new Map(data.groups.flatMap(g=>g.items.map(item=>[item[0],{group:g.label,label:item[1]}])));
+const tabParent=new Map(Object.entries(data.tabs).flatMap(([parent,tabs])=>tabs.map(([id])=>[id,parent])));
+for(const [id,parent] of tabParent){
+  if(id!==parent)labels.set(id,{group:labels.get(parent).group,label:screens[id].title});
+}
 const e=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function format(value,c){if(value===null||value===undefined||value==="")return "—";if(c.type==="money")return money.format(value);if(c.type==="number")return number.format(value);if(c.type==="percent")return `${number.format(value)}%`;if(c.type==="status"){const klass=String(value).toLowerCase().replace(/[^a-z]/g,"");return `<span class="status ${e(klass)}">${e(value)}</span>`;}return e(value)}
 function go(page,form=false){if(!screens[page]&&page!=="overview")page="overview";if(location.hash!=="#"+page){location.hash=page;if(form)setTimeout(()=>showForm(screens[page]),90)}else if(form)showForm(screens[page])}
@@ -22,8 +26,11 @@ function navigationLink([id,title,icon]){
 }
 function renderNavigation(){
   const previous=navigation.querySelector('[aria-current="page"]');
-  const current=navigation.querySelector(`a[href="#${CSS.escape(state.page)}"]`);
-  if(previous===current)return;
+  const current=navigation.querySelector(`a[href="#${CSS.escape(tabParent.get(state.page)||state.page)}"]`);
+  if(previous===current){
+    if(current?.closest("details"))current.closest("details").open=true;
+    return;
+  }
   previous?.removeAttribute("aria-current");
   previous?.classList.remove("active");
   previous?.closest("details")?.classList.remove("has-current");
@@ -35,7 +42,7 @@ function renderNavigation(){
     group.open=true;
   }
 }
-const navigationIcons={Workspace:"bi-buildings",Inventory:"bi-box-seam",Purchase:"bi-truck","Sales & Billing":"bi-receipt",Accounts:"bi-bank"};
+const navigationIcons={Projects:"bi-buildings",Inventory:"bi-box-seam",Purchase:"bi-truck","Sales & Billing":"bi-receipt",Accounts:"bi-bank"};
 navigation.innerHTML=navigationLink(data.groups.flatMap(group=>group.items).find(([id])=>id==="overview"))+data.groups.map(group=>`
   <details class="nav-group" name="module-navigation">
     <summary class="nav-group-toggle">
@@ -45,6 +52,15 @@ navigation.innerHTML=navigationLink(data.groups.flatMap(group=>group.items).find
     </summary>
     <div class="nav-group-links">${group.items.filter(([id])=>id!=="overview").map(navigationLink).join("")}</div>
   </details>`).join("");
+function renderSectionTabs(){
+  const tabs=data.tabs[tabParent.get(state.page)];
+  if(!tabs)return;
+  const header=content.querySelector(".page-head");
+  if(!header)return;
+  header.insertAdjacentHTML("afterend",'<nav class="nav nav-tabs mb-3" aria-label="Section views">'+
+    tabs.map(([id,label])=>'<a class="nav-link'+(state.page===id?' active':'')+'" href="#'+e(id)+'"'+
+      (state.page===id?' aria-current="page"':'')+'>'+e(label)+'</a>').join("")+'</nav>');
+}
 function head(s,section) {
   const write = canEdit(state.page) && liveScreens.has(state.page) && !!s.action;
   return `<div class="page-head"><div><div class="section-eyebrow">${e(section)}</div><h1 class="page-title">${e(s.title)}</h1><p class="page-subtitle">${e(s.subtitle)}</p></div><div class="page-actions"><button type="button" class="btn btn-outline-secondary" id="exportButton"><i class="bi bi-download me-2"></i>Export filtered CSV</button>${write?`<button type="button" class="btn btn-primary" id="createButton"><i class="bi bi-plus-lg me-2"></i>${e(s.action)}</button>`:""}</div></div>`;
@@ -121,6 +137,7 @@ function list() {
     ? `<label class="small text-secondary">From <input type="date" class="form-control form-control-sm" id="historyFrom" value="${e(state.historyFrom)}"></label><label class="small text-secondary">To <input type="date" class="form-control form-control-sm" id="historyTo" value="${e(state.historyTo)}"></label>`
     : "";
   content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar">${filters}${outstandingFilter}${stockFilters}${ledgerFilter}${accountFilter}${dateFilters}<div class="toolbar-spacer"></div><span class="toolbar-info">Live database records</span></div><div id="results"></div></section>`;
+  renderSectionTabs();
   document.getElementById("tableSearch")?.addEventListener("input",event=>{
     state.query=event.target.value;state.current=1;
     clearTimeout(searchTimer);searchTimer=setTimeout(loadMaster,300);
@@ -475,7 +492,7 @@ function details(r,s) {
       modal.hide();location.hash="#valuation";
     });
   }
-  if(state.page==="bank"){
+  if(state.page==="bank"&&data.bankReconciliationEnabled){
     footer.insertAdjacentHTML("beforeend",
       '<button type="button" class="btn btn-outline-primary master-action" id="reconcileBank">Open reconciliation</button>');
     footer.querySelector("#reconcileBank").addEventListener("click",()=>{
@@ -717,7 +734,9 @@ function toast(message){const parent=document.getElementById("toastContainer"),n
 function render(reopenCurrentScreen = false) {
   if(!state.user)return;
   const page=location.hash.slice(1);
-  const next=page==="taxRegister"&&!data.taxEnabled?"cash":page==="overview"||screens[page]?page:"overview";
+  const hiddenModule=(page==="taxRegister"&&!data.taxEnabled)||
+    (page==="bankReconciliation"&&!data.bankReconciliationEnabled);
+  const next=hiddenModule?(page==="bankReconciliation"?"bank":"cash"):page==="overview"||screens[page]?page:"overview";
   if(state.page!==next || reopenCurrentScreen===true){
     const drawerOpen=recordDrawer.matches(".show:not(.hiding), .showing");
     if(formSaving || (drawerOpen && formDirty && !window.confirm("Discard unsaved changes?"))){
@@ -728,7 +747,7 @@ function render(reopenCurrentScreen = false) {
     if(drawerOpen)closeRecordDrawer();
     modal.hide();
   }
-  if(page==="taxRegister"&&!data.taxEnabled)history.replaceState(history.state,"","#cash");
+  if(hiddenModule)history.replaceState(history.state,"","#"+next);
   if(state.page!==next){
     requestVersion++;
     state.page=next;state.query="";state.status="";state.current=1;state.historyFrom="";state.historyTo="";
@@ -749,7 +768,7 @@ function render(reopenCurrentScreen = false) {
   document.getElementById("pageStatus").textContent=screens[next]?.title||"Construction Overview";
   document.querySelector(".topbar-project").hidden=!["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales","salesHistory"].includes(next);
   if(next==="overview")overview();
-  else if(next==="bankReconciliation")window.SR_BANK_RECONCILIATION.mount(content,state.user);
+  else if(next==="bankReconciliation"&&data.bankReconciliationEnabled)window.SR_BANK_RECONCILIATION.mount(content,state.user);
   else if(next==="taxRegister"&&data.taxEnabled)window.SR_INVOICE_TAX.mount(content,state.user);
   else if(screens[next].catalogType)window.SR_MATERIAL_MASTERS.mount(content,state.user,screens[next]);
   else if(liveScreens.has(next)){
@@ -759,6 +778,7 @@ function render(reopenCurrentScreen = false) {
       loadMaster();
   }
   else content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">${e(labels.get(next)?.group||"Workspace")}</div><h1 class="page-title">${e(screens[next].title)}</h1></div></div><section class="panel p-4"><h2 class="h6">Module not available yet</h2><p class="text-secondary mb-0">This module has no live posting API. Demo transactions and financial balances are intentionally hidden.</p></section>`;
+  if(screens[next]?.catalogType)renderSectionTabs();
   closeMenu();
 }
 navigation.addEventListener("click",event=>{
@@ -1235,7 +1255,7 @@ function showMoneyAccountForm() {
   document.getElementById("recordDrawerTitle").textContent=
     page==="cash"?"New cash account":"New bank account";
   document.querySelector(".form-preview-message").textContent=
-    "Opening balance is recorded once. Customer receipts, supplier payment funding and bank reconciliation use their own existing workflows.";
+    "Opening balance is recorded once. Customer receipts and supplier payments use their own workflows.";
   const bankFields=page==="bank"
     ? '<div class="col-12"><label class="form-label" for="bankName">Bank name</label><input class="form-control" name="bankName" id="bankName" maxlength="120" required></div><div class="col-12"><label class="form-label" for="accountLast4">Account last 4 digits (optional)</label><input class="form-control" name="accountLast4" id="accountLast4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1234"></div>'
     : "";
@@ -1970,7 +1990,7 @@ recordDrawer.addEventListener("hidden.bs.offcanvas",()=>{
   resetFormContext();
   formDirty=false;
 });
-document.getElementById("helpButton").addEventListener("click",()=>toast("Purchase, RA billing, customer receipts, supplier payment funding and bank reconciliation are recorded."));
+document.getElementById("helpButton").addEventListener("click",()=>toast("Purchase, RA billing, customer receipts and supplier payments are recorded."));
 projectControl.addEventListener("change",event=>{
   state.project=event.target.value;state.site="";state.current=1;
   if(["valuation","purchaseHistory"].includes(state.page))list();
