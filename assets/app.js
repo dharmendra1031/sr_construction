@@ -736,7 +736,12 @@ function render(reopenCurrentScreen = false) {
   const page=location.hash.slice(1);
   const hiddenModule=(page==="taxRegister"&&!data.taxEnabled)||
     (page==="bankReconciliation"&&!data.bankReconciliationEnabled);
-  const next=hiddenModule?(page==="bankReconciliation"?"bank":"cash"):page==="overview"||screens[page]?page:"overview";
+  const next=hiddenModule?(page==="bankReconciliation"?"bank":"cash"):page==="overview"||Object.hasOwn(screens,page)?page:"overview";
+  // A disabled module bookmark must not refresh the same account page over an open draft.
+  if(hiddenModule && state.page===next && (formSaving || recordDrawer.matches(".show:not(.hiding), .showing"))){
+    history.replaceState(history.state,"","#"+next);
+    return;
+  }
   if(state.page!==next || reopenCurrentScreen===true){
     const drawerOpen=recordDrawer.matches(".show:not(.hiding), .showing");
     if(formSaving || (drawerOpen && formDirty && !window.confirm("Discard unsaved changes?"))){
@@ -747,7 +752,7 @@ function render(reopenCurrentScreen = false) {
     if(drawerOpen)closeRecordDrawer();
     modal.hide();
   }
-  if(hiddenModule)history.replaceState(history.state,"","#"+next);
+  if(page!==next)history.replaceState(history.state,"","#"+next);
   if(state.page!==next){
     requestVersion++;
     state.page=next;state.query="";state.status="";state.current=1;state.historyFrom="";state.historyTo="";

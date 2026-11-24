@@ -9,6 +9,14 @@ const context = vm.createContext({ window: {} });
 vm.runInContext(fs.readFileSync(path.join(root, "assets/data.js"), "utf8"), context);
 vm.runInContext(fs.readFileSync(path.join(root, "assets/api-contract.js"), "utf8"), context);
 const { SR_DATA, SR_API_CONTRACT: contract } = context.window;
+function dataWithFlag(flag) {
+  const config = fs.readFileSync(path.join(root, "assets/data.js"), "utf8");
+  const disabled = "const " + flag + " = false;";
+  assert.ok(config.includes(disabled));
+  const enabledContext = vm.createContext({ window: {} });
+  vm.runInContext(config.replace(disabled, "const " + flag + " = true;"), enabledContext);
+  return enabledContext;
+}
 
 test("cash and bank screens map real balances without invented transactions", () => {
   const response = {
@@ -122,8 +130,16 @@ test("bank reconciliation maps statement lines and uses matching without posting
   assert.equal(payload.amount, 250.5);
   assert.equal(payload.reference, "BANK-99");
   assert.equal(contract.routes.bankReconciliation, "/api/bank-statement-entries");
-  assert.ok(SR_DATA.groups.find(g => g.label === "Accounts")
+  assert.equal(SR_DATA.bankReconciliationEnabled, false);
+  assert.equal(SR_DATA.screens.bankReconciliation, undefined);
+  assert.ok(!SR_DATA.groups.some(g => g.items.some(([id]) => id === "bankReconciliation")));
+  const enabledContext = dataWithFlag("bankReconciliationEnabled");
+  const enabled = enabledContext.window.SR_DATA;
+  assert.ok(enabled.groups.find(g => g.label === "Accounts")
     .items.some(([id]) => id === "bankReconciliation"));
+  assert.equal(enabled.taxEnabled, false);
+  for (const col of enabled.screens.bankReconciliation.columns)
+    assert.ok(Object.hasOwn(row, col.key), col.key);
   const module = fs.readFileSync(path.join(root, "assets/bank-reconciliation.js"), "utf8");
   const client = fs.readFileSync(path.join(root, "assets/api-client.js"), "utf8");
   const app = fs.readFileSync(path.join(root, "assets/app.js"), "utf8");
@@ -188,7 +204,15 @@ test("GST/TDS tax register only uses real records and explicit preview", () => {
   assert.equal(row.type, "RaBill");
   assert.equal(row.gross, 1180);
   assert.equal(row.tds, 20);
-  for (const col of SR_DATA.screens.taxRegister.columns)
+  assert.equal(SR_DATA.taxEnabled, false);
+  assert.equal(SR_DATA.screens.taxRegister, undefined);
+  assert.ok(!SR_DATA.groups.some(g => g.items.some(([id]) => id === "taxRegister")));
+  const enabledContext = dataWithFlag("taxEnabled");
+  const enabled = enabledContext.window.SR_DATA;
+  assert.ok(enabled.groups.find(g => g.label === "Accounts")
+    .items.some(([id]) => id === "taxRegister"));
+  assert.equal(enabled.bankReconciliationEnabled, false);
+  for (const col of enabled.screens.taxRegister.columns)
     assert.ok(Object.hasOwn(row, col.key), col.key);
   const script = fs.readFileSync(path.join(root, "assets/invoice-tax.js"), "utf8");
   const client = fs.readFileSync(path.join(root, "assets/api-client.js"), "utf8");

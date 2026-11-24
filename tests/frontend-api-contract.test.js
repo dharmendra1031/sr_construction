@@ -112,14 +112,27 @@ test("incomplete API response fails instead of showing fake records", () => {
 
 test("all frontend navigation entries resolve to screen definitions", () => {
   const nav = context.window.SR_DATA.groups.flatMap(group => group.items);
-  assert.equal(nav.length, 32);
-  for (const [id] of nav) {
-    assert.ok(id === "overview" || screens[id], `Unregistered screen ${id}`);
+  const ids = nav.map(([id]) => id);
+  assert.equal(new Set(ids).size, ids.length, "Duplicate sidebar entries");
+  assert.equal(ids.length, 24);
+  const reachable = new Set(ids);
+  for (const [parent, tabs] of Object.entries(context.window.SR_DATA.tabs)) {
+    assert.ok(ids.includes(parent), "Missing tab parent " + parent);
+    assert.equal(tabs[0][0], parent);
+    for (const [id] of tabs) {
+      assert.ok(screens[id], "Unregistered tab " + id);
+      assert.ok(id === parent || !ids.includes(id), "Duplicate sidebar tab " + id);
+      reachable.add(id);
+    }
   }
+  for (const id of reachable)
+    assert.ok(id === "overview" || screens[id], "Unregistered screen " + id);
+  for (const id of Object.keys(screens))
+    assert.ok(reachable.has(id), "Unreachable screen " + id);
 });
 
 test("screen registry contains no fabricated company records",()=>{
-  assert.equal(Object.keys(screens).length,31);
+  assert.equal(Object.keys(screens).length,29);
   assert.ok(Object.values(screens).every(screen=>screen.rows.length===0));
   assert.equal(context.window.SR_DATA.projects,undefined);
   assert.equal(context.window.SR_DATA.purchaseInvoices,undefined);

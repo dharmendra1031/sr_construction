@@ -321,7 +321,7 @@ async function main() {
     await page.locator("#returnSourceInvoice").selectOption(String(invoice.id));
     await page.locator("#returnSourceNext").click();
     await page.locator("#paymentAmount").waitFor({ state: "visible" });
-    await page.once("dialog", dialog => dialog.accept());
+    // Selecting a source is not a dirty payment draft. Do not leave a dialog listener armed.
     await page.locator('#recordDrawer [data-bs-dismiss="offcanvas"]').last().click();
     await page.locator("#recordDrawer").waitFor({ state: "hidden" });
 
@@ -350,6 +350,7 @@ async function main() {
     await page.locator("#transferSourceNext").click();
     await page.locator("#transferDestination").waitFor({ state: "visible" });
     assert.equal(await page.locator('#recordForm [name="fromAccountId"]').inputValue(), String(bank.id));
+    await page.locator("#transferReference").fill("UNSAVED-" + runId);
     page.once("dialog", dialog => dialog.accept());
     await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
     await page.locator("#recordDrawer").waitFor({ state: "hidden" });
@@ -758,6 +759,16 @@ async function main() {
     assert.equal(await page.locator("#reconcileBank").count(),0);
     await page.locator("#detailModal .btn-close").click();
     assert.equal(await page.evaluate(() => typeof window.SR_BANK_RECONCILIATION),"undefined");
+    // A hidden bookmark landing on the same page must not discard an open form.
+    await page.locator("#createButton").click();
+    await page.locator("#accountCode").fill("UNSAVED-BANK-" + runId);
+    await page.evaluate(() => { location.hash = "#bankReconciliation"; });
+    await page.waitForFunction(() => location.hash === "#bank");
+    assert.equal(await page.locator("#accountCode").inputValue(),"UNSAVED-BANK-" + runId);
+    assert.equal(await page.locator("#recordDrawer").isVisible(),true);
+    page.once("dialog", dialog => dialog.accept());
+    await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
+    await page.locator("#recordDrawer").waitFor({ state:"hidden" });
 
     // Retain the entire reconciliation browser regression in an enabled client.
     const reconPage = await browser.newPage({ viewport: { width: 1366, height: 900 } });
