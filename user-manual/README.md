@@ -1,8 +1,8 @@
 # SR Construction — User Manual (Easy Hinglish)
 
-**Version:** Corrected V4.0 · **Dated:** 23 November 2026 · **Source:** `development` branch
+**Version:** Client V5.0 · **Dated:** 24 November 2026 · **Source:** `development` branch
 
-> GitHub-readable text edition converted from `SR_Construction_User_Manual_Corrected_v4.docx`. Covers all 32 screens, example workflows, permissions and troubleshooting. The original Word/PDF layout and reference illustrations are not included here.
+> Current client guide: 30 active views, daily workflows, permissions and troubleshooting.
 
 ---
 
@@ -12,12 +12,12 @@
 
 Easy Hinglish \| Exact Screen & Button Names
 
-GitHub text edition of the corrected V4 user manual. The Word/PDF illustrations are not included in this repository file.
+Current text edition for the simplified client release.
 
-| **WHAT YOU WILL LEARN** 32 screens explained • 5 real workflows • Which field to fill • What happens after Save • Role-wise permission • Quick troubleshooting |
+| **WHAT YOU WILL LEARN** 30 active views explained • 5 real workflows • Which field to fill • What happens after Save • Role-wise permission • Quick troubleshooting |
 |----------------------------------------------------------------------------------------------------------------------------------------------------------------|
 
-**Version 4.0 \| 23 November 2026**
+**Version 5.0 \| 24 November 2026**
 
 Source: sr_construction / development branch \| Roles: Admin, ProjectManager, StoreKeeper, Accountant, Viewer
 
@@ -55,9 +55,9 @@ Software mein jo screen aur button English mein likha hai, manual mein bhi wahi 
 | **SECURITY** Browser refresh hone par dobara sign in karna pad sakta hai. Password share na karein. Financial posting ko sample/test ke bina practice na karein. |
 |------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 
-## Manual ke illustrations kaise padhein
+## Manual kaise padhein
 
-Is GitHub edition mein instructions text-only hain. PDF/Word illustrations reconstructed references hain, live screenshots nahi; actual fields aur permissions ke liye running UI authoritative hai.
+Is edition mein instructions text-only hain. Actual screen labels aur permissions running UI mein verify karein.
 
 # 02 \| Kaam ka best order
 
@@ -65,11 +65,11 @@ Sabse pahle masters, uske baad transactions, phir reports. Ek simple working seq
 
 ## A. Project setup
 
-Projects \> New project → Construction Sites \> Add site → Material Groups / Subgroups / Categories / Units → Material / Item Master \> Add material
+Projects \> New project → Construction Sites \> Add site → Inventory \> Material Settings (Groups, Subgroups, Categories, Units) → Material / Item Master \> Add material
 
 ## B. Site stock
 
-Opening Stock (sirf old stock ke liye) ya Purchase Invoices \> Receive all materials → Site Material Issues \> New material issue → Stock Valuation mein balance verify
+Opening Stock (sirf old stock ke liye) ya Purchase Invoices \> Receive all materials → Site Material Issues \> New material issue → Site Stock mein balance verify
 
 ## C. Purchase & supplier
 
@@ -77,11 +77,11 @@ Supplier Management \> Add supplier → Purchase Invoices \> New draft invoice �
 
 ## D. Customer billing
 
-Customer Management \> Add customer → Sales Invoices / RA Bills \> New RA draft → Admin Issue RA bill → Customer Receipts \> Record receipt; Sales History check
+Customer Management \> Add customer → Sales Invoices / RA Bills \> New RA draft → Admin Issue RA bill → Customer Receipts \> Record receipt; Sales Invoices / RA Bills ka History tab check
 
 ## E. Finance & reports
 
-Cash / Bank Account masters → Internal Transfers, Customer Ledger, Supplier Ledger → Bank Reconciliation; GST/TDS sirf verify karke → Outstanding Report aur Day Book
+Cash / Bank Account masters → Internal Transfers, Customer Ledger, Supplier Ledger → Outstanding Report aur Day Book
 
 | **IMPORTANT DIFFERENCE** Purchase Draft stock nahi badhata. Receive all materials stock add karta hai. Supplier Payment record karna aur Cash/Bank se fund karna alag steps hain. |
 |-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -93,7 +93,7 @@ Cash / Bank Account masters → Internal Transfers, Customer Ledger, Supplier Le
 | Admin          | All approved masters + stock posting + purchase return + RA issue + credit notes + financial corrections |
 | ProjectManager | Projects/Sites edit, Material master edit, RA measurement draft; final RA Issue Admin karta hai          |
 | StoreKeeper    | Material master, Opening Stock, Stock Adjustment, Site Material Issue, Purchase Receive                  |
-| Accountant     | Supplier/Customer, Purchase Draft, Supplier Payment/Funding, Customer Receipt, Cash/Bank; Tax preview    |
+| Accountant     | Supplier/Customer, Purchase Draft, Supplier Payment/Funding, Customer Receipt, Cash/Bank    |
 | Viewer         | Permitted records/reports view only; posting nahi                                                        |
 
 Exact access server-side check hota hai. Button dikhne/na dikhne par bhi server final authority hai.
@@ -110,7 +110,6 @@ Exact access server-side check hota hai. Button dikhne/na dikhne par bhi server 
 | RA Bill           | Construction work measurement ke against issued bill                 |
 | Outstanding       | Customer se lena / supplier ko dena baaki amount                     |
 | Funding           | Recorded supplier payment ko company Cash/Bank account se link karna |
-| Reconciliation    | Book movement ko bank statement line se match karna                  |
 
 # 04 \| Practical example: Site Material Issue
 
@@ -118,7 +117,7 @@ Exact access server-side check hota hai. Button dikhne/na dikhne par bhi server 
 
 ## Follow these steps
 
-> **1.** Inventory \> Site Material Issues \> New material issue
+> **1.** Inventory \> Material Issue \> New material issue
 >
 > **2.** Construction site: rohan flat / tp nagar; Material: SA0001
 >
@@ -141,11 +140,11 @@ Exact access server-side check hota hai. Button dikhne/na dikhne par bhi server 
 | 2\. Receive | Draft View \> Receive all materials                   | Site stock +Qty; Supplier payable created |
 | 3\. Payment | Purchase Payments \> Record payment                   | Supplier outstanding reduces              |
 | 4\. Funding | Payment View \> Fund from account                     | Cash/Bank book balance reduces            |
-| 5\. Review  | Supplier Outstanding / Ledger / Bank Reconciliation   | Balances and external matching verified   |
+| 5\. Review  | Outstanding Report / Supplier Ledger   | Outstanding and account balances checked   |
 
 Example: Cement 25 BAG × Rs 340 = Rs 8,500. Goods received; then Rs 3,000 supplier payment.
 
-Outstanding after payment: Rs 5,500 (assuming no returns/TDS/other changes). Cash/Bank book sirf funding ke baad debit hota hai.
+Outstanding after payment: Rs 5,500 (assuming no returns, deductions or other changes). Cash/Bank book sirf funding ke baad debit hota hai.
 
 | **AVOID THIS MISTAKE** Save record par Draft banne ko physical delivery mat samjhein. Payment record ho gaya = bank transfer executed, aisa bhi nahi hai. |
 |-----------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -158,7 +157,7 @@ Outstanding after payment: Rs 5,500 (assuming no returns/TDS/other changes). Cas
 | 2        | Project, Period, work Qty and Rate fill, Save record | Draft amount saved                           |
 | 3        | Admin \> View \> Issue RA bill \> Customer select    | Issued bill; customer receivable             |
 | 4        | Customer Receipts \> Record receipt                  | Receivable reduces; selected account updated |
-| 5        | Sales History / Customer Ledger                      | Credited, collected, balance verified        |
+| 5        | Sales Invoices / RA Bills (History tab) / Customer Ledger                      | Credited, collected, balance verified        |
 
 Example: Plastering 40 SQM × Rs 500 = Rs 20,000. Customer ne Rs 8,000 pay kiye, to Rs 12,000 due (without other credits).
 
@@ -167,85 +166,81 @@ Example: Plastering 40 SQM × Rs 500 = Rs 20,000. Customer ne Rs 8,000 pay kiye,
 
 # 07 \| Screen index
 
-Neeche kisi screen naam par click karke uske guide par ja sakte hain.
+Neeche kisi screen naam par click karke guide par ja sakte hain.
 
-**WORKSPACE**
+**PROJECTS & DASHBOARD**
 
-> [01 Overview](#screen-01-overview) Page 07
->
-> [02 Projects](#screen-02-projects) Page 07
->
-> [03 Construction Sites](#screen-03-construction-sites) Page 08
+> [01 Dashboard](#screen-01-dashboard)
+
+> [02 Projects](#screen-02-projects)
+
+> [03 Construction Sites](#screen-03-construction-sites)
 
 **INVENTORY**
 
-> [04 Material / Item Master](#screen-04-material-item-master) Page 09
->
-> [05 Material Groups](#screen-05-material-groups) Page 09
->
-> [06 Material Subgroups](#screen-06-material-subgroups) Page 10
->
-> [07 Material Categories](#screen-07-material-categories) Page 11
->
-> [08 Material Units](#screen-08-material-units) Page 11
->
-> [09 Opening Stock](#screen-09-opening-stock) Page 12
->
-> [10 Stock Adjustment](#screen-10-stock-adjustment) Page 13
->
-> [11 Stock Valuation](#screen-11-stock-valuation) Page 13
->
-> [12 Site Material Issues](#screen-12-site-material-issues) Page 14
+> [04 Material / Item Master](#screen-04-material-item-master)
+
+> [05 Opening Stock](#screen-05-opening-stock)
+
+> [06 Stock Adjustment](#screen-06-stock-adjustment)
+
+> [07 Site Stock](#screen-07-site-stock)
+
+> [08 Site Material Issues](#screen-08-site-material-issues)
+
+> [09 Material Groups](#screen-09-material-groups)
+
+> [10 Material Subgroups](#screen-10-material-subgroups)
+
+> [11 Material Categories](#screen-11-material-categories)
+
+> [12 Material Units](#screen-12-material-units)
 
 **PURCHASE**
 
-> [13 Supplier Management](#screen-13-supplier-management) Page 15
->
-> [14 Purchase Invoices](#screen-14-purchase-invoices) Page 15
->
-> [15 Purchase Returns](#screen-15-purchase-returns) Page 16
->
-> [16 Purchase Payments](#screen-16-purchase-payments) Page 17
->
-> [17 Supplier Outstanding](#screen-17-supplier-outstanding) Page 17
->
-> [18 Purchase History](#screen-18-purchase-history) Page 18
+> [13 Supplier Management](#screen-13-supplier-management)
+
+> [14 Purchase Invoices](#screen-14-purchase-invoices)
+
+> [15 Purchase History](#screen-15-purchase-history)
+
+> [16 Purchase Returns](#screen-16-purchase-returns)
+
+> [17 Purchase Payments](#screen-17-purchase-payments)
 
 **SALES & BILLING**
 
-> [19 Customer Management](#screen-19-customer-management) Page 19
->
-> [20 Sales Invoices / RA Bills](#screen-20-sales-invoices-ra-bills) Page 19
->
-> [21 Credit Notes](#screen-21-credit-notes) Page 20
->
-> [22 Sales History](#screen-22-sales-history) Page 21
->
-> [23 Customer Receipts](#screen-23-customer-receipts) Page 21
+> [18 Customer Management](#screen-18-customer-management)
+
+> [19 Sales Invoices / RA Bills](#screen-19-sales-invoices-ra-bills)
+
+> [20 Sales History](#screen-20-sales-history)
+
+> [21 Credit Notes](#screen-21-credit-notes)
+
+> [22 Customer Receipts](#screen-22-customer-receipts)
 
 **ACCOUNTS**
 
-> [24 Cash Account](#screen-24-cash-account) Page 22
->
-> [25 Bank Account](#screen-25-bank-account) Page 23
->
-> [26 Bank Reconciliation](#screen-26-bank-reconciliation) Page 23
->
-> [27 GST / TDS Register](#screen-27-gst-tds-register) Page 24
->
-> [28 Internal Transfers](#screen-28-internal-transfers) Page 25
->
-> [29 Customer Ledger](#screen-29-customer-ledger) Page 25
->
-> [30 Supplier Ledger](#screen-30-supplier-ledger) Page 26
->
-> [31 Day Book](#screen-31-day-book) Page 27
->
-> [32 Outstanding Report](#screen-32-outstanding-report) Page 27
+> [23 Cash Account](#screen-23-cash-account)
 
-## SCREEN 01 \| Overview
+> [24 Bank Account](#screen-24-bank-account)
 
-WORKSPACE • Open: Workspace \> Overview
+> [25 Internal Transfers](#screen-25-internal-transfers)
+
+> [26 Customer Ledger](#screen-26-customer-ledger)
+
+> [27 Supplier Ledger](#screen-27-supplier-ledger)
+
+> [28 Day Book](#screen-28-day-book)
+
+> [29 Outstanding Report](#screen-29-outstanding-report)
+
+> [30 Supplier Outstanding](#screen-30-supplier-outstanding)
+
+## SCREEN 01 \| Dashboard
+
+DASHBOARD • Open: Dashboard
 
 **Purpose:** Software ka main menu. Yahin se Project, Stock, Purchase, Billing aur Accounts screens khulti hain.
 
@@ -255,17 +250,17 @@ WORKSPACE • Open: Workspace \> Overview
 >
 > **3.** Jahan Project filter ho, wahan sahi project select karein.
 
-**Example:** Material ki quantity dekhni hai? Inventory \> Stock Valuation kholiye.
+**Example:** Material ki quantity dekhni hai? Inventory \> Site Stock kholiye.
 
 **After action:** Is screen se koi stock ya payment entry save nahi hoti.
 
-**Check:** Overview navigation screen hai. Isse stock/payments create nahi hote; left sidebar mein bhi same screens milti hain.
+**Check:** Dashboard navigation screen hai. Isse stock/payments create nahi hote; left sidebar mein bhi same screens milti hain.
 
 **Access: Read: signed-in staff \| Write: none**
 
 ## SCREEN 02 \| Projects
 
-WORKSPACE • Open: Workspace \> Projects • New: New project
+PROJECTS • Open: Projects \> Projects • New: New project
 
 **Purpose:** Har construction contract ka alag record banane ke liye.
 
@@ -287,7 +282,7 @@ WORKSPACE • Open: Workspace \> Projects • New: New project
 
 ## SCREEN 03 \| Construction Sites
 
-WORKSPACE • Open: Workspace \> Construction Sites • New: Add site
+PROJECTS • Open: Projects \> Construction Sites • New: Add site
 
 **Purpose:** Ek project ke andar site, block ya location ka record rakhne ke liye.
 
@@ -329,89 +324,7 @@ INVENTORY • Open: Inventory \> Material / Item Master • New: Add material
 
 **Access: View: signed-in staff \| Add/Edit: Admin, ProjectManager, StoreKeeper**
 
-## SCREEN 05 \| Material Groups
-
-INVENTORY • Open: Inventory \> Material Groups • New: Add group
-
-**Purpose:** Materials ko bade groups mein rakhne ke liye.
-
-> **1.** Material Groups kholein aur Add group click karein.
->
-> **2.** Code aur Name bharein.
->
-> **3.** Save karein; list se group verify karein.
-
-**Example:** Code CIV, Name Civil Materials.
-
-**After action:** New group, Subgroup banate waqt Parent Group mein milega.
-
-**Check:** Same naam/code ke duplicate groups banane se bachein.
-
-**Access: View: signed-in staff \| Manage: Admin, ProjectManager**
-
-## SCREEN 06 \| Material Subgroups
-
-INVENTORY • Open: Inventory \> Material Subgroups • New: Add subgroup
-
-**Purpose:** Ek Group ke andar chhota classification banane ke liye.
-
-> **1.** Material Subgroups mein Add subgroup click karein.
->
-> **2.** Parent Group select karein.
->
-> **3.** Code, Name bharkar Save karein.
->
-> **4.** Group filter se result check karein.
-
-**Example:** Group Civil Materials \> Subgroup Binding Materials.
-
-**After action:** Ye Subgroup Category master mein available hoga.
-
-**Check:** Galat Parent Group select karne par material galat category mein ja sakta hai.
-
-**Access: View: signed-in staff \| Manage: Admin, ProjectManager**
-
-## SCREEN 07 \| Material Categories
-
-INVENTORY • Open: Inventory \> Material Categories • New: Add category
-
-**Purpose:** Material ko final category assign karne ke liye.
-
-> **1.** Material Categories kholein.
->
-> **2.** Add category par Parent Subgroup select karein.
->
-> **3.** Category Code aur Name bharkar Save karein.
-
-**Example:** Civil \> Binding Materials \> Cement.
-
-**After action:** Category Material Master ke dropdown mein milegi.
-
-**Check:** Category ka parent chain Group/Subgroup ke saath match hona chahiye.
-
-**Access: View: signed-in staff \| Manage: Admin, ProjectManager**
-
-## SCREEN 08 \| Material Units
-
-INVENTORY • Open: Inventory \> Material Units • New: Add unit
-
-**Purpose:** Material kis unit mein count hoga: BAG, KG, PCS, KUNTAL.
-
-> **1.** Material Units mein Add unit click karein.
->
-> **2.** Unit Code, Name, Symbol aur Unit type bharein.
->
-> **3.** Save karke Material Master mein us unit ko select karein.
-
-**Example:** Code BAG, Name Bag, Symbol BAG.
-
-**After action:** Material quantity isi unit mein maintain hogi.
-
-**Check:** Unit conversion auto nahi hota. BAG, KG, KUNTAL ko bina policy ke mix mat karein.
-
-**Access: View: signed-in staff \| Manage: Admin, ProjectManager**
-
-## SCREEN 09 \| Opening Stock
+## SCREEN 05 \| Opening Stock
 
 INVENTORY • Open: Inventory \> Opening Stock • New: New opening entry
 
@@ -433,7 +346,7 @@ INVENTORY • Open: Inventory \> Opening Stock • New: New opening entry
 
 **Access: View: signed-in staff \| Post: Admin, StoreKeeper**
 
-## SCREEN 10 \| Stock Adjustment
+## SCREEN 06 \| Stock Adjustment
 
 INVENTORY • Open: Inventory \> Stock Adjustment • New: New adjustment
 
@@ -455,13 +368,13 @@ INVENTORY • Open: Inventory \> Stock Adjustment • New: New adjustment
 
 **Access: View: signed-in staff \| Post: Admin, StoreKeeper**
 
-## SCREEN 11 \| Stock Valuation
+## SCREEN 07 \| Site Stock
 
-INVENTORY • Open: Inventory \> Stock Valuation
+INVENTORY • Open: Inventory \> Site Stock
 
 **Purpose:** Kis site par kitna material bacha hai aur estimated value kya hai, ye dekhne ke liye.
 
-> **1.** Stock Valuation kholein.
+> **1.** Site Stock kholein.
 >
 > **2.** Project, Site aur Material filters lagayein.
 >
@@ -477,13 +390,13 @@ INVENTORY • Open: Inventory \> Stock Valuation
 
 **Access: View: signed-in staff \| Write: none**
 
-## SCREEN 12 \| Site Material Issues
+## SCREEN 08 \| Site Material Issues
 
-INVENTORY • Open: Inventory \> Site Material Issues • New: New material issue
+INVENTORY • Open: Inventory \> Material Issue • New: New material issue
 
 **Purpose:** Site par work ke liye material issue karne par stock kam karne ke liye.
 
-> **1.** Inventory \> Site Material Issues \> New material issue click karein.
+> **1.** Inventory \> Material Issue \> New material issue click karein.
 >
 > **2.** Construction site aur Material select karein. Book stock auto-show hota hai; isko type nahi karna.
 >
@@ -498,6 +411,88 @@ INVENTORY • Open: Inventory \> Site Material Issues • New: New material issu
 **Check:** Issue qty available stock se zyada nahi ho sakti. Posting final hoti hai; pehle site, unit aur quantity check karein.
 
 **Access: View: signed-in staff \| Post: Admin, StoreKeeper**
+
+## SCREEN 09 \| Material Groups
+
+INVENTORY • Open: Inventory \> Material Settings \> Groups • New: Add group
+
+**Purpose:** Materials ko bade groups mein rakhne ke liye.
+
+> **1.** Material Groups kholein aur Add group click karein.
+>
+> **2.** Code aur Name bharein.
+>
+> **3.** Save karein; list se group verify karein.
+
+**Example:** Code CIV, Name Civil Materials.
+
+**After action:** New group, Subgroup banate waqt Parent Group mein milega.
+
+**Check:** Same naam/code ke duplicate groups banane se bachein.
+
+**Access: View: signed-in staff \| Manage: Admin, ProjectManager**
+
+## SCREEN 10 \| Material Subgroups
+
+INVENTORY • Open: Inventory \> Material Settings \> Subgroups • New: Add subgroup
+
+**Purpose:** Ek Group ke andar chhota classification banane ke liye.
+
+> **1.** Material Subgroups mein Add subgroup click karein.
+>
+> **2.** Parent Group select karein.
+>
+> **3.** Code, Name bharkar Save karein.
+>
+> **4.** Group filter se result check karein.
+
+**Example:** Group Civil Materials \> Subgroup Binding Materials.
+
+**After action:** Ye Subgroup Category master mein available hoga.
+
+**Check:** Galat Parent Group select karne par material galat category mein ja sakta hai.
+
+**Access: View: signed-in staff \| Manage: Admin, ProjectManager**
+
+## SCREEN 11 \| Material Categories
+
+INVENTORY • Open: Inventory \> Material Settings \> Categories • New: Add category
+
+**Purpose:** Material ko final category assign karne ke liye.
+
+> **1.** Material Categories kholein.
+>
+> **2.** Add category par Parent Subgroup select karein.
+>
+> **3.** Category Code aur Name bharkar Save karein.
+
+**Example:** Civil \> Binding Materials \> Cement.
+
+**After action:** Category Material Master ke dropdown mein milegi.
+
+**Check:** Category ka parent chain Group/Subgroup ke saath match hona chahiye.
+
+**Access: View: signed-in staff \| Manage: Admin, ProjectManager**
+
+## SCREEN 12 \| Material Units
+
+INVENTORY • Open: Inventory \> Material Settings \> Units • New: Add unit
+
+**Purpose:** Material kis unit mein count hoga: BAG, KG, PCS, KUNTAL.
+
+> **1.** Material Units mein Add unit click karein.
+>
+> **2.** Unit Code, Name, Symbol aur Unit type bharein.
+>
+> **3.** Save karke Material Master mein us unit ko select karein.
+
+**Example:** Code BAG, Name Bag, Symbol BAG.
+
+**After action:** Material quantity isi unit mein maintain hogi.
+
+**Check:** Unit conversion auto nahi hota. BAG, KG, KUNTAL ko bina policy ke mix mat karein.
+
+**Access: View: signed-in staff \| Manage: Admin, ProjectManager**
 
 ## SCREEN 13 \| Supplier Management
 
@@ -541,7 +536,29 @@ PURCHASE • Open: Purchase \> Purchase Invoices • New: New draft invoice
 
 **Access: View: signed-in staff \| Draft: Admin, Accountant \| Receive: Admin, StoreKeeper**
 
-## SCREEN 15 \| Purchase Returns
+## SCREEN 15 \| Purchase History
+
+PURCHASE • Open: Purchase \> Purchase Invoices \> History
+
+**Purpose:** Purane received purchases, returned qty aur net value dekhne ke liye.
+
+> **1.** Purchase Invoices kholein aur History tab select karein.
+>
+> **2.** From/To date, Project, Site, Material ya Supplier filter lagayein.
+>
+> **3.** Invoice no., Net qty, Returned aur Net value check karein.
+>
+> **4.** Export filtered CSV se list download karein.
+
+**Example:** Is month TP Nagar ke cement purchases dekhne hain.
+
+**After action:** Selected filters ke received material records dikhte hain.
+
+**Check:** Is screen par naya purchase invoice create nahi hota.
+
+**Access: View: signed-in staff \| Write: none**
+
+## SCREEN 16 \| Purchase Returns
 
 PURCHASE • Open: Purchase \> Purchase Returns • New: Return material
 
@@ -563,7 +580,7 @@ PURCHASE • Open: Purchase \> Purchase Returns • New: Return material
 
 **Access: View: signed-in staff \| Return: Admin**
 
-## SCREEN 16 \| Purchase Payments
+## SCREEN 17 \| Purchase Payments
 
 PURCHASE • Open: Purchase \> Purchase Payments • New: Record payment
 
@@ -581,55 +598,11 @@ PURCHASE • Open: Purchase \> Purchase Payments • New: Record payment
 
 **After action:** Supplier outstanding ghatega. Cash/Bank funding status alag verify karein.
 
-**Check:** Recorded payment payable ko reduce karta hai; Fund from account book balance update karta hai. Actual bank transfer aur bank matching alag hain.
+**Check:** Recorded payment payable ko reduce karta hai; Fund from account book balance update karta hai. Actual bank transfer alag se karna hota hai.
 
 **Access: View: signed-in staff \| Record/Fund: Admin, Accountant \| Reverse: Admin**
 
-## SCREEN 17 \| Supplier Outstanding
-
-PURCHASE • Open: Purchase \> Supplier Outstanding
-
-**Purpose:** Kis supplier ko kitne paise dene hain, ye report dekhne ke liye.
-
-> **1.** Supplier Outstanding kholein.
->
-> **2.** Search se supplier find karein.
->
-> **3.** Received value, Paid, TDS withheld aur Outstanding compare karein.
->
-> **4.** Zarurat par supplier record ya invoice detail open karein.
-
-**Example:** Received Rs 50,000, paid Rs 35,000, TDS Rs 0 =\> balance Rs 15,000.
-
-**After action:** Ye read-only calculated report hai.
-
-**Check:** Draft invoice is report mein payable nahi banata.
-
-**Access: View: signed-in staff \| Write: none**
-
-## SCREEN 18 \| Purchase History
-
-PURCHASE • Open: Purchase \> Purchase History
-
-**Purpose:** Purane received purchases, returned qty aur net value dekhne ke liye.
-
-> **1.** Purchase History kholein.
->
-> **2.** From/To date, Project, Site, Material ya Supplier filter lagayein.
->
-> **3.** Invoice no., Net qty, Returned aur Net value check karein.
->
-> **4.** Export filtered CSV se list download karein.
-
-**Example:** Is month TP Nagar ke cement purchases dekhne hain.
-
-**After action:** Selected filters ke received material records dikhte hain.
-
-**Check:** Is screen par naya purchase invoice create nahi hota.
-
-**Access: View: signed-in staff \| Write: none**
-
-## SCREEN 19 \| Customer Management
+## SCREEN 18 \| Customer Management
 
 SALES & BILLING • Open: Sales & Billing \> Customer Management • New: Add customer
 
@@ -649,7 +622,7 @@ SALES & BILLING • Open: Sales & Billing \> Customer Management • New: Add cu
 
 **Access: View: signed-in staff \| Add/Edit: Admin, Accountant**
 
-## SCREEN 20 \| Sales Invoices / RA Bills
+## SCREEN 19 \| Sales Invoices / RA Bills
 
 SALES & BILLING • Open: Sales & Billing \> Sales Invoices / RA Bills • New: New RA draft
 
@@ -670,6 +643,28 @@ SALES & BILLING • Open: Sales & Billing \> Sales Invoices / RA Bills • New: 
 **Check:** ProjectManager Draft bana sakta hai, lekin Issue RA bill action Admin ke liye hai. Issued bill ka amount immutable hai.
 
 **Access: View: signed-in staff \| RA Draft: Admin, ProjectManager \| Issue: Admin**
+
+## SCREEN 20 \| Sales History
+
+SALES & BILLING • Open: Sales & Billing \> Sales Invoices / RA Bills \> History
+
+**Purpose:** Kaunse RA bills issue hue, kitna collect hua, kitna due hai dekhne ke liye.
+
+> **1.** Sales Invoices / RA Bills kholein aur History tab select karein.
+>
+> **2.** From/To date aur Project filter select karein.
+>
+> **3.** Issued amount, Credited, Collected, Still due compare karein.
+>
+> **4.** Record View se details check karein.
+
+**Example:** Rohan Flat ke pichhle mahine ke RA Bills aur collections dekhein.
+
+**After action:** Ye report hai; isse new bill create nahi hota.
+
+**Check:** Draft aur final issued status ko confuse mat karein.
+
+**Access: View: signed-in staff \| Write: none**
 
 ## SCREEN 21 \| Credit Notes
 
@@ -693,29 +688,7 @@ SALES & BILLING • Open: Sales & Billing \> Credit Notes • New: New credit no
 
 **Access: View: signed-in staff \| Credit note: Admin**
 
-## SCREEN 22 \| Sales History
-
-SALES & BILLING • Open: Sales & Billing \> Sales History
-
-**Purpose:** Kaunse RA bills issue hue, kitna collect hua, kitna due hai dekhne ke liye.
-
-> **1.** Sales History kholein.
->
-> **2.** From/To date aur Project filter select karein.
->
-> **3.** Issued amount, Credited, Collected, Still due compare karein.
->
-> **4.** Record View se details check karein.
-
-**Example:** Rohan Flat ke pichhle mahine ke RA Bills aur collections dekhein.
-
-**After action:** Ye report hai; isse new bill create nahi hota.
-
-**Check:** Draft aur final issued status ko confuse mat karein.
-
-**Access: View: signed-in staff \| Write: none**
-
-## SCREEN 23 \| Customer Receipts
+## SCREEN 22 \| Customer Receipts
 
 SALES & BILLING • Open: Sales & Billing \> Customer Receipts • New: Record receipt
 
@@ -737,7 +710,7 @@ SALES & BILLING • Open: Sales & Billing \> Customer Receipts • New: Record r
 
 **Access: View: signed-in staff \| Record: Admin, Accountant \| Reverse: Admin**
 
-## SCREEN 24 \| Cash Account
+## SCREEN 23 \| Cash Account
 
 ACCOUNTS • Open: Accounts \> Cash Account • New: Add cash account
 
@@ -757,7 +730,7 @@ ACCOUNTS • Open: Accounts \> Cash Account • New: Add cash account
 
 **Access: View: signed-in staff \| Manage: Admin, Accountant**
 
-## SCREEN 25 \| Bank Account
+## SCREEN 24 \| Bank Account
 
 ACCOUNTS • Open: Accounts \> Bank Account • New: Add bank account
 
@@ -773,55 +746,11 @@ ACCOUNTS • Open: Accounts \> Bank Account • New: Add bank account
 
 **After action:** Bank book current balance transactions se update hoga.
 
-**Check:** Book balance bank statement balance ke equal hona zaroori nahi; reconciliation alag hai.
+**Check:** Book balance ko actual bank statement se separately verify karein.
 
 **Access: View: signed-in staff \| Manage: Admin, Accountant**
 
-## SCREEN 26 \| Bank Reconciliation
-
-ACCOUNTS • Open: Accounts \> Bank Reconciliation • New: Add statement line / Import CSV
-
-**Purpose:** Bank statement ki entries ko software ki recorded bank entries se match karne ke liye.
-
-> **1.** Bank Reconciliation open karke Bank account select karein.
->
-> **2.** Add bank statement line ya Import CSV (preview ke baad) use karein.
->
-> **3.** Unmatched statement line par Match se existing book transaction choose karein.
->
-> **4.** Unmatched counts check karein; Admin closing balance ya Unmatch correction kar sakta hai.
-
-**Example:** Bank statement Rs 8,000 credit; book mein Rs 8,000 customer receipt hai -\> Match.
-
-**After action:** Matched entry ka audit record banega; nayi money movement create nahi hoti.
-
-**Check:** Match se naya payment/receipt nahi banta. Exact date, direction, amount aur reference verify karein.
-
-**Access: View: signed-in staff \| Import/Match: Admin, Accountant \| Close/Unmatch: Admin**
-
-## SCREEN 27 \| GST / TDS Register
-
-ACCOUNTS • Open: Accounts \> GST / TDS Register • New: Review tax posting
-
-**Purpose:** Received Purchase ya Issued RA Bill ke GST/TDS ka separate verified tax snapshot banane ke liye.
-
-> **1.** GST / TDS Register \> Review tax posting click karein.
->
-> **2.** Source document aur Invoice select karein.
->
-> **3.** HSN/SAC, GST rate, state, tax mode aur eligible TDS provision verify karein.
->
-> **4.** Preview calculation dekhein; Admin hi Post approved tax kar sakta hai.
-
-**Example:** Purchase Invoice par verified GST slab choose karke preview check karein.
-
-**After action:** Tax snapshot register mein post hota hai; original invoice principal balance auto tax-adjust nahi hota.
-
-**Check:** GST/TDS values guess na karein. Ye statutory return filing nahi hai.
-
-**Access: View: signed-in staff \| Preview: Admin, Accountant \| Post: Admin**
-
-## SCREEN 28 \| Internal Transfers
+## SCREEN 25 \| Internal Transfers
 
 ACCOUNTS • Open: Accounts \> Internal Transfers • New: New transfer
 
@@ -839,11 +768,11 @@ ACCOUNTS • Open: Accounts \> Internal Transfers • New: New transfer
 
 **After action:** From balance kam aur To balance badhega.
 
-**Check:** Same From aur To account select mat karein; bank matching alag hai.
+**Check:** Same From aur To account select mat karein.
 
 **Access: View: signed-in staff \| Transfer: Admin, Accountant**
 
-## SCREEN 29 \| Customer Ledger
+## SCREEN 26 \| Customer Ledger
 
 ACCOUNTS • Open: Accounts \> Customer Ledger
 
@@ -865,11 +794,11 @@ ACCOUNTS • Open: Accounts \> Customer Ledger
 
 **Access: View: signed-in staff \| Write: none**
 
-## SCREEN 30 \| Supplier Ledger
+## SCREEN 27 \| Supplier Ledger
 
 ACCOUNTS • Open: Accounts \> Supplier Ledger
 
-**Purpose:** Ek supplier ka purchase, return, payment aur TDS history dekhne ke liye.
+**Purpose:** Ek supplier ka purchase, return, payment aur recorded deductions ki history dekhne ke liye.
 
 > **1.** Supplier Ledger kholein.
 >
@@ -887,7 +816,7 @@ ACCOUNTS • Open: Accounts \> Supplier Ledger
 
 **Access: View: signed-in staff \| Write: none**
 
-## SCREEN 31 \| Day Book
+## SCREEN 28 \| Day Book
 
 ACCOUNTS • Open: Accounts \> Day Book
 
@@ -909,7 +838,7 @@ ACCOUNTS • Open: Accounts \> Day Book
 
 **Access: View: signed-in staff \| Write: none**
 
-## SCREEN 32 \| Outstanding Report
+## SCREEN 29 \| Outstanding Report
 
 ACCOUNTS • Open: Accounts \> Outstanding Report
 
@@ -927,7 +856,29 @@ ACCOUNTS • Open: Accounts \> Outstanding Report
 
 **After action:** Combined pending balances dikhte hain.
 
-**Check:** Tax registers aur ledger balances ko ek hi number samajhkar na jodein.
+**Check:** Party balance ko ledger ke transaction records se verify karein.
+
+**Access: View: signed-in staff \| Write: none**
+
+## SCREEN 30 \| Supplier Outstanding
+
+ACCOUNTS • Open: Accounts \> Outstanding Report \> Supplier summary
+
+**Purpose:** Kis supplier ko kitne paise dene hain, ye report dekhne ke liye.
+
+> **1.** Outstanding Report kholein aur Supplier summary tab select karein.
+>
+> **2.** Search se supplier find karein.
+>
+> **3.** Received value, Paid, Deductions aur Outstanding compare karein.
+>
+> **4.** Zarurat par supplier record ya invoice detail open karein.
+
+**Example:** Received Rs 50,000, paid Rs 35,000, Deductions Rs 0 =\> balance Rs 15,000.
+
+**After action:** Ye read-only calculated report hai.
+
+**Check:** Draft invoice is report mein payable nahi banata.
 
 **Access: View: signed-in staff \| Write: none**
 
@@ -938,14 +889,12 @@ ACCOUNTS • Open: Accounts \> Outstanding Report
 | Login fail                             | Email/password correct? API running? Account active?            |
 | New button missing                     | Login role / permission verify karein                           |
 | Site/Material not visible              | Active master + correct Project filter                          |
-| No book stock                          | Stock Valuation par site + material; opening/receipt check      |
+| No book stock                          | Site Stock par site + material; opening/receipt check      |
 | Cannot issue quantity                  | Issue quantity available site stock se zyada nahi honi chahiye  |
 | Purchase Draft mein stock same         | Receive all materials action pending hai                        |
 | Duplicate material on invoice          | One material = one line per purchase draft                      |
-| Outstanding confusing                  | Received invoice, return, payment, withholding check            |
+| Outstanding confusing                  | Received invoice, return, payment, deductions check            |
 | Payment recorded but account unchanged | Unallocated? Fund from account complete karein                  |
-| Cannot bank match                      | Direction, date, amount and source transaction verify karein    |
-| Tax different from invoice             | Tax snapshot original pre-tax principal balance se separate hai |
 
 ## Daily handover: 5 quick checks
 
@@ -957,12 +906,12 @@ ACCOUNTS • Open: Accounts \> Outstanding Report
 >
 > **4.** Payment/Receipt: Date, Reference, Account aur Amount check.
 >
-> **5.** Closing time par Stock Valuation, Day Book aur Outstanding review.
+> **5.** Closing time par Site Stock, Day Book aur Outstanding review.
 
-## Source and image note
+## Source note
 
-Based on SR Construction development branch screen definitions, frontend actions, API workflows and opened LAN tab reviewed on 23 Nov 2026. Live LAN build aur repository commit ka exact parity independent runtime testing se verify nahi hua. Sample data illustrative hai.
+Based on the current development branch navigation, screen definitions and existing workflows. Live deployment parity is not independently verified.
 
-The original illustrated DOCX/PDF edition uses reconstructed UI references, not real browser screenshots. Those images are not included in this GitHub text edition. No real customer passwords or bank details included.
+Sample data sirf training ke liye hai. No real customer passwords or bank details included.
 
 Repository: https://github.com/dharmendra1031/sr_construction/tree/development
