@@ -17,7 +17,34 @@ const labels=new Map(data.groups.flatMap(g=>g.items.map(item=>[item[0],{group:g.
 const e=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function format(value,c){if(value===null||value===undefined||value==="")return "—";if(c.type==="money")return money.format(value);if(c.type==="number")return number.format(value);if(c.type==="percent")return `${number.format(value)}%`;if(c.type==="status"){const klass=String(value).toLowerCase().replace(/[^a-z]/g,"");return `<span class="status ${e(klass)}">${e(value)}</span>`;}return e(value)}
 function go(page,form=false){if(!screens[page]&&page!=="overview")page="overview";if(location.hash!=="#"+page){location.hash=page;if(form)setTimeout(()=>showForm(screens[page]),90)}else if(form)showForm(screens[page])}
-function renderNavigation(){navigation.innerHTML=data.groups.map(group=>`<section class="nav-group"><h3 class="nav-group-label">${e(group.label)}</h3>${group.items.map(([id,title,icon])=>`<a href="#${id}" class="side-link ${state.page===id?"active":""}" ${state.page===id?'aria-current="page"':""}><i class="bi ${e(icon)}" aria-hidden="true"></i><span>${e(title)}</span></a>`).join("")}</section>`).join("")}
+function navigationLink([id,title,icon]){
+  return `<a href="#${e(id)}" class="side-link"><i class="bi ${e(icon)}" aria-hidden="true"></i><span>${e(title)}</span></a>`;
+}
+function renderNavigation(){
+  const previous=navigation.querySelector('[aria-current="page"]');
+  const current=navigation.querySelector(`a[href="#${CSS.escape(state.page)}"]`);
+  if(previous===current)return;
+  previous?.removeAttribute("aria-current");
+  previous?.classList.remove("active");
+  previous?.closest("details")?.classList.remove("has-current");
+  current.setAttribute("aria-current","page");
+  current.classList.add("active");
+  const group=current.closest("details");
+  if(group){
+    group.classList.add("has-current");
+    group.open=true;
+  }
+}
+const navigationIcons={Workspace:"bi-buildings",Inventory:"bi-box-seam",Purchase:"bi-truck","Sales & Billing":"bi-receipt",Accounts:"bi-bank"};
+navigation.innerHTML=navigationLink(data.groups.flatMap(group=>group.items).find(([id])=>id==="overview"))+data.groups.map(group=>`
+  <details class="nav-group" name="module-navigation">
+    <summary class="nav-group-toggle">
+      <i class="bi ${navigationIcons[group.label]}" aria-hidden="true"></i>
+      <span>${e(group.label)}</span>
+      <i class="bi bi-chevron-down nav-chevron" aria-hidden="true"></i>
+    </summary>
+    <div class="nav-group-links">${group.items.filter(([id])=>id!=="overview").map(navigationLink).join("")}</div>
+  </details>`).join("");
 function head(s,section) {
   const write = canEdit(state.page) && liveScreens.has(state.page) && !!s.action;
   return `<div class="page-head"><div><div class="section-eyebrow">${e(section)}</div><h1 class="page-title">${e(s.title)}</h1><p class="page-subtitle">${e(s.subtitle)}</p></div><div class="page-actions"><button type="button" class="btn btn-outline-secondary" id="exportButton"><i class="bi bi-download me-2"></i>Export filtered CSV</button>${write?`<button type="button" class="btn btn-primary" id="createButton"><i class="bi bi-plus-lg me-2"></i>${e(s.action)}</button>`:""}</div></div>`;
@@ -751,7 +778,9 @@ function closeMenu(){
   sidebar.classList.remove("open");
   document.getElementById("menuScrim").classList.remove("show");
   document.getElementById("openMenu").setAttribute("aria-expanded","false");
-  if(wasOpen)document.getElementById("openMenu").focus();
+  if(wasOpen){
+    document.getElementById("openMenu").focus();
+  }
   syncMenuAccess();
 }
 function canEdit(page) {
@@ -1852,6 +1881,14 @@ document.getElementById("openMenu").addEventListener("click",()=>{
 });
 document.getElementById("closeMenu").addEventListener("click",closeMenu);
 document.getElementById("menuScrim").addEventListener("click",closeMenu);
+document.getElementById("toggleSidebar").addEventListener("click",event=>{
+  const collapsed=document.getElementById("appShell").classList.toggle("sidebar-collapsed");
+  const toggle=event.currentTarget;
+  const label=collapsed?"Expand sidebar":"Collapse sidebar";
+  toggle.setAttribute("aria-expanded",String(!collapsed));
+  toggle.setAttribute("aria-label",label);
+  toggle.title=label;
+});
 function validateRequiredText(field){
   if(field.willValidate && field.required && field.matches("input:not([type]), input[type=text], textarea") &&
       field.value && !field.value.trim() && field.validity.valid){
@@ -1895,8 +1932,9 @@ document.addEventListener("keydown",event=>{
   if(!sidebar.classList.contains("open"))return;
   if(event.key==="Escape"){event.preventDefault();closeMenu();return;}
   if(event.key!=="Tab"||!window.matchMedia("(max-width: 991px)").matches)return;
-  const focusable=[...sidebar.querySelectorAll('a[href],button:not([disabled]),[tabindex]:not([tabindex="-1"])')]
-    .filter(node=>node.getClientRects().length>0);
+  const focusable=[...sidebar.querySelectorAll('a[href],summary,button:not([disabled]),[tabindex]:not([tabindex="-1"])')]
+    .filter(node=>node.getClientRects().length>0 &&
+      (!node.closest("details:not([open])")||node.matches("summary")));
   if(!focusable.length)return;
   const first=focusable[0],last=focusable[focusable.length-1];
   if(event.shiftKey&&(document.activeElement===first||!sidebar.contains(document.activeElement))){
@@ -1905,7 +1943,7 @@ document.addEventListener("keydown",event=>{
     event.preventDefault();first.focus();
   }
 });
-window.addEventListener("resize",syncMenuAccess);
+window.matchMedia("(max-width: 991px)").addEventListener("change",closeMenu);
 const recordForm=document.getElementById("recordForm");
 function markFormDirty(event){
   if(!event.target.matches("#returnSourceSearch, #returnSourceInvoice"))formDirty=true;
