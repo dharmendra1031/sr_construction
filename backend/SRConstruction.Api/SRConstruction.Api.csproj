@@ -15,6 +15,7 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <Content Include="../../user-manual/README.md" Link="wwwroot/user-manual.txt" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../index.html" Link="wwwroot/index.html" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../assets/**/*" Link="wwwroot/assets/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

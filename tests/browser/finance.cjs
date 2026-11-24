@@ -333,6 +333,10 @@ async function main() {
 
     assert.equal((await request("/api/purchase-payments",{search:invoiceNumber,status:"Unallocated"})).total,1);
     assert.equal((await request("/api/purchase-payments",{search:invoiceNumber,status:"Funded"})).total,0);
+    await page.locator("#statusFilter").selectOption("Unallocated");
+    await page.locator("#results tbody tr").filter({hasText:invoiceNumber}).getByText("Account pending",{exact:true}).waitFor();
+    await page.locator("#resetFilters").click();
+    await page.waitForFunction(()=>document.querySelector("#statusFilter")?.value==="");
     const payable = await request("/api/supplier-outstanding", {
       search: supplierName
     });
@@ -956,7 +960,7 @@ async function main() {
     // Tax is hidden from the standard UI; retained API behavior is still exercised.
     assert.equal(await page.locator('a[href="#taxRegister"]').count(), 0);
     await page.evaluate(() => { location.hash = "#overview"; });
-    await page.locator(".page-title").getByText("Construction Overview").waitFor();
+    await page.locator(".page-title").getByText("Dashboard").waitFor();
     assert.equal(await page.locator('a[href="#taxRegister"]').count(), 0);
     await page.evaluate(() => { location.hash = "#taxRegister"; });
     await page.waitForFunction(() => location.hash === "#cash");

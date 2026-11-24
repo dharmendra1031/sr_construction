@@ -204,3 +204,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .status.ok{color:#17603b;background:#eef8f1}
 
 .status.unallocated,.status.low{color:#79500c;background:#fff3dc}.status.funded,.status.ok{color:#205a3c;background:#e8f5ed}.status.reversed{color:#8a2632;background:#fdecef}
+
+.dashboard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.dashboard-card{display:flex;flex-direction:column;gap:8px;padding:16px;background:#fff;border:1px solid var(--line);border-radius:6px;text-decoration:none;color:var(--ink);min-width:0}.dashboard-card span{font-size:13px;font-weight:600;color:#344759}.dashboard-card strong{font-size:23px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.dashboard-card small{font-size:12px;color:#345d7a}.dashboard-card:hover,.dashboard-card:focus-visible{border-color:#345d7a;outline-offset:2px}

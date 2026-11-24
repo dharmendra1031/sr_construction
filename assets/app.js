@@ -11,7 +11,7 @@ const api=window.SR_API, contract=window.SR_API_CONTRACT;
 const liveScreens=new Set(Object.keys(contract.routes));
 const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",dayBookAccountId:"",outstandingType:"All",reverseReceiptId:null,reverseSupplierPaymentId:null,site:"",material:"",historySupplier:""};
 let requestVersion=0, searchTimer, formRequestVersion=0, formDirty=false, formSaving=false, allowDrawerClose=false;
-let relatedSearch=null, pendingStockSite=null, pendingDayBookAccount=null, pendingFundingPayment=null;
+let relatedSearch=null, pendingStockSite=null, pendingDayBookAccount=null, pendingFundingPayment=null, pendingDashboardFilter=null;
 Object.values(screens).forEach(screen=>{screen.rows=[]});
 const labels=new Map(data.groups.flatMap(g=>g.items.map(item=>[item[0],{group:g.label,label:item[1]}])));
 const tabParent=new Map(Object.entries(data.tabs).flatMap(([parent,tabs])=>tabs.map(([id])=>[id,parent])));
@@ -289,18 +289,68 @@ async function populateDayBookAccounts(){
 }
 function compact(n){return n>=10000000?`₹${(n/10000000).toFixed(2)} Cr`:n>=100000?`₹${(n/100000).toFixed(2)} L`:money.format(n)}
 function overview() {
-  const groups=data.groups.map(group=>
-    '<div class="col-lg-6"><section class="border rounded p-3 h-100">' +
-    '<h2 class="h6 mb-3">'+e(group.label)+'</h2>' +
-    '<div class="d-flex flex-wrap gap-2">'+group.items.map(([page,title])=>
-      '<a class="btn btn-sm btn-outline-primary" href="#'+e(page)+'">'+
-      e(title)+'</a>').join("")+'</div></section></div>').join("");
-  content.innerHTML=
-    '<div class="page-head"><div><div class="section-eyebrow">Operations workspace</div>' +
-    '<h1 class="page-title">Construction Overview</h1>' +
-    '<p class="page-subtitle">Choose a workspace below. All financial postings stay in their respective existing registers.</p>' +
-    '</div></div><section class="panel p-4"><h2 class="h6 mb-3">Workspaces</h2>' +
-    '<div class="row g-3">'+groups+'</div></section>';
+  const user=state.user;
+  const finance=["Admin","Accountant"].includes(user.role);
+  const inventory=["Admin","StoreKeeper","ProjectManager"].includes(user.role);
+  const cards=[
+    ["projects","Active projects","projects",{active:true}],
+    ["sites","Active sites","sites",{active:true}]
+  ];
+  if(finance||inventory)cards.push(["purchase","Awaiting material receipt","purchase",{status:"Draft"}]);
+  if(["Admin","ProjectManager"].includes(user.role))cards.push(["sales","RA drafts awaiting issue","sales",{status:"Draft"}]);
+  if(finance)cards.push(["purchasePayments","Payments awaiting account","purchasePayments",{status:"Unallocated"}]);
+  const financialCards=[
+    ["supplier","Amount to pay suppliers","outstanding",{type:"Supplier"},"amount"],
+    ["customer","Amount to receive from customers","outstanding",{type:"Customer"},"amount"],
+    ["cash","Cash book balance","cash",{type:"Cash"},"balance"],
+    ["bank","Bank book balance","bank",{type:"Bank"},"balance"]
+  ];
+  const card=([id,label,page,params])=>
+    '<a class="dashboard-card" href="#'+e(page)+'" data-dashboard-id="'+e(id)+'" data-filter-status="'+e(params.status||(params.active?"Active":""))+'" data-filter-type="'+e(page==="outstanding"?params.type:"")+'">'+
+    '<span>'+e(label)+'</span><strong data-dashboard-value="'+e(id)+'" role="status">Loading…</strong><small>View details <i class="bi bi-arrow-right"></i></small></a>';
+  const tasks=[
+    ...(inventory?[["valuation","Check site stock"],["siteIssues","Issue material"]]:[]),
+    ...(finance?[["purchase","Purchase invoices"],["purchasePayments","Supplier payments"],["customerReceipts","Customer receipts"],["dayBook","Day Book"]]:[]),
+    ...(user.role==="ProjectManager"?[["sales","RA bills"],["sites","Construction sites"]]:[]),
+    ...(user.role==="Viewer"?[["valuation","View site stock"]]:[])
+  ];
+  content.innerHTML='<div class="page-head"><div><h1 class="page-title">Dashboard</h1>'+
+    '<p class="page-subtitle">All projects · Current recorded balances and pending work</p></div>'+
+    '<button class="btn btn-outline-secondary" id="refreshDashboard" type="button">Refresh</button></div>'+
+    '<section id="dashboardSummary" aria-label="Current business summary"><div class="dashboard-grid">'+cards.map(card).join("")+'</div>'+
+    (finance?'<h2 class="h6 mt-4">Accounts overview</h2><div class="dashboard-grid">'+financialCards.map(card).join("")+'</div>':'')+
+    (tasks.length?'<h2 class="h6 mt-4">Daily work</h2><div class="d-flex flex-wrap gap-2">'+tasks.map(([page,label])=>'<a class="btn btn-outline-primary" href="#'+e(page)+'">'+e(label)+'</a>').join("")+'</div>':'')+'</section>';
+  const dashboard=content.querySelector("#dashboardSummary");
+  const stillCurrent=()=>dashboard.isConnected&&state.user===user&&state.page==="overview";
+  const showValue=async (id,load,format)=>{
+    const target=dashboard.querySelector('[data-dashboard-value="'+id+'"]');
+    try{
+      const value=await load();
+      if(stillCurrent())target.textContent=format(value);
+    }catch{
+      if(stillCurrent())target.textContent="Unavailable";
+    }
+  };
+  for(const [id,,page,params] of cards)showValue(id,async()=>{
+    const response=await api.list(page,{...params,page:1,pageSize:1});
+    if(!Number.isInteger(response.total)||response.total<0)throw new Error("Invalid count");
+    return response.total;
+  },value=>number.format(value));
+  if(finance)for(const [id,,page,params,key] of financialCards)showValue(id,async()=>{
+    const rows=await fetchEveryFilteredRow(page,params,stillCurrent);
+    const cents=rows.reduce((sum,row)=>{
+      if(typeof row[key]!=="number"||!Number.isFinite(row[key]))throw new Error("Invalid balance");
+      return sum+Math.round(row[key]*100);
+    },0);
+    if(!Number.isSafeInteger(cents))throw new Error("Balance exceeds display precision");
+    return cents/100;
+  },value=>money.format(value));
+  dashboard.addEventListener("click",event=>{
+    const link=event.target.closest("[data-dashboard-id]");
+    if(!link||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    pendingDashboardFilter={page:link.hash.slice(1),status:link.dataset.filterStatus,type:link.dataset.filterType};
+  });
+  content.querySelector("#refreshDashboard").addEventListener("click",overview);
 }
 function afterDetailsClose(action) {
   const page=state.page;
@@ -743,7 +793,7 @@ async function calculateFilteredStockTotal(){
     if(stillCurrent()&&target.isConnected)target.textContent=error.message;
   }finally{if(button.isConnected)button.disabled=false;}
 }
-function toast(message,action=null){const parent=document.getElementById("toastContainer"),node=document.createElement("div");node.className="toast align-items-center border-0 shadow-sm";node.setAttribute("role","status");node.innerHTML=`<div class="d-flex"><div class="toast-body">${e(message)}</div><button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button></div>`;parent.appendChild(node);node.addEventListener("hidden.bs.toast",()=>node.remove(),{once:true});const notice=bootstrap.Toast.getOrCreateInstance(node,{delay:4200,autohide:!action});if(action){const link=document.createElement("button");link.type="button";link.className="btn btn-sm btn-primary ms-3 mb-2";link.textContent=action.label;link.addEventListener("click",()=>{if(action.run()!==false)notice.hide();});node.appendChild(link);}notice.show()}
+function toast(message,action=null){const parent=document.getElementById("toastContainer"),node=document.createElement("div");node.className="toast align-items-center border-0 shadow-sm";node.setAttribute("role","status");node.innerHTML=`<div class="d-flex"><div class="toast-body">${e(message)}</div><button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button></div>`;parent.appendChild(node);node.addEventListener("hidden.bs.toast",()=>node.remove(),{once:true});const notice=bootstrap.Toast.getOrCreateInstance(node,{delay:action?20000:4200,autohide:true});if(action){node.dataset.nextAction="true";const link=document.createElement("button");link.type="button";link.className="btn btn-sm btn-primary ms-3 mb-2";link.textContent=action.label;link.addEventListener("click",()=>{if(action.run()!==false)notice.hide();});node.appendChild(link);}notice.show()}
 function render(reopenCurrentScreen = false) {
   if(!state.user)return;
   const page=location.hash.slice(1);
@@ -776,14 +826,22 @@ function render(reopenCurrentScreen = false) {
     state.material="";state.historySupplier="";
     pendingStockSite=null;
   }
+  if(pendingDashboardFilter){
+    if(next===pendingDashboardFilter.page){
+      state.status=pendingDashboardFilter.status||"";
+      if(next==="outstanding")state.outstandingType=pendingDashboardFilter.type||"All";
+      state.current=1;
+    }
+    pendingDashboardFilter=null;
+  }
   if(relatedSearch&&next===relatedSearch.page){
     state.query=relatedSearch.query;state.current=1;
     relatedSearch=null;
   }
   renderNavigation();
-  document.getElementById("topbarLocation").textContent=labels.get(next)?`${labels.get(next).group} / ${labels.get(next).label}`:"Workspace / Overview";
+  document.getElementById("topbarLocation").textContent=labels.get(next)?next==="overview"?"Dashboard":`${labels.get(next).group} / ${labels.get(next).label}`:"Dashboard";
   document.title=(labels.get(next)?.label||"Overview")+" | SR Construction";
-  document.getElementById("pageStatus").textContent=screens[next]?.title||"Construction Overview";
+  document.getElementById("pageStatus").textContent=screens[next]?.title||"Dashboard";
   document.querySelector(".topbar-project").hidden=!["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales","salesHistory"].includes(next);
   if(next==="overview")overview();
   else if(next==="bankReconciliation"&&data.bankReconciliationEnabled)window.SR_BANK_RECONCILIATION.mount(content,state.user);
@@ -880,7 +938,7 @@ function showLogin(message="") {
   closeRecordDrawer();
   modal.hide();
   resetFormContext();
-  state.user=null;state.projects=[];state.project="";state.total=0;pendingFundingPayment=null;
+  state.user=null;state.projects=[];state.project="";state.total=0;pendingFundingPayment=null;pendingDashboardFilter=null;
   document.getElementById("toastContainer").replaceChildren();
   state.ledgerCustomerId=null;state.ledgerCustomerName="";
   state.ledgerSupplierId=null;state.ledgerSupplierName="";
@@ -2031,6 +2089,7 @@ function markFormDirty(event){
 recordForm.addEventListener("input",markFormDirty);
 recordForm.addEventListener("change",markFormDirty);
 recordDrawer.addEventListener("show.bs.offcanvas",()=>{
+  document.querySelectorAll("#toastContainer [data-next-action]").forEach(node=>bootstrap.Toast.getOrCreateInstance(node).hide());
   formRequestVersion++;
   formDirty=false;
   allowDrawerClose=false;
@@ -2050,7 +2109,7 @@ recordDrawer.addEventListener("hidden.bs.offcanvas",()=>{
   resetFormContext();
   formDirty=false;
 });
-document.getElementById("helpButton").addEventListener("click",()=>window.open("https://github.com/dharmendra1031/sr_construction/tree/development/user-manual","_blank","noopener,noreferrer"));
+document.getElementById("helpButton").addEventListener("click",()=>window.open(location.port==="5500"?"user-manual/README.md":"user-manual.txt","_blank","noopener,noreferrer"));
 projectControl.addEventListener("change",event=>{
   state.project=event.target.value;state.site="";state.current=1;
   if(["valuation","purchaseHistory"].includes(state.page))list();

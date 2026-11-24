@@ -52,6 +52,12 @@ async function run() {
     assert.equal(await page.locator("#appShell").isHidden(), true);
 
     await signIn(page);
+    await page.getByRole("heading",{name:"Dashboard",exact:true}).waitFor();
+    await page.locator('[data-dashboard-value="projects"]').getByText(/^\d+$/).waitFor();
+    await page.locator('[data-dashboard-id="projects"]').click();
+    await page.locator(".page-title").getByText("Projects",{exact:true}).waitFor();
+    assert.equal(await page.locator("#statusFilter").inputValue(),"Active");
+    await page.locator("#resetFilters").click();
     await openPage(page, "projects", "Projects");
     await page.locator("#createButton").click();
     await page.locator("#recordDrawer").waitFor({ state: "visible" });

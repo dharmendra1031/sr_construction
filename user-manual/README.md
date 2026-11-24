@@ -1,6 +1,6 @@
 # SR Construction — User Manual (Easy Hinglish)
 
-**Version:** Client V5.0 · **Dated:** 24 November 2026 · **Source:** `development` branch
+**Version:** Client V5.1 · **Dated:** 24 November 2026 · **Source:** `development` branch
 
 > Current client guide: 30 active views, daily workflows, permissions and troubleshooting.
 
@@ -17,7 +17,7 @@ Current text edition for the simplified client release.
 | **WHAT YOU WILL LEARN** 30 active views explained • 5 real workflows • Which field to fill • What happens after Save • Role-wise permission • Quick troubleshooting |
 |----------------------------------------------------------------------------------------------------------------------------------------------------------------|
 
-**Version 5.0 \| 24 November 2026**
+**Version 5.1 \| 24 November 2026**
 
 Source: sr_construction / development branch \| Roles: Admin, ProjectManager, StoreKeeper, Accountant, Viewer
 
@@ -42,7 +42,7 @@ Software mein jo screen aur button English mein likha hai, manual mein bhi wahi 
 | New / Add / Record         | Naya master ya transaction form open hota hai          |
 | View                       | Record detail, status aur available next actions       |
 | Edit                       | Existing editable master record ko update karna        |
-| Save record                | Form submit; action ke hisab se Draft ya final posting |
+| Save / Post / Confirm      | Button naam batata hai ki draft save hoga ya final posting |
 | Cancel                     | Entry save kiye bina form close karna                  |
 | Export filtered CSV        | Selected filters ki list download karna                |
 | Draft                      | Saved hai, lekin final receipt/issue abhi nahi hui     |
@@ -73,7 +73,7 @@ Opening Stock (sirf old stock ke liye) ya Purchase Invoices \> Receive all mater
 
 ## C. Purchase & supplier
 
-Supplier Management \> Add supplier → Purchase Invoices \> New draft invoice → Goods Receive all materials → Purchase Payments \> Record payment; zarurat par Fund from account
+Supplier Management \> Add supplier → Purchase Invoices \> New draft invoice → Goods Receive all materials → Purchase Payments \> Record payment; zarurat par Select paying account
 
 ## D. Customer billing
 
@@ -102,10 +102,10 @@ Exact access server-side check hota hai. Button dikhne/na dikhne par bhi server 
 
 | **Term**          | **Meaning**                                                          |
 |-------------------|----------------------------------------------------------------------|
-| Book stock        | Software ke hisaab se available stock; manually type nahi karte      |
-| Issue quantity    | Site work ke liye kitna material nikala                              |
-| Work front        | Site par kahan/kis kaam ke liye material issue hua                   |
-| Received by       | Material kis staff/worker ko hand over hua                           |
+| Available stock        | Software ke hisaab se available stock; manually type nahi karte      |
+| Quantity to issue    | Site work ke liye kitna material nikala                              |
+| Work / location        | Site par kahan/kis kaam ke liye material issue hua                   |
+| Issued to       | Material kis staff/worker ko hand over hua                           |
 | Physical quantity | Manual counting ke baad actual quantity                              |
 | RA Bill           | Construction work measurement ke against issued bill                 |
 | Outstanding       | Customer se lena / supplier ko dena baaki amount                     |
@@ -121,13 +121,13 @@ Exact access server-side check hota hai. Button dikhne/na dikhne par bhi server 
 >
 > **2.** Construction site: rohan flat / tp nagar; Material: SA0001
 >
-> **3.** Book stock = 9 KUNTAL (system display; user input nahi)
+> **3.** Available stock = 9 KUNTAL (system display; user input nahi)
 >
-> **4.** Issue quantity = 2
+> **4.** Quantity to issue = 2
 >
-> **5.** Work front = Column Casting; Received by = Raj
+> **5.** Work / location = Column Casting; Issued to = Raj
 >
-> **6.** Remaining = 7 KUNTAL preview ke baad Save record
+> **6.** Remaining = 7 KUNTAL preview ke baad Confirm material issue
 
 | **RESULT** Stock 9 - 2 = 7 KUNTAL, agar beech mein koi aur posting na ho. Galat site/material select hua to posting ko simply edit nahi kar sakte. |
 |----------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -136,17 +136,17 @@ Exact access server-side check hota hai. Button dikhne/na dikhne par bhi server 
 
 | **Stage**   | **User action**                                       | **Business impact**                       |
 |-------------|-------------------------------------------------------|-------------------------------------------|
-| 1\. Draft   | Purchase Invoices \> New draft invoice \> Save record | Stock: no change; Payable: no change      |
+| 1\. Draft   | Purchase Invoices \> New draft invoice \> Save purchase draft | Stock: no change; Payable: no change      |
 | 2\. Receive | Draft View \> Receive all materials                   | Site stock +Qty; Supplier payable created |
 | 3\. Payment | Purchase Payments \> Record payment                   | Supplier outstanding reduces              |
-| 4\. Funding | Payment View \> Fund from account                     | Cash/Bank book balance reduces            |
+| 4\. Funding | Payment View \> Select paying account                     | Cash/Bank book balance reduces            |
 | 5\. Review  | Outstanding Report / Supplier Ledger   | Outstanding and account balances checked   |
 
 Example: Cement 25 BAG × Rs 340 = Rs 8,500. Goods received; then Rs 3,000 supplier payment.
 
 Outstanding after payment: Rs 5,500 (assuming no returns, deductions or other changes). Cash/Bank book sirf funding ke baad debit hota hai.
 
-| **AVOID THIS MISTAKE** Save record par Draft banne ko physical delivery mat samjhein. Payment record ho gaya = bank transfer executed, aisa bhi nahi hai. |
+| **AVOID THIS MISTAKE** Save purchase draft par Draft banne ko physical delivery mat samjhein. Payment record ho gaya = bank transfer executed, aisa bhi nahi hai. |
 |-----------------------------------------------------------------------------------------------------------------------------------------------------------|
 
 # 06 \| Practical example: RA Billing & Collection
@@ -254,7 +254,7 @@ DASHBOARD • Open: Dashboard
 
 **After action:** Is screen se koi stock ya payment entry save nahi hoti.
 
-**Check:** Dashboard navigation screen hai. Isse stock/payments create nahi hote; left sidebar mein bhi same screens milti hain.
+**Check:** Dashboard real API data se active projects, pending work aur (Admin/Accountant ke liye) account balances dikhata hai. Card par click karke related list open karein. Unavailable ka matlab data load nahi hua; Refresh se try karein.
 
 **Access: Read: signed-in staff \| Write: none**
 
@@ -314,9 +314,9 @@ INVENTORY • Open: Inventory \> Material / Item Master • New: Add material
 >
 > **3.** Group \> Subgroup \> Category aur Unit select karein.
 >
-> **4.** Standard rate, Reorder level bharkar Save karein.
+> **4.** Standard rate, Minimum stock bharkar Save karein.
 
-**Example:** CEMENT-43, Cement OPC 43, Unit BAG, Reorder level 20.
+**Example:** CEMENT-43, Cement OPC 43, Unit BAG, Minimum stock 20.
 
 **After action:** Material Purchase, Opening Stock aur Site Issues mein select hoga.
 
@@ -336,7 +336,7 @@ INVENTORY • Open: Inventory \> Opening Stock • New: New opening entry
 >
 > **3.** Opening quantity aur Unit cost (Rs) bharein; total value preview check karein.
 >
-> **4.** Save record se opening stock post karein.
+> **4.** Post opening stock click karein.
 
 **Example:** Rohan Flat / TP Nagar mein 100 BAG cement, Rs 350 per bag.
 
@@ -354,13 +354,13 @@ INVENTORY • Open: Inventory \> Stock Adjustment • New: New adjustment
 
 > **1.** Stock Adjustment \> New adjustment click karein.
 >
-> **2.** Site aur Material select karke Book stock dekhein.
+> **2.** Site aur Material select karke Available stock dekhein.
 >
 > **3.** Site par gini hui Verified physical quantity bharein.
 >
 > **4.** Adjustment reason likhein, variance check karke Save karein.
 
-**Example:** Book stock 20 BAG, actual count 18 BAG; reason = damaged bags.
+**Example:** Available stock 20 BAG, actual count 18 BAG; reason = damaged bags.
 
 **After action:** System 2 BAG ka minus adjustment post karega.
 
@@ -378,7 +378,7 @@ INVENTORY • Open: Inventory \> Site Stock
 >
 > **2.** Project, Site aur Material filters lagayein.
 >
-> **3.** On-hand qty, Stock level, Average cost aur Stock value dekhein.
+> **3.** Available quantity, Stock level, Average cost aur Stock value dekhein.
 >
 > **4.** Puri filtered list ka total chahiye to Total across filtered pages click karein.
 
@@ -398,13 +398,13 @@ INVENTORY • Open: Inventory \> Material Issue • New: New material issue
 
 > **1.** Inventory \> Material Issue \> New material issue click karein.
 >
-> **2.** Construction site aur Material select karein. Book stock auto-show hota hai; isko type nahi karna.
+> **2.** Construction site aur Material select karein. Available stock auto-show hota hai; isko type nahi karna.
 >
-> **3.** Issue quantity bharein. Work front = kis kaam ke liye; Received by = kisne material liya.
+> **3.** Quantity to issue bharein. Work / location = kis kaam ke liye; Issued to = kisne material liya.
 >
-> **4.** Remaining preview check karke Save record karein.
+> **4.** Remaining preview check karke Confirm material issue karein.
 
-**Example:** Book stock 9 KUNTAL; Issue quantity 2; Work front = Column Casting; Received by = Raj.
+**Example:** Available stock 9 KUNTAL; Quantity to issue 2; Work / location = Column Casting; Issued to = Raj.
 
 **After action:** Issue ke baad site stock 7 KUNTAL bachega (agar koi aur posting na ho).
 
@@ -526,13 +526,13 @@ PURCHASE • Open: Purchase \> Purchase Invoices • New: New draft invoice
 >
 > **3.** Add line se Material, Qty aur Rate add karein; Draft total check karein.
 >
-> **4.** Save record dabayein. Material physically milne par Draft View \> Receive all materials karein.
+> **4.** Save purchase draft dabayein. Material physically milne par Draft View \> Receive all materials karein.
 
 **Example:** 25 BAG cement x Rs 340 = Rs 8,500. Draft save par stock nahi badhega.
 
 **After action:** Receive all materials ke baad quantity Site Stock mein add hogi aur supplier payable banega.
 
-**Check:** Save record sirf Draft banata hai. Jab tak Receive all materials nahi hota, site stock aur supplier payable nahi badhte.
+**Check:** Save purchase draft sirf Draft banata hai. Jab tak Receive all materials nahi hota, site stock aur supplier payable nahi badhte.
 
 **Access: View: signed-in staff \| Draft: Admin, Accountant \| Receive: Admin, StoreKeeper**
 
@@ -592,13 +592,13 @@ PURCHASE • Open: Purchase \> Purchase Payments • New: Record payment
 >
 > **3.** Amount, Payment date, Method aur unique Reference bharein; Save record karein.
 >
-> **4.** Payment agar Unallocated hai to View \> Fund from account se Cash/Bank account select karein.
+> **4.** Payment save hone ke baad Select paying account shortcut se account select karein, ya baad mein Account pending record ke View se select karein.
 
 **Example:** Bill outstanding Rs 8,500; paid Rs 3,000; balance Rs 5,500 (before other adjustments).
 
-**After action:** Supplier outstanding ghatega. Cash/Bank funding status alag verify karein.
+**After action:** Supplier outstanding ghatega. Cash/Bank balance tabhi badlega jab paying account select karke Update paying account karein.
 
-**Check:** Recorded payment payable ko reduce karta hai; Fund from account book balance update karta hai. Actual bank transfer alag se karna hota hai.
+**Check:** Recorded payment payable ko reduce karta hai; Select paying account book balance update karta hai. Actual bank transfer alag se karna hota hai.
 
 **Access: View: signed-in staff \| Record/Fund: Admin, Accountant \| Reverse: Admin**
 
@@ -632,7 +632,7 @@ SALES & BILLING • Open: Sales & Billing \> Sales Invoices / RA Bills • New: 
 >
 > **2.** Project, Period aur work line ka Description, Unit, Qty, Rate fill karein.
 >
-> **3.** Save record se Draft banayein; measurement verify karein.
+> **3.** Save RA draft se Draft banayein; measurement verify karein.
 >
 > **4.** Admin View \> Issue RA bill se correct Customer select karke bill issue kare.
 
@@ -890,11 +890,15 @@ ACCOUNTS • Open: Accounts \> Outstanding Report \> Supplier summary
 | New button missing                     | Login role / permission verify karein                           |
 | Site/Material not visible              | Active master + correct Project filter                          |
 | No book stock                          | Site Stock par site + material; opening/receipt check      |
-| Cannot issue quantity                  | Issue quantity available site stock se zyada nahi honi chahiye  |
+| Cannot issue quantity                  | Quantity to issue available site stock se zyada nahi honi chahiye  |
 | Purchase Draft mein stock same         | Receive all materials action pending hai                        |
 | Duplicate material on invoice          | One material = one line per purchase draft                      |
 | Outstanding confusing                  | Received invoice, return, payment, deductions check            |
-| Payment recorded but account unchanged | Unallocated? Fund from account complete karein                  |
+| Payment recorded but account unchanged | Account pending? Select paying account complete karein                  |
+
+## Search aur filters
+
+Purchase Invoices aur RA Bills mein Status filter se draft/received/issued records alag dekhein. Purchase Payments mein supplier, invoice ya payment reference search karein aur Account pending / Account updated status chun sakte hain. Customer Receipts mein customer, bill ya receipt reference search karein. Clear filters se search aur filters reset karein.
 
 ## Daily handover: 5 quick checks
 
