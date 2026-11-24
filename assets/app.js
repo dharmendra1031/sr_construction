@@ -345,7 +345,7 @@ function details(r,s) {
         '</div>');
     }
     document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
-      `<p class="small text-secondary mt-3">Period: ${e(r.periodStart)} to ${e(r.periodEnd)}</p><h3 class="h6">Measured work</h3><div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${r.lines.map(line=>`<tr><td>${e(line.description)}</td><td>${number.format(line.quantity)}</td><td>${e(line.unit)}</td><td>${money.format(line.rate)}</td><td>${money.format(line.amount)}</td></tr>`).join("")}</tbody></table></div><p class="text-secondary small">${r.status==="Draft"?"Draft only. No certification, customer receivable, tax or account journal has been posted.":"Issued to "+e(r.customer)+". Credits: "+money.format(r.creditedAmount)+". Open after allocated receipts: "+money.format(r.balance)+". GST/TDS is recorded separately in the verified Tax Register."}</p>`);
+      `<p class="small text-secondary mt-3">Period: ${e(r.periodStart)} to ${e(r.periodEnd)}</p><h3 class="h6">Measured work</h3><div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${r.lines.map(line=>`<tr><td>${e(line.description)}</td><td>${number.format(line.quantity)}</td><td>${e(line.unit)}</td><td>${money.format(line.rate)}</td><td>${money.format(line.amount)}</td></tr>`).join("")}</tbody></table></div><p class="text-secondary small">${r.status==="Draft"?"Draft only. No certification, customer receivable, tax or account journal has been posted.":"Issued to "+e(r.customer)+". Credits: "+money.format(r.creditedAmount)+". Open after allocated receipts: "+money.format(r.balance)+". Amounts exclude tax."}</p>`);
   }
   const footer=document.querySelector("#detailModal .modal-footer");
   footer.querySelectorAll(".master-action").forEach(x=>x.remove());
@@ -393,17 +393,6 @@ function details(r,s) {
       modal.hide();
       location.hash="#"+target;
       if(state.page===target)render();
-    });
-  }
-  if(["purchase","sales"].includes(state.page) &&
-     ["Admin","Accountant"].includes(state.user?.role) &&
-     r.status===(state.page==="purchase"?"Received":"Issued")){
-    footer.insertAdjacentHTML("beforeend",
-      '<button type="button" class="btn btn-outline-primary master-action" id="reviewInvoiceTax">Review GST/TDS</button>');
-    footer.querySelector("#reviewInvoiceTax").addEventListener("click",()=>{
-      const type=state.page==="purchase"?"Purchase":"RaBill";
-      modal.hide();
-      window.SR_INVOICE_TAX.openDocument(type,r.id,r.number);
     });
   }
 
@@ -717,7 +706,7 @@ function toast(message){const parent=document.getElementById("toastContainer"),n
 function render(reopenCurrentScreen = false) {
   if(!state.user)return;
   const page=location.hash.slice(1);
-  const next=page==="overview"||screens[page]?page:"overview";
+  const next=page==="taxRegister"?"cash":page==="overview"||screens[page]?page:"overview";
   if(state.page!==next || reopenCurrentScreen===true){
     const drawerOpen=recordDrawer.matches(".show:not(.hiding), .showing");
     if(formSaving || (drawerOpen && formDirty && !window.confirm("Discard unsaved changes?"))){
@@ -728,6 +717,7 @@ function render(reopenCurrentScreen = false) {
     if(drawerOpen)closeRecordDrawer();
     modal.hide();
   }
+  if(page==="taxRegister")history.replaceState(history.state,"","#cash");
   if(state.page!==next){
     requestVersion++;
     state.page=next;state.query="";state.status="";state.current=1;state.historyFrom="";state.historyTo="";
@@ -749,7 +739,6 @@ function render(reopenCurrentScreen = false) {
   document.querySelector(".topbar-project").hidden=!["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales","salesHistory"].includes(next);
   if(next==="overview")overview();
   else if(next==="bankReconciliation")window.SR_BANK_RECONCILIATION.mount(content,state.user);
-  else if(next==="taxRegister")window.SR_INVOICE_TAX.mount(content,state.user);
   else if(screens[next].catalogType)window.SR_MATERIAL_MASTERS.mount(content,state.user,screens[next]);
   else if(liveScreens.has(next)){
     list();
@@ -1969,7 +1958,7 @@ recordDrawer.addEventListener("hidden.bs.offcanvas",()=>{
   resetFormContext();
   formDirty=false;
 });
-document.getElementById("helpButton").addEventListener("click",()=>toast("Purchase, RA billing, customer receipts, supplier payment funding and bank reconciliation are recorded. GST/TDS uses a separate verified tax register."));
+document.getElementById("helpButton").addEventListener("click",()=>toast("Purchase, RA billing, customer receipts, supplier payment funding and bank reconciliation are recorded."));
 projectControl.addEventListener("change",event=>{
   state.project=event.target.value;state.site="";state.current=1;
   if(["valuation","purchaseHistory"].includes(state.page))list();

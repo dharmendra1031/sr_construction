@@ -14,8 +14,15 @@ async function signIn(page) {
   await page.locator("#loginView").waitFor({ state: "hidden" });
 }
 
+async function navigate(page, route) {
+  const link = page.locator(`#primaryNav a[href="#${route}"]`);
+  const closedGroup = link.locator("xpath=ancestor::details[not(@open)]");
+  if (await closedGroup.count()) await closedGroup.locator("summary").click();
+  await link.click();
+}
+
 async function openPage(page, route, title) {
-  await page.locator(`#primaryNav a[href="#${route}"]`).click();
+  await navigate(page, route);
   await page.locator(".page-title").getByText(title, { exact: true }).waitFor();
   await page.locator("#results .table-responsive").waitFor();
 }
@@ -188,14 +195,15 @@ async function run() {
     await page.locator("#sidebar.open").waitFor();
     await page.keyboard.press("Shift+Tab");
     assert.equal(await page.locator("#sidebar").evaluate(sidebar => {
-      const focusable=[...sidebar.querySelectorAll('a[href],button:not([disabled]),[tabindex]:not([tabindex="-1"])')]
-        .filter(node=>node.getClientRects().length>0);
+      const focusable=[...sidebar.querySelectorAll('a[href],summary,button:not([disabled]),[tabindex]:not([tabindex="-1"])')]
+        .filter(node=>node.getClientRects().length>0 &&
+          (!node.closest("details:not([open])")||node.matches("summary")));
       return document.activeElement === focusable[focusable.length-1];
     }), true, "Shift+Tab should wrap to the last mobile navigation control");
     await page.keyboard.press("Tab");
     assert.equal(await page.locator("#closeMenu").evaluate(node => node === document.activeElement),
       true, "Tab should wrap to the first mobile navigation control");
-    await page.locator('#primaryNav a[href="#sites"]').click();
+    await navigate(page, "sites");
     await page.locator(".page-title").getByText("Construction Sites", { exact: true }).waitFor();
     await page.locator("#results tbody tr").filter({ hasText: "Browser Site" }).waitFor();
     assert.equal(await page.locator("#sidebar").evaluate(node => node.classList.contains("open")), false);

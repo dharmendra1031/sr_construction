@@ -8,8 +8,15 @@ const password = process.env.SR_ADMIN_PASSWORD;
 const date = new Date().toISOString().slice(0, 10);
 const runId = Date.now().toString(36).toUpperCase();
 
+async function navigate(page, route) {
+  const link = page.locator(`#primaryNav a[href="#${route}"]`);
+  const closedGroup = link.locator("xpath=ancestor::details[not(@open)]");
+  if (await closedGroup.count()) await closedGroup.locator("summary").click();
+  await link.click();
+}
+
 async function open(page, route, title) {
-  await page.locator(`#primaryNav a[href="#${route}"]`).click();
+  await navigate(page, route);
   await page.locator(".page-title").getByText(title, { exact: true }).waitFor();
   await page.locator("#results .table-responsive").waitFor();
 }
@@ -126,7 +133,7 @@ async function main() {
     };
     const createCatalog = async (type, code, name, parentId = null) => {
       const [route, title] = catalogScreens[type];
-      await page.locator(`#primaryNav a[href="#${route}"]`).click();
+      await navigate(page, route);
       await page.getByRole("heading", { name: title, exact: true }).waitFor();
       await page.locator("#catalogAdd").click();
       await page.locator("#catalogCode").fill(code);
@@ -156,7 +163,7 @@ async function main() {
     const category = await createCatalog(
       "Category", "CAT-" + runId, "Cement " + runId, subgroup.id);
     const unit = await createCatalog("Unit", "BAG-" + runId, "Bag " + runId);
-    await page.locator('#primaryNav a[href="#materialSubgroups"]').click();
+    await navigate(page, "materialSubgroups");
     await page.locator("#catalogGroupFilter").selectOption(String(group.id));
     assert.equal(await page.locator("#catalogRows tbody tr").count(), 1);
     assert.match(await page.locator("#catalogRows tbody").innerText(), new RegExp(subgroup.code));
@@ -506,7 +513,7 @@ async function main() {
     const accountantToken = (await loginAccountant.json()).accessToken;
     assert.equal((await post(reversalUrl, correction, accountantToken)).status(), 403);
 
-    // Accountant can calculate and review tax without an Admin-only post button.
+    // The simplified workspace does not expose tax UI to accountants.
     const accountantPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const accountantErrors = [];
     accountantPage.on("pageerror", error => accountantErrors.push(error.message));
@@ -516,27 +523,11 @@ async function main() {
       await accountantPage.locator("#loginPassword").fill(accountantPassword);
       await accountantPage.locator("#loginButton").click();
       await accountantPage.locator("#appShell").waitFor({ state: "visible" });
-      await accountantPage.locator('#primaryNav a[href="#taxRegister"]').click();
-      await accountantPage.locator("#taxNew").click();
-      await accountantPage.locator("#taxForm").waitFor({ state: "visible" });
-      assert.equal(await accountantPage.locator("#taxPost").count(), 0);
-      await accountantPage.locator('#taxForm [name="search"]').fill(invoiceNumber);
-      await accountantPage.locator("#taxFind").click();
-      await accountantPage.locator("#taxInvoice").selectOption(String(invoice.id));
-      await accountantPage.locator('#taxForm [name="sellerStateCode"]').fill("09");
-      await accountantPage.locator('#taxForm [name="placeOfSupplyStateCode"]').fill("09");
-      await accountantPage.locator('#taxForm [name="taxMode"]').selectOption("IntraState");
-      await accountantPage.locator('#taxForm [name="sellerGstin"]').fill("09ABCDE1234F1Z5");
-      await accountantPage.locator('#taxForm [name="hsnSac"]').fill("252329");
-      await accountantPage.locator('#taxForm [name="gstRate"]').fill("18");
-      await accountantPage.locator('#taxForm [name="complianceConfirmed"]').check();
-      const accountantPreview = accountantPage.waitForResponse(response =>
-        response.request().method() === "POST" &&
-        new URL(response.url()).pathname === "/api/invoice-tax-postings/preview");
-      await accountantPage.locator("#taxPreview").click();
-      assert.equal((await accountantPreview).status(), 200);
-      await accountantPage.locator("#taxPreviewResult").getByText("Tax calculation preview").waitFor();
-      assert.equal(await accountantPage.locator("#taxPost").count(), 0);
+      assert.equal(await accountantPage.locator('a[href="#taxRegister"]').count(), 0);
+      await accountantPage.evaluate(() => { location.hash = "#taxRegister"; });
+      await accountantPage.waitForFunction(() => location.hash === "#cash");
+      await accountantPage.locator(".page-title").getByText("Cash Accounts").waitFor();
+      assert.equal(await accountantPage.locator("#taxForm").count(), 0);
       assert.deepEqual(accountantErrors, []);
     } finally {
       await accountantPage.close();
@@ -735,7 +726,7 @@ async function main() {
 
 
     // Reconcile a real bank statement line against the funded supplier correction.
-    await page.locator('#primaryNav a[href="#bankReconciliation"]').click();
+    await navigate(page, "bankReconciliation");
     await page.locator("#reconBank option").filter({ hasText: bankCode })
       .waitFor({ state: "attached" });
     await page.locator("#reconBank").selectOption(String(bank.id));
@@ -890,25 +881,38 @@ async function main() {
     assert.equal(finalRecon.unmatchedStatementEntries, 1);
     assert.equal(finalRecon.isReconciled, false);
 
-    // Tax snapshots are explicitly approved; existing cash and invoice balances remain pre-tax.
-    await page.locator('#primaryNav a[href="#taxRegister"]').click();
-    await page.locator(".page-title").getByText("GST / TDS Tax Register").waitFor();
-    await page.locator("#taxNew").click();
-    await page.locator('#taxForm [name="search"]').fill(invoiceNumber);
-    await page.locator("#taxFind").click();
-    await page.locator("#taxInvoice").selectOption(String(invoice.id));
-    await page.locator('#taxForm [name="sellerStateCode"]').fill("09");
-    await page.locator('#taxForm [name="placeOfSupplyStateCode"]').fill("09");
-    await page.locator('#taxForm [name="taxMode"]').selectOption("IntraState");
-    await page.locator('#taxForm [name="sellerGstin"]').fill("09ABCDE1234F1Z5");
-    await page.locator('#taxForm [name="hsnSac"]').fill("252329");
-    await page.locator('#taxForm [name="gstRate"]').fill("18");
-    await page.locator('#taxForm [name="complianceConfirmed"]').check();
-    const gstPreview = page.waitForResponse(response =>
-      response.request().method() === "POST" &&
-      new URL(response.url()).pathname === "/api/invoice-tax-postings/preview");
-    await page.locator("#taxPreview").click();
-    const purchaseTaxPreviewResponse = await gstPreview;
+    // Tax is hidden from the standard UI; retained API behavior is still exercised.
+    assert.equal(await page.locator('a[href="#taxRegister"]').count(), 0);
+    await page.evaluate(() => { location.hash = "#overview"; });
+    await page.locator(".page-title").getByText("Construction Overview").waitFor();
+    assert.equal(await page.locator('a[href="#taxRegister"]').count(), 0);
+    await page.evaluate(() => { location.hash = "#taxRegister"; });
+    await page.waitForFunction(() => location.hash === "#cash");
+    await page.locator(".page-title").getByText("Cash Accounts").waitFor();
+    assert.equal(await page.locator("#taxForm").count(), 0);
+    assert.equal(await page.evaluate(() => typeof window.SR_INVOICE_TAX), "undefined");
+    await open(page, "purchase", "Purchase Invoices");
+    await detail(page, invoiceNumber);
+    assert.equal(await page.locator("#reviewInvoiceTax").count(), 0);
+    await page.locator("#detailModal .btn-close").click();
+    await open(page, "sales", "Sales Invoices / RA Bills");
+    await detail(page, billNumber);
+    assert.equal(await page.locator("#reviewInvoiceTax").count(), 0);
+    await page.locator("#detailModal .btn-close").click();
+
+    const purchaseTaxPayload = {
+      documentType: "Purchase", documentId: invoice.id,
+      taxMode: "IntraState", sellerGstin: "09ABCDE1234F1Z5",
+      sellerStateCode: "09", placeOfSupplyStateCode: "09",
+      complianceConfirmed: true,
+      lines: received.lines.map(x => ({
+        sourceLineId: x.id, hsnSac: "252329", gstRate: 18
+      }))
+    };
+    const accountantPreview = await post("/api/invoice-tax-postings/preview", purchaseTaxPayload, accountantToken);
+    assert.equal(accountantPreview.status(), 200);
+    assert.equal((await post("/api/invoice-tax-postings", purchaseTaxPayload, accountantToken)).status(), 403);
+    const purchaseTaxPreviewResponse = await post("/api/invoice-tax-postings/preview", purchaseTaxPayload);
     assert.equal(purchaseTaxPreviewResponse.status(), 200);
     const purchaseTaxPreview = await purchaseTaxPreviewResponse.json();
     assert.equal(purchaseTaxPreview.taxableAmount, 1000);
@@ -916,50 +920,26 @@ async function main() {
     assert.equal(purchaseTaxPreview.sgst, 90);
     assert.equal(purchaseTaxPreview.igst, 0);
     assert.equal(purchaseTaxPreview.invoiceTotal, 1180);
-    assert.equal(await page.locator("#taxPost").isEnabled(), true);
-    page.once("dialog", dialog => dialog.accept());
-    const taxPosted = page.waitForResponse(response =>
-      response.request().method() === "POST" &&
-      new URL(response.url()).pathname === "/api/invoice-tax-postings");
-    await page.locator("#taxPost").click();
-    const purchaseTaxPostedResponse = await taxPosted;
+    const purchaseTaxPostedResponse = await post("/api/invoice-tax-postings", purchaseTaxPayload);
     assert.equal(purchaseTaxPostedResponse.status(), 201);
-    const purchaseTax = await purchaseTaxPostedResponse.json();
-    assert.ok(purchaseTax.id > 0);
+    assert.ok((await purchaseTaxPostedResponse.json()).id > 0);
     assert.equal((await request("/api/purchase-invoices/" + invoice.id)).outstanding, 500);
     assert.equal((await request("/api/money-accounts/" + bank.id)).balance, 900);
-
-    await page.locator("#taxNew").click();
-    await page.locator('#taxForm [name="documentType"]').selectOption("RaBill");
-    await page.locator('#taxForm [name="search"]').fill(billNumber);
-    await page.locator("#taxFind").click();
-    await page.locator("#taxInvoice").selectOption(String(bill.id));
-    await page.locator('#taxForm [name="sellerStateCode"]').fill("09");
-    await page.locator('#taxForm [name="placeOfSupplyStateCode"]').fill("27");
-    await page.locator('#taxForm [name="taxMode"]').selectOption("InterState");
-    await page.locator('#taxForm [name="sellerGstin"]').fill("09ABCDE1234F1Z5");
-    await page.locator('#taxForm [name="buyerGstin"]').fill("27ABCDE1234F1Z5");
-    await page.locator('#taxForm [name="hsnSac"]').fill("995411");
-    await page.locator('#taxForm [name="gstRate"]').fill("18");
-    await page.locator('#taxForm [name="tdsRate"]').fill("2");
-    await page.locator('#taxForm [name="tdsSection"]').fill("393(1) Table 6(i)");
-    await page.locator('#taxForm [name="complianceConfirmed"]').check();
-    const raTaxPreviewPending = page.waitForResponse(response =>
-      response.request().method() === "POST" &&
-      new URL(response.url()).pathname === "/api/invoice-tax-postings/preview");
-    await page.locator("#taxPreview").click();
-    const raTaxPreviewResponse = await raTaxPreviewPending;
+    const raTaxPayload = {
+      documentType: "RaBill", documentId: bill.id,
+      taxMode: "InterState", sellerGstin: "09ABCDE1234F1Z5",
+      buyerGstin: "27ABCDE1234F1Z5", sellerStateCode: "09",
+      placeOfSupplyStateCode: "27", tdsRate: 2,
+      tdsSection: "393(1) Table 6(i)", complianceConfirmed: true,
+      lines: issued.lines.map(x => ({ sourceLineId: x.id, hsnSac: "995411", gstRate: 18 }))
+    };
+    const raTaxPreviewResponse = await post("/api/invoice-tax-postings/preview", raTaxPayload);
     assert.equal(raTaxPreviewResponse.status(), 200);
     const raTaxPreview = await raTaxPreviewResponse.json();
     assert.equal(raTaxPreview.taxableAmount, 1500);
     assert.equal(raTaxPreview.igst, 270);
     assert.equal(raTaxPreview.estimatedTds, 30);
-    page.once("dialog", dialog => dialog.accept());
-    const raTaxSavePending = page.waitForResponse(response =>
-      response.request().method() === "POST" &&
-      new URL(response.url()).pathname === "/api/invoice-tax-postings");
-    await page.locator("#taxPost").click();
-    assert.equal((await raTaxSavePending).status(), 201);
+    assert.equal((await post("/api/invoice-tax-postings", raTaxPayload)).status(), 201);
     const taxRegister = await request("/api/invoice-tax-postings/summary");
     assert.equal(taxRegister.documents, 2);
     assert.equal(taxRegister.gstTotal, 450);
@@ -979,46 +959,24 @@ async function main() {
     });
     assert.equal(duplicateTax.status(), 409);
 
-    // A received invoice detail opens the matching tax worksheet directly.
-    await open(page, "purchase", "Purchase Invoices");
-    await detail(page, invoiceNumber);
-    await page.locator("#reviewInvoiceTax").click();
-    await page.locator("#taxForm").waitFor({ state: "visible" });
-    await page.waitForFunction(id =>
-      document.querySelector("#taxInvoice")?.value === String(id), invoice.id);
-    assert.equal(await page.locator("#taxInvoice").inputValue(),
-      String(invoice.id));
-    await page.locator("#taxCancel").click();
-
-    // The real UI posts GST corrections only against posted credit/return documents.
+    // The retained APIs still reconcile GST corrections with recorded credit/return documents.
     const returnedResponse = await post("/api/purchase-returns", {
       purchaseInvoiceLineId: received.lines[0].id,
       quantity: 1, reason: "Tax reconciliation return"
     });
     assert.equal(returnedResponse.status(), 201);
     const returnedTaxSource = await returnedResponse.json();
-    await page.locator("#taxRows tr").filter({ hasText: invoiceNumber })
-      .locator("[data-tax-id]").click();
-    await page.locator("#taxAdjustButton").waitFor({ state: "visible" });
-    await page.locator("#taxAdjustButton").click();
-    await page.locator('#taxAdjustForm [name="sourceId"]')
-      .selectOption(String(returnedTaxSource.id));
-    await page.locator('#taxAdjustForm [name="supplierCreditNoteNumber"]')
-      .fill("VENDOR-CN-" + runId);
-    await page.locator('#taxAdjustForm [name="complianceConfirmed"]').check();
-    page.once("dialog", dialog => dialog.accept());
-    const purchaseAdjustmentWait = page.waitForResponse(response =>
-      response.request().method() === "POST" &&
-      new URL(response.url()).pathname === "/api/invoice-tax-adjustments");
-    await page.locator('#taxAdjustForm [type="submit"]').click();
-    const purchaseAdjustment = await purchaseAdjustmentWait;
+    const purchaseAdjustment = await post("/api/invoice-tax-adjustments", {
+      sourceType: "PurchaseReturn", sourceId: returnedTaxSource.id, lines: [],
+      supplierCreditNoteNumber: "VENDOR-CN-" + runId,
+      complianceConfirmed: true, recipientItcChecked: false
+    });
     assert.equal(purchaseAdjustment.status(), 201);
     const purchaseReduction = await purchaseAdjustment.json();
     assert.equal(purchaseReduction.cgst, 9);
     assert.equal(purchaseReduction.sgst, 9);
     assert.equal((await request("/api/purchase-invoices/" + invoice.id)).outstanding, 400);
     assert.equal((await request("/api/money-accounts/" + bank.id)).balance, 900);
-
     const creditedResponse = await post("/api/sales-credit-notes", {
       raBillId: bill.id, creditNumber: "FIN-TAX-CN-" + runId,
       creditDate: date, amount: 100,
@@ -1026,22 +984,11 @@ async function main() {
     });
     assert.equal(creditedResponse.status(), 201);
     const creditSource = await creditedResponse.json();
-    await page.locator("#taxRows tr").filter({ hasText: billNumber })
-      .locator("[data-tax-id]").click();
-    await page.locator("#taxAdjustButton").waitFor({ state: "visible" });
-    await page.locator("#taxAdjustButton").click();
-    await page.locator('#taxAdjustForm [name="sourceId"]')
-      .selectOption(String(creditSource.id));
-    await page.locator('#taxAdjustForm [name="creditAmount"]')
-      .fill("100");
-    await page.locator('#taxAdjustForm [name="recipientItcChecked"]').check();
-    await page.locator('#taxAdjustForm [name="complianceConfirmed"]').check();
-    page.once("dialog", dialog => dialog.accept());
-    const creditAdjustmentWait = page.waitForResponse(response =>
-      response.request().method() === "POST" &&
-      new URL(response.url()).pathname === "/api/invoice-tax-adjustments");
-    await page.locator('#taxAdjustForm [type="submit"]').click();
-    const outputAdjustment = await creditAdjustmentWait;
+    const outputAdjustment = await post("/api/invoice-tax-adjustments", {
+      sourceType: "SalesCreditNote", sourceId: creditSource.id,
+      lines: [{ sourceLineId: issued.lines[0].id, taxableAmount: 100 }],
+      supplierCreditNoteNumber: "", complianceConfirmed: true, recipientItcChecked: true
+    });
     assert.equal(outputAdjustment.status(), 201);
     assert.equal((await outputAdjustment.json()).igst, 18);
     assert.equal((await request("/api/ra-bills/" + bill.id)).openAmount, 500);
@@ -1067,21 +1014,10 @@ async function main() {
         hsnSac: "995411", gstRate: 18 }]
     });
     assert.equal(tdsTaxResponse.status(), 201);
-    await page.locator("#taxType").selectOption("Purchase");
-    await page.locator("#taxRows tr").filter({ hasText: tdsInvoice.invoiceNumber })
-      .locator("[data-tax-id]").click();
-    await page.locator("#tdsButton").waitFor({ state: "visible" });
-    await page.locator("#tdsButton").click();
-    await page.locator('#taxTdsForm [name="deductionDate"]').fill(date);
-    await page.locator('#taxTdsForm [name="reference"]')
-      .fill("FIN-TDS-POST-" + runId);
-    await page.locator('#taxTdsForm [name="complianceConfirmed"]').check();
-    page.once("dialog", dialog => dialog.accept());
-    const tdsSavedWait = page.waitForResponse(response =>
-      response.request().method() === "POST" &&
-      new URL(response.url()).pathname === "/api/supplier-tds-withholdings");
-    await page.locator('#taxTdsForm [type="submit"]').click();
-    const tdsSaved = await tdsSavedWait;
+    const tdsSaved = await post("/api/supplier-tds-withholdings", {
+      purchaseInvoiceId: tdsInvoice.id, deductionDate: date,
+      reference: "FIN-TDS-POST-" + runId, complianceConfirmed: true
+    });
     assert.equal(tdsSaved.status(), 201);
     const withheld = await tdsSaved.json();
     assert.equal(withheld.amount, 20);
