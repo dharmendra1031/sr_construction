@@ -59,7 +59,7 @@ test("Bootstrap RA form uses existing authenticated save flow",()=>{
   assert.match(app,/sales:\["Admin","ProjectManager"\]/);
   assert.match(app,/\.ra-line/);
   assert.match(app,/page==="sales"/);
-  assert.match(app,/No certification, customer receivable, tax or account journal/);
+  assert.match(app,/Draft only\. The customer does not owe this amount yet\./);
   assert.equal(contract.routes.sales,"/api/ra-bills");
 });
 

@@ -318,6 +318,15 @@ async function main() {
     const payment = await submit(page, "/api/purchase-payments");
     assert.equal(payment.amount, 200);
 
+    // Payment posting exposes the next account step without debiting it automatically.
+    const fundingShortcut=page.locator('#toastContainer [data-next-action]').getByRole("button",{name:"Select paying account"});
+    await fundingShortcut.waitFor();
+    await page.locator("#recordDrawer").waitFor({state:"hidden"});
+    await fundingShortcut.click();
+    await page.locator("#recordDrawerTitle").getByText("Select paying account",{exact:true}).waitFor();
+    await page.locator('#recordForm [name="moneyAccountId"]').waitFor();
+    await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
+    await page.locator("#recordDrawer").waitFor({state:"hidden"});
     // Record payment entry is also accessible from its own register.
     // Cancel this second draft; the amount already posted must remain unchanged.
     await open(page, "purchasePayments", "Purchase Payments");

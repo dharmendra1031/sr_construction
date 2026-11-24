@@ -106,7 +106,7 @@ test("Bootstrap forms use shared API and display unreconciled transfer warning",
   assert.match(app, /showMoneyTransferForm/);
   assert.match(app, /api\.save\("moneyTransfers",payload\)/);
   assert.match(app, /params\.type=page==="cash"\?"Cash":"Bank"/);
-  assert.match(app, /does not execute or reconcile a bank transfer/);
+  assert.match(app, /The software does not send money/);
   assert.match(app, /cash:\["Admin","Accountant"\]/);
 });
 

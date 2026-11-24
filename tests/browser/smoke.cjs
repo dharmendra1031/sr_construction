@@ -40,6 +40,9 @@ async function run() {
     const script = await page.request.get(new URL("/assets/api-client.js", frontUrl).toString());
     assert.equal(script.status(), 200, "Published API client script is missing");
     assert.match(await script.text(), /SR_API/);
+    const manual = await page.request.get(new URL("/user-manual.txt", frontUrl).toString());
+    assert.equal(manual.status(),200,"Published user manual missing");
+    assert.match(await manual.text(),/SR Construction/);
     const missingApi = await page.request.get(new URL("/api/not-a-real-endpoint", frontUrl).toString());
     assert.equal(missingApi.status(), 404, "An unknown API route must not return the frontend");
     await page.locator("#loginForm").waitFor({ state: "visible" });
@@ -54,6 +57,7 @@ async function run() {
     await signIn(page);
     await page.getByRole("heading",{name:"Dashboard",exact:true}).waitFor();
     await page.locator('[data-dashboard-value="projects"]').getByText(/^\d+$/).waitFor();
+    await page.locator('[data-dashboard-value="cash"]').getByText(/₹/).waitFor();
     await page.locator('[data-dashboard-id="projects"]').click();
     await page.locator(".page-title").getByText("Projects",{exact:true}).waitFor();
     assert.equal(await page.locator("#statusFilter").inputValue(),"Active");

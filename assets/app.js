@@ -309,7 +309,7 @@ function overview() {
     '<a class="dashboard-card" href="#'+e(page)+'" data-dashboard-id="'+e(id)+'" data-filter-status="'+e(params.status||(params.active?"Active":""))+'" data-filter-type="'+e(page==="outstanding"?params.type:"")+'">'+
     '<span>'+e(label)+'</span><strong data-dashboard-value="'+e(id)+'" role="status">Loading…</strong><small>View details <i class="bi bi-arrow-right"></i></small></a>';
   const tasks=[
-    ...(inventory?[["valuation","Check site stock"],["siteIssues","Issue material"]]:[]),
+    ...(inventory?[["valuation","Check site stock"],["siteIssues","Material issues"]]:[]),
     ...(finance?[["purchase","Purchase invoices"],["purchasePayments","Supplier payments"],["customerReceipts","Customer receipts"],["dayBook","Day Book"]]:[]),
     ...(user.role==="ProjectManager"?[["sales","RA bills"],["sites","Construction sites"]]:[]),
     ...(user.role==="Viewer"?[["valuation","View site stock"]]:[])
@@ -318,7 +318,7 @@ function overview() {
     '<p class="page-subtitle">All projects · Current recorded balances and pending work</p></div>'+
     '<button class="btn btn-outline-secondary" id="refreshDashboard" type="button">Refresh</button></div>'+
     '<section id="dashboardSummary" aria-label="Current business summary"><div class="dashboard-grid">'+cards.map(card).join("")+'</div>'+
-    (finance?'<h2 class="h6 mt-4">Accounts overview</h2><div class="dashboard-grid">'+financialCards.map(card).join("")+'</div>':'')+
+    (finance?'<h2 class="h6 mt-4">Accounts overview</h2><p class="page-subtitle mb-2">Amounts due exclude settled and credit balances. Cash and Bank are recorded book balances.</p><div class="dashboard-grid">'+financialCards.map(card).join("")+'</div>':'')+
     (tasks.length?'<h2 class="h6 mt-4">Daily work</h2><div class="d-flex flex-wrap gap-2">'+tasks.map(([page,label])=>'<a class="btn btn-outline-primary" href="#'+e(page)+'">'+e(label)+'</a>').join("")+'</div>':'')+'</section>';
   const dashboard=content.querySelector("#dashboardSummary");
   const stillCurrent=()=>dashboard.isConnected&&state.user===user&&state.page==="overview";
@@ -340,7 +340,7 @@ function overview() {
     const rows=await fetchEveryFilteredRow(page,params,stillCurrent);
     const cents=rows.reduce((sum,row)=>{
       if(typeof row[key]!=="number"||!Number.isFinite(row[key]))throw new Error("Invalid balance");
-      return sum+Math.round(row[key]*100);
+      return sum+Math.round((page==="outstanding"?Math.max(0,row[key]):row[key])*100);
     },0);
     if(!Number.isSafeInteger(cents))throw new Error("Balance exceeds display precision");
     return cents/100;
@@ -828,6 +828,7 @@ function render(reopenCurrentScreen = false) {
   }
   if(pendingDashboardFilter){
     if(next===pendingDashboardFilter.page){
+      state.project="";projectControl.value="";state.site="";
       state.status=pendingDashboardFilter.status||"";
       if(next==="outstanding")state.outstandingType=pendingDashboardFilter.type||"All";
       state.current=1;
@@ -1953,7 +1954,7 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
       closeRecordDrawer();
       toast("Payment recorded. Select the paying account to update Cash/Bank.",{label:"Select paying account",run:()=>{
         if(state.user!==user)return;
-        if(formSaving||recordDrawer.matches(".show:not(.hiding), .showing")){toast("Finish or close the current form first.");return false;}
+        if(formSaving||recordDrawer.matches(".show, .showing, .hiding")){toast("Finish or close the current form first.");return false;}
         const row=contract.mapList("purchasePayments",{items:[saved],total:1,page:1,pageSize:1}).items[0];
         if(row.status!=="Unallocated")return;
         if(state.page==="purchasePayments")showSupplierAllocationForm(row);
