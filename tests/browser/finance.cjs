@@ -233,11 +233,15 @@ async function main() {
     await page.locator("#purchaseSite").selectOption(siteValue);
     await fill(page, { invoiceNumber, invoiceDate: date });
     await page.locator('#purchaseLines [name="lineMaterialId"]')
-      .selectOption({ label: materialName });
+      .selectOption(String(material.id));
+    assert.match(await page.locator('#purchaseLines [name="lineMaterialId"] option:checked').innerText(),new RegExp(unit.code));
+    assert.match(await page.locator(".purchase-qty-label").innerText(),new RegExp(unit.code));
     await fill(page, { lineQuantity: 10, lineUnitPrice: 100 });
     const invoice = await submit(page, "/api/purchase-invoices");
     assert.equal(invoice.amount, 1000);
     assert.equal(invoice.status, "Draft");
+    assert.equal((await request("/api/purchase-invoices",{search:invoiceNumber,status:"Draft"})).total,1);
+    assert.equal((await request("/api/purchase-invoices",{search:invoiceNumber,status:"Received"})).total,0);
 
     await detail(page, invoiceNumber);
     page.once("dialog", dialog => dialog.accept());
@@ -247,6 +251,8 @@ async function main() {
         `/api/purchase-invoices/${invoice.id}/receive`);
     await page.locator("#receiveInvoice").click();
     assert.equal((await receiving).status(), 201);
+    assert.equal((await request("/api/purchase-invoices",{search:invoiceNumber,status:"Received"})).total,1);
+    assert.equal((await request("/api/purchase-invoices",{search:invoiceNumber,status:"Draft"})).total,0);
     await page.locator("#detailModal").waitFor({ state: "hidden" });
     const received = await request(`/api/purchase-invoices/${invoice.id}`);
     assert.equal(received.status, "Received");
@@ -280,7 +286,7 @@ async function main() {
     await page.locator("#createButton").click();
     await page.locator("#field_siteId").selectOption(String(site.id));
     await page.locator("#field_materialId").selectOption(String(material.id));
-    await page.locator("#stockAvailable").getByText("Book stock: 10 " + unit.code).waitFor();
+    await page.locator("#stockAvailable").getByText("Available stock: 10 " + unit.code).waitFor();
     await page.locator('#recordForm [name="physicalQuantity"]').fill("8.125");
     await page.locator("#stockAvailable").getByText(/Difference: -1\.875/).waitFor();
     page.once("dialog", dialog => dialog.accept());
@@ -291,7 +297,7 @@ async function main() {
     await page.locator("#createButton").click();
     await page.locator("#field_siteId").selectOption(String(site.id));
     await page.locator("#field_materialId").selectOption(String(material.id));
-    await page.locator("#stockAvailable").getByText("Book stock: 10 " + unit.code).waitFor();
+    await page.locator("#stockAvailable").getByText("Available stock: 10 " + unit.code).waitFor();
     await page.locator('#recordForm [name="quantity"]').fill("2.125");
     await page.locator("#stockAvailable").getByText(/Remaining: 7\.875/).waitFor();
     await page.locator('#recordForm [name="quantity"]').fill("99");
@@ -325,6 +331,8 @@ async function main() {
     await page.locator('#recordDrawer [data-bs-dismiss="offcanvas"]').last().click();
     await page.locator("#recordDrawer").waitFor({ state: "hidden" });
 
+    assert.equal((await request("/api/purchase-payments",{search:invoiceNumber,status:"Unallocated"})).total,1);
+    assert.equal((await request("/api/purchase-payments",{search:invoiceNumber,status:"Funded"})).total,0);
     const payable = await request("/api/supplier-outstanding", {
       search: supplierName
     });
@@ -395,6 +403,7 @@ async function main() {
       .selectOption(accountValue);
     const allocation = await submit(page, "/api/supplier-payment-allocations");
     assert.equal(allocation.purchasePaymentId, payment.id);
+    assert.equal((await request("/api/purchase-payments",{search:invoiceNumber,status:"Funded"})).total,1);
     const afterFunding = await request(`/api/money-accounts/${bank.id}`);
     assert.equal(afterFunding.balance, 300);
 

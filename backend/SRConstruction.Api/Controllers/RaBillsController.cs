@@ -17,21 +17,25 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
 {
     [HttpGet]
     public async Task<ActionResult<PagedResult<RaBillResponse>>> List(
-        [FromQuery] int? projectId, [FromQuery] string? search,
+        [FromQuery] int? projectId, [FromQuery] string? search, [FromQuery] string? status,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (projectId is <= 0 || page < 1 || pageSize is < 1 or > 100)
+        if (projectId is <= 0 || page < 1 || pageSize is < 1 or > 100 ||
+            (status is not null && status is not ("Draft" or "Issued")))
             return BadRequest("Invalid filters or pagination.");
 
         var query = db.RaBills.AsNoTracking();
+        if (status == "Draft") query = query.Where(x => x.Issue == null);
+        if (status == "Issued") query = query.Where(x => x.Issue != null);
         if (projectId.HasValue)
             query = query.Where(x => x.ProjectId == projectId.Value);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
             query = query.Where(x => x.BillNumber.Contains(term) ||
-                                     x.Project.Name.Contains(term));
+                                     x.Project.Name.Contains(term) ||
+                                     (x.Issue != null && x.Issue.CustomerName.Contains(term)));
         }
 
         var total = await query.CountAsync(cancellationToken);

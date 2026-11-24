@@ -30,7 +30,7 @@
     const writable = ["Admin", "ProjectManager"].includes(user?.role);
     const endpoint = currentType === "Unit" ? "units" : "classifications";
     const detailLabel = { Unit: "Symbol / type", Subgroup: "Group", Category: "Subgroup" }[currentType];
-    let search = "", groupFilter = "", classes = [], units = [];
+    let search = "", groupFilter = "", classes = [], units = [], saving = false;
 
     container.innerHTML =
       '<div class="page-head"><div><div class="section-eyebrow">Inventory</div>' +
@@ -112,7 +112,7 @@
     }
 
     function editor(id = null) {
-      if (!writable) return;
+      if (!writable || saving) return;
       const row = currentRows().find(x => x.id === Number(id)) || null;
       const target = panel.querySelector("#catalogEditor");
       const parentLevel = currentType === "Subgroup" ? "Group" :
@@ -157,8 +157,12 @@
       target.querySelector("#catalogCancel").addEventListener("click", () => target.replaceChildren());
       form.addEventListener("submit", async event => {
         event.preventDefault();
+        if (saving) return;
+        saving = true;
         const submit = form.querySelector('[type="submit"]');
         submit.disabled = true;
+        const cancel=target.querySelector("#catalogCancel");
+        cancel.disabled=true;
         const editingType = currentType;
         try {
           const values = Object.fromEntries(new FormData(form));
@@ -168,13 +172,13 @@
             { code: values.code, name: values.name, level: editingType,
               parentId: row ? row.parentId : (parentLevel ? Number(values.parentId) : null) };
           await api.save(endpoint, body, row?.id);
-          await reload();
-          render();
-          status(editingType + " saved.");
+          target.replaceChildren();
+          try {await reload();render();status(editingType + " saved.");}
+          catch {status(editingType + " saved. List refresh failed. Reopen this tab to refresh.",true);}
         } catch (error) {
           status(error.message, true);
           submit.disabled = false;
-        }
+        } finally {saving=false;cancel.disabled=false;}
       });
       form.querySelector("#catalogCode").focus();
     }
@@ -184,7 +188,7 @@
       const edit = event.target.closest("[data-catalog-edit]");
       if (edit) { editor(edit.dataset.catalogEdit); return; }
       const change = event.target.closest("[data-catalog-status]");
-      if (!change || !writable) return;
+      if (!change || !writable || saving) return;
       const row = currentRows().find(x => x.id === Number(change.dataset.catalogStatus));
       if (!row) return;
       change.disabled = true;

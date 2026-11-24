@@ -18,15 +18,18 @@ public sealed class PurchaseInvoicesController(
     [HttpGet]
     public async Task<ActionResult<PagedResult<PurchaseInvoiceResponse>>> List(
         [FromQuery] int? supplierId, [FromQuery] int? siteId,
-        [FromQuery] int? projectId, [FromQuery] string? search,
+        [FromQuery] int? projectId, [FromQuery] string? search, [FromQuery] string? status,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
         if (page < 1 || pageSize is < 1 or > 100 ||
-            supplierId is <= 0 || siteId is <= 0 || projectId is <= 0)
+            supplierId is <= 0 || siteId is <= 0 || projectId is <= 0 ||
+            (status is not null && status is not ("Draft" or "Received")))
             return BadRequest("Invalid filter or pagination.");
 
         var query = db.PurchaseInvoices.AsNoTracking();
+        if (status == "Draft") query = query.Where(x => x.Receipt == null);
+        if (status == "Received") query = query.Where(x => x.Receipt != null);
         if (supplierId.HasValue)
             query = query.Where(x => x.SupplierId == supplierId.Value);
         if (siteId.HasValue)

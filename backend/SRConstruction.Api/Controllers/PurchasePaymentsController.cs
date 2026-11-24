@@ -18,14 +18,23 @@ public sealed class PurchasePaymentsController(
 {
     [HttpGet("purchase-payments")]
     public async Task<ActionResult<PagedResult<PurchasePaymentResponse>>> List(
-        [FromQuery] int? purchaseInvoiceId,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
+        [FromQuery] int? purchaseInvoiceId, [FromQuery] string? search,
+        [FromQuery] string? status, [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (page < 1 || pageSize is < 1 or > 100 || purchaseInvoiceId is <= 0)
+        if (page < 1 || pageSize is < 1 or > 100 || purchaseInvoiceId is <= 0 ||
+            (status is not null && status is not ("Unallocated" or "Funded" or "Reversed")))
             return BadRequest("Invalid filter or pagination.");
 
         var query = db.PurchasePayments.AsNoTracking();
+        if (status == "Unallocated") query = query.Where(x => x.Reversal == null && x.Allocation == null);
+        if (status == "Funded") query = query.Where(x => x.Reversal == null && x.Allocation != null);
+        if (status == "Reversed") query = query.Where(x => x.Reversal != null);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x => x.Reference.Contains(term) || x.Invoice.InvoiceNumber.Contains(term) || x.Invoice.Supplier.Name.Contains(term));
+        }
         if (purchaseInvoiceId.HasValue)
             query = query.Where(x => x.PurchaseInvoiceId == purchaseInvoiceId.Value);
         var total = await query.CountAsync(cancellationToken);

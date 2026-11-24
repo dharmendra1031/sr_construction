@@ -18,7 +18,7 @@ public sealed class CustomerReceiptsController(
 {
     [HttpGet]
     public async Task<ActionResult<PagedResult<CustomerReceiptResponse>>> List(
-        [FromQuery] int? customerId, [FromQuery] int? raBillId,
+        [FromQuery] int? customerId, [FromQuery] int? raBillId, [FromQuery] string? search,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
@@ -27,6 +27,11 @@ public sealed class CustomerReceiptsController(
             return BadRequest("Invalid receipt filters.");
 
         var query = db.CustomerReceipts.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x => x.Reference.Contains(term) || x.Issue.CustomerName.Contains(term) || x.Issue.RaBill.BillNumber.Contains(term));
+        }
         if (customerId.HasValue)
             query = query.Where(x => x.Issue.CustomerId == customerId.Value);
         if (raBillId.HasValue)
