@@ -528,6 +528,26 @@ async function main() {
       await accountantPage.waitForFunction(() => location.hash === "#cash");
       await accountantPage.locator(".page-title").getByText("Cash Accounts").waitFor();
       assert.equal(await accountantPage.locator("#taxForm").count(), 0);
+      // Exercise the same deployed frontend with only the optional flag changed.
+      await accountantPage.route("**/assets/data.js*", async route => {
+        const response = await route.fetch();
+        const source = await response.text();
+        assert.ok(source.includes("const taxEnabled = false;"));
+        await route.fulfill({ response, body: source.replace("const taxEnabled = false;", "const taxEnabled = true;") });
+      });
+      await accountantPage.goto(browserUrl, { waitUntil: "domcontentloaded" });
+      await accountantPage.locator("#loginEmail").fill(accountantEmail);
+      await accountantPage.locator("#loginPassword").fill(accountantPassword);
+      await accountantPage.locator("#loginButton").click();
+      await accountantPage.locator("#appShell").waitFor({ state: "visible" });
+      assert.equal(await accountantPage.locator('#primaryNav a[href="#taxRegister"]').count(), 1);
+      await navigate(accountantPage, "purchase");
+      await detail(accountantPage, invoiceNumber);
+      await accountantPage.locator("#reviewInvoiceTax").click();
+      await accountantPage.locator(".page-title").getByText("GST / TDS Tax Register").waitFor();
+      await accountantPage.locator("#taxForm").waitFor({ state: "visible" });
+      await accountantPage.waitForFunction(id => document.querySelector("#taxInvoice")?.value === String(id), invoice.id);
+      assert.equal(await accountantPage.locator("#taxPost").count(), 0);
       assert.deepEqual(accountantErrors, []);
     } finally {
       await accountantPage.close();

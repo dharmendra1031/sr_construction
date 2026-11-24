@@ -1,5 +1,6 @@
 (function (root) {
   "use strict";
+  if (!root.SR_DATA?.taxEnabled) return;
 
   const api = root.SR_API;
   const contract = root.SR_API_CONTRACT;

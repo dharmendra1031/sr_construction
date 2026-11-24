@@ -1,5 +1,6 @@
 (function (root) {
   "use strict";
+  if (!root.SR_DATA?.taxEnabled) return;
 
   const api = root.SR_API;
   const money = new Intl.NumberFormat("en-IN", {

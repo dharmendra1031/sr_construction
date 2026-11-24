@@ -1,5 +1,7 @@
 /* Screen metadata only. Business records always come from authenticated APIs. */
 (() => {
+  // Optional tax workspace; change to true when the client needs GST/TDS.
+  const taxEnabled = false;
   const columns=(...defs)=>defs.map(([key,label,type])=>({key,label,type:type||"text"}));
   const screens={
     projects:{title:"Projects",subtitle:"Building contracts, active sites and execution status.",action:"New project",
@@ -27,7 +29,7 @@
     purchasePayments:{title:"Purchase Payments",subtitle:"Supplier payments and explicit Cash/Bank funding allocation.",action:"Record payment",
       columns:columns(["number","Payment no."],["date","Payment date"],["supplier","Supplier"],["reference","Against invoice"],["mode","Mode"],["amount","Amount paid","money"],["status","Status","status"]),rows:[]},
     supplierOutstanding:{title:"Supplier Outstanding",subtitle:"Supplier bills, payments, returns and recorded deductions.",action:null,
-      columns:columns(["code","Supplier code"],["name","Supplier"],["invoiced","Received value","money"],["paid","Paid","money"],["tds","Deductions","money"],["balance","Outstanding","money"]),rows:[]},
+      columns:columns(["code","Supplier code"],["name","Supplier"],["invoiced","Received value","money"],["paid","Paid","money"],["tds",taxEnabled?"TDS withheld":"Deductions","money"],["balance","Outstanding","money"]),rows:[]},
     purchaseHistory:{title:"Purchase History",subtitle:"Received material register with return-adjusted quantity and value.",action:null,
       columns:columns(["number","Invoice no."],["date","Date"],["supplier","Supplier"],["material","Material"],["project","Project / site"],["qty","Net qty","number"],["returned","Returned","number"],["amount","Net value","money"],["status","Status","status"]),rows:[]},
     customers:{title:"Customer Management",subtitle:"Client companies and billing contacts. Receivable balances follow certified billing.",action:"Add customer",
@@ -50,12 +52,14 @@
       columns:columns(["date","Date"],["number","Document"],["customer","Client"],["project","Project"],["description","Transaction"],["debit","Debit","money"],["credit","Credit","money"],["balance","Balance","money"]),rows:[]},
     supplierLedger:{title:"Supplier Ledger",subtitle:"Received invoices, returns and recorded supplier payments; funding tracked separately.",action:null,
       columns:columns(["date","Date"],["number","Document"],["supplier","Supplier"],["invoice","Purchase invoice"],["description","Narration"],["debit","Debit","money"],["credit","Credit","money"],["balance","Balance","money"]),rows:[]},
+    ...(taxEnabled ? {taxRegister:{title:"GST / TDS Tax Register",subtitle:"Approved line-level tax snapshots for received purchases and issued RA bills. Existing balances remain pre-tax.",action:null,
+      columns:columns(["date","Invoice date"],["number","Invoice no."],["type","Document"],["base","Taxable value","money"],["cgst","CGST","money"],["sgst","SGST","money"],["igst","IGST","money"],["gst","GST total","money"],["gross","Invoice + GST","money"],["tds","Estimated TDS","money"]),rows:[]}} : {}),
     bankReconciliation:{title:"Bank Reconciliation",subtitle:"Match actual bank statement lines with recorded bank movements. No duplicate postings.",action:null,
       columns:columns(["date","Statement date"],["reference","Bank reference"],["direction","Money in / out"],["amount","Amount","money"],["description","Narration"],["status","Match status","status"]),rows:[]},
     dayBook:{title:"Cash/Bank Day Book",subtitle:"Internal transfers and funded customer/supplier movements; not a general ledger.",action:null,
       columns:columns(["date","Date"],["number","Voucher no."],["type","Voucher type"],["party","Party / account"],["project","Account type"],["description","Description"],["debit","Money in","money"],["credit","Money out","money"]),rows:[]},
     outstanding:{title:"Outstanding Report",subtitle:"Pre-tax customer receivables and supplier payables across all projects, including settled parties.",action:null,
-      columns:columns(["party","Party"],["type","Type"],["invoices","Open bills","number"],["billed","Issued / received","money"],["adjustments","Credits / returns","money"],["paid","Payments","money"],["tds","Deductions","money"],["amount","Outstanding","money"],["lastDate","Last activity"],["status","Status","status"]),rows:[]},
+      columns:columns(["party","Party"],["type","Type"],["invoices","Open bills","number"],["billed","Issued / received","money"],["adjustments","Credits / returns","money"],["paid","Payments","money"],["tds",taxEnabled?"TDS withheld":"Deductions","money"],["amount","Outstanding","money"],["lastDate","Last activity"],["status","Status","status"]),rows:[]},
     siteIssues:{title:"Site Material Issues",subtitle:"Materials dispatched or consumed against work fronts.",action:"New material issue",
       columns:columns(["number","Issue voucher"],["date","Date"],["project","Project / site"],["workFront","Work front"],["material","Material"],["qty","Issued qty","number"],["unit","UOM"],["issuedTo","Received by"],["status","Status","status"]),rows:[]}
   };
@@ -68,7 +72,7 @@
       ["materialUnits","Material Units","bi-rulers"],["opening","Opening Stock","bi-box-arrow-in-down"],["adjustment","Stock Adjustment","bi-sliders"],["valuation","Stock Valuation","bi-bar-chart-line"],["siteIssues","Site Material Issues","bi-box-arrow-right"]]},
     {label:"Purchase",items:[["suppliers","Supplier Management","bi-truck"],["purchase","Purchase Invoices","bi-receipt"],["purchaseReturns","Purchase Returns","bi-arrow-return-left"],["purchasePayments","Purchase Payments","bi-wallet2"],["supplierOutstanding","Supplier Outstanding","bi-hourglass-split"],["purchaseHistory","Purchase History","bi-clock-history"]]},
     {label:"Sales & Billing",items:[["customers","Customer Management","bi-people"],["sales","Sales Invoices / RA Bills","bi-file-earmark-text"],["salesReturns","Credit Notes","bi-arrow-counterclockwise"],["salesHistory","Sales History","bi-journal-text"],["customerReceipts","Customer Receipts","bi-cash-coin"]]},
-    {label:"Accounts",items:[["cash","Cash Account","bi-cash-stack"],["bank","Bank Account","bi-bank"],["bankReconciliation","Bank Reconciliation","bi-check2-square"],["moneyTransfers","Internal Transfers","bi-arrow-left-right"],["customerLedger","Customer Ledger","bi-journal-bookmark"],["supplierLedger","Supplier Ledger","bi-journal-check"],["dayBook","Day Book","bi-calendar3"],["outstanding","Outstanding Report","bi-clipboard-data"]]}
+    {label:"Accounts",items:[["cash","Cash Account","bi-cash-stack"],["bank","Bank Account","bi-bank"],["bankReconciliation","Bank Reconciliation","bi-check2-square"],...(taxEnabled ? [["taxRegister","GST / TDS Register","bi-receipt-cutoff"]] : []),["moneyTransfers","Internal Transfers","bi-arrow-left-right"],["customerLedger","Customer Ledger","bi-journal-bookmark"],["supplierLedger","Supplier Ledger","bi-journal-check"],["dayBook","Day Book","bi-calendar3"],["outstanding","Outstanding Report","bi-clipboard-data"]]}
   ];
-  window.SR_DATA={groups,screens};
+  window.SR_DATA={groups,screens,taxEnabled};
 })();

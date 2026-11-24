@@ -396,6 +396,17 @@ function details(r,s) {
     });
   }
 
+  if(data.taxEnabled && ["purchase","sales"].includes(state.page) &&
+     ["Admin","Accountant"].includes(state.user?.role) &&
+     r.status===(state.page==="purchase"?"Received":"Issued")){
+    footer.insertAdjacentHTML("beforeend",
+      '<button type="button" class="btn btn-outline-primary master-action" id="reviewInvoiceTax">Review GST/TDS</button>');
+    footer.querySelector("#reviewInvoiceTax").addEventListener("click",()=>{
+      const type=state.page==="purchase"?"Purchase":"RaBill";
+      modal.hide();
+      window.SR_INVOICE_TAX.openDocument(type,r.id,r.number);
+    });
+  }
   if(["projects","sites","items","suppliers","customers"].includes(state.page) && canEdit(state.page)){
     footer.insertAdjacentHTML("beforeend",`<button type="button" class="btn btn-outline-primary master-action" id="editRecord">Edit</button><button type="button" class="btn btn-outline-secondary master-action" id="statusRecord">${r.status==="Active"?"Deactivate":"Activate"}</button>`);
     footer.querySelector("#editRecord").addEventListener("click",()=>{afterDetailsClose(()=>showForm(s,r));});
@@ -706,7 +717,7 @@ function toast(message){const parent=document.getElementById("toastContainer"),n
 function render(reopenCurrentScreen = false) {
   if(!state.user)return;
   const page=location.hash.slice(1);
-  const next=page==="taxRegister"?"cash":page==="overview"||screens[page]?page:"overview";
+  const next=page==="taxRegister"&&!data.taxEnabled?"cash":page==="overview"||screens[page]?page:"overview";
   if(state.page!==next || reopenCurrentScreen===true){
     const drawerOpen=recordDrawer.matches(".show:not(.hiding), .showing");
     if(formSaving || (drawerOpen && formDirty && !window.confirm("Discard unsaved changes?"))){
@@ -717,7 +728,7 @@ function render(reopenCurrentScreen = false) {
     if(drawerOpen)closeRecordDrawer();
     modal.hide();
   }
-  if(page==="taxRegister")history.replaceState(history.state,"","#cash");
+  if(page==="taxRegister"&&!data.taxEnabled)history.replaceState(history.state,"","#cash");
   if(state.page!==next){
     requestVersion++;
     state.page=next;state.query="";state.status="";state.current=1;state.historyFrom="";state.historyTo="";
@@ -739,6 +750,7 @@ function render(reopenCurrentScreen = false) {
   document.querySelector(".topbar-project").hidden=!["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales","salesHistory"].includes(next);
   if(next==="overview")overview();
   else if(next==="bankReconciliation")window.SR_BANK_RECONCILIATION.mount(content,state.user);
+  else if(next==="taxRegister"&&data.taxEnabled)window.SR_INVOICE_TAX.mount(content,state.user);
   else if(screens[next].catalogType)window.SR_MATERIAL_MASTERS.mount(content,state.user,screens[next]);
   else if(liveScreens.has(next)){
     list();
