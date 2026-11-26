@@ -5,21 +5,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(SRLicensedBuild)' == 'true'">
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <DefineConstants>$(DefineConstants);SR_LICENSED_BUILD</DefineConstants>
-  </PropertyGroup>
-  <ItemGroup Condition="'$(SRLicensedBuild)' == 'true'">
-    <PackageReference Include="Dharmu.Security.AspNetCore" Version="0.2.0" />
-    <EmbeddedResource Include="$(SRIssuerPublicKey)" LogicalName="SRConstruction.IssuerPublicKey" Condition="'$(SRIssuerPublicKey)' != ''" />
-  </ItemGroup>
-  <Target Name="ValidateLicensedBuild" BeforeTargets="PrepareForBuild" Condition="'$(SRLicensedBuild)' == 'true'">
-    <Error Condition="'$(TargetFramework)' != 'net10.0-windows'" Text="Licensed builds must target net10.0-windows." />
-    <Error Condition="'$(SRIssuerPublicKey)' == '' Or !Exists('$(SRIssuerPublicKey)')" Text="Supply the verified owner PUBLIC PEM using SRIssuerPublicKey. Never supply a private key." />
-  </Target>
-  <Target Name="RequireWindowsPublishLicense" BeforeTargets="PrepareForPublish" Condition="$([MSBuild]::IsOSPlatform('Windows')) And '$(SRLicensedBuild)' != 'true'">
-    <Error Text="Windows publish requires SRLicensedBuild=true and the owner public PEM. See docs/licensed-deployment.md." />
-  </Target>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.15" />
