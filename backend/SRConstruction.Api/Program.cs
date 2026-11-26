@@ -8,11 +8,45 @@ using Microsoft.IdentityModel.Tokens;
 using SRConstruction.Api.Data;
 using SRConstruction.Api.Entities;
 using SRConstruction.Api.Services;
+#if SR_LICENSED_BUILD
+using Dharmu.Security.AspNetCore;
+using System.Security.Cryptography;
+#endif
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
+
+#if SR_LICENSED_BUILD
+// The issuer's public key is embedded at build time, never loaded from deployment configuration.
+using var issuerStream = typeof(Program).Assembly.GetManifestResourceStream("SRConstruction.IssuerPublicKey")
+    ?? throw new InvalidOperationException("The licensed build has no embedded issuer public key.");
+using var issuerReader = new StreamReader(issuerStream);
+var issuerPublicKey = issuerReader.ReadToEnd();
+using (var verificationKey = ECDsa.Create())
+{
+    if (!issuerPublicKey.Trim().StartsWith("-----BEGIN PUBLIC KEY-----", StringComparison.Ordinal) ||
+        !issuerPublicKey.Trim().EndsWith("-----END PUBLIC KEY-----", StringComparison.Ordinal))
+        throw new InvalidOperationException("Expected an issuer public PEM, not a private key.");
+    verificationKey.ImportFromPem(issuerPublicKey);
+    if (verificationKey.ExportParameters(false).Curve.Oid.Value != "1.2.840.10045.3.1.7")
+        throw new InvalidOperationException("The issuer key must use ECDSA P-256.");
+}
+var licenseDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+    "SRConstruction", "License");
+builder.Services.AddDharmuSecurity(options =>
+{
+    options.ProductCode = "SR_CONSTRUCTION";
+    options.TrustedPublicKeys["issuer-v1"] = issuerPublicKey;
+    options.RequireTpmDeviceIdentity = builder.Configuration.GetValue<bool>("Licensing:RequireTpmDeviceIdentity");
+    options.LicenseFilePath = Path.Combine(licenseDirectory, "license.lic");
+    options.RuntimeStateFilePath = Path.Combine(licenseDirectory, "runtime.state");
+    options.ExcludedPaths.Clear();
+    options.ExcludedPaths.Add("/api/health");
+    options.ExcludedPaths.Add("/license/activation-request");
+});
+#endif
 
 builder.Services.AddDbContext<ConstructionDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
@@ -120,6 +154,10 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 
 app.UseHttpsRedirection();
+#if SR_LICENSED_BUILD
+app.UseDharmuLicenseProtection();
+app.MapDharmuSecurityEndpoints();
+#endif
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseRateLimiter();
