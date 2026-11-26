@@ -58,9 +58,12 @@ read, runtime state write and device-key permissions to the IIS application
 pool identity. Preserve this directory and sidecars across upgrades.
 Do not put it in wwwroot. Do not reset runtime state on renewal.
 
-Start the application and download the signed request from
-GET /license/activation-request. GET /api/health remains available. All other
-protected routes, including the static application, are gated. Use a local
+Start the application and open GET /license/activate directly in the browser.
+The standalone activation and renewal instructions page links to the real signed
+request endpoint GET /license/activation-request. GET /api/health remains
+available. All other protected routes, including the static application, are
+gated. The application root still returns HTTP 403 without a valid licence;
+there is no automatic redirect or live licence status display yet. Use a local
 administrator to install the signed file; browser-based file upload is not
 implemented.
 
@@ -107,9 +110,10 @@ for renewal. Revoked IDs cannot be renewed.
 - Agree and verify data export/backup policy before enforcing expiry in production.
 
 Current 0.2.0 middleware rejects protected requests with HTTP 403 on expiry.
-Expiry warnings, seven-day grace, read-only access and graphical activation/
-renewal are NOT implemented here; they require a separately tested library
-release and application integration. Do not weaken the existing middleware to
+Expiry warnings, seven-day grace, read-only access and browser-based licence
+installation are NOT implemented here. The standalone instructions page is
+implemented in source but not yet runtime-tested. Advanced functions require a
+separately tested library release and application integration. Do not weaken the existing middleware to
 simulate them. Protected database connection-string migration is also a separate
 step; existing SQL configuration is unchanged. This pilot must not be deployed
 to a live customer until acceptance is complete.
