@@ -683,7 +683,7 @@ function showForm(s,row=null) {
   document.getElementById("recordDrawerGroup").textContent=s.title;
   document.getElementById("recordDrawerTitle").textContent=row?"Edit "+s.title:s.action;
   document.getElementById("recordFormFields").innerHTML=fields.map(name=>{
-    if(name==="phone")return `<div class="col-12"><label class="form-label" for="field_phone">Mobile number</label><input class="form-control" id="field_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" pattern=" *(?:[+]91[ \\-]*)?[6-9](?:[ \\-]*[0-9]){9} *| *" title="Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9." aria-describedby="mobileFormat"><div id="mobileFormat" class="form-text">10-digit Indian mobile number. +91 is optional.</div></div>`;
+    if(name==="phone")return `<div class="col-12"><label class="form-label" for="field_phone">Mobile number</label><input class="form-control" id="field_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9." aria-describedby="mobileFormat"><div id="mobileFormat" class="form-text">10-digit Indian mobile number.</div></div>`;
     if(name==="projectId")return `<div class="col-12"><label class="form-label" for="field_projectId">Project</label><select class="form-select" id="field_projectId" name="projectId" required><option value="">Select a project</option>${state.projects.filter(p=>p.isActive||p.id===row?.projectId).map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div>`;
     if(key==="items"&&["group","subgroup","categoryId","unitId"].includes(name)){
       const label={group:"Material group",subgroup:"Subgroup",categoryId:"Category",unitId:"Base unit"}[name];
@@ -2085,6 +2085,23 @@ document.addEventListener("keydown",event=>{
 });
 window.matchMedia("(max-width: 991px)").addEventListener("change",closeMenu);
 const recordForm=document.getElementById("recordForm");
+const drawerBody=recordDrawer.querySelector(".drawer-body");
+const drawerActions=recordForm.querySelector(".drawer-actions");
+recordForm.addEventListener("focusin",event=>{
+  const field=event.target;
+  if(!field.matches("input, select, textarea"))return;
+  requestAnimationFrame(()=>{
+    if(document.activeElement!==field || !field.getClientRects().length)return;
+    const body=drawerBody.getBoundingClientRect();
+    const actions=drawerActions.getBoundingClientRect();
+    const input=field.getBoundingClientRect();
+    const label=field.labels?.[0];
+    const top=(label?.getClientRects().length ? Math.min(input.top,label.getBoundingClientRect().top) : input.top)-8;
+    const bottom=Math.min(body.bottom,actions.top)-8;
+    if(input.bottom>bottom)drawerBody.scrollTop+=input.bottom-bottom;
+    else if(top<body.top)drawerBody.scrollTop+=top-body.top;
+  });
+});
 function markFormDirty(event){
   if(!event.target.matches("#returnSourceSearch, #returnSourceInvoice"))formDirty=true;
 }
