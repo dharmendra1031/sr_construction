@@ -269,6 +269,84 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
                 new StatusRequest { IsActive = false })).StatusCode);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task TransferConservesStockAndValueAcrossPartialReceipts(bool fromWarehouse, bool toWarehouse)
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(client);
+        var site = (await client.GetFromJsonAsync<SiteResponse>($"/api/sites/{siteId}"))!;
+        var secondSite = await CreateSite(client, site.ProjectId);
+        async Task<int> CreateWarehouse()
+        {
+            var response = await client.PostAsJsonAsync("/api/warehouses", new WarehouseRequest
+            {
+                Code = "WH-" + Guid.NewGuid().ToString("N")[..12], Name = "Store", Location = "Kanpur"
+            });
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<WarehouseResponse>())!.Id;
+        }
+        var firstWarehouse = await CreateWarehouse();
+        var secondWarehouse = await CreateWarehouse();
+        var opening = new OpeningStockRequest
+        {
+            SiteId = fromWarehouse ? null : siteId, WarehouseId = fromWarehouse ? firstWarehouse : null,
+            MaterialId = materialId, Quantity = 80, UnitCost = 350
+        };
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/opening-stock", opening)).StatusCode);
+        var request = new MaterialTransferRequest
+        {
+            RequestId = Guid.NewGuid(), FromSiteId = opening.SiteId, FromWarehouseId = opening.WarehouseId,
+            ToSiteId = toWarehouse ? null : secondSite.Id, ToWarehouseId = toWarehouse ? secondWarehouse : null,
+            MaterialId = materialId, Quantity = 50
+        };
+        var dispatch = await client.PostAsJsonAsync("/api/material-transfers", request);
+        Assert.Equal(HttpStatusCode.Created, dispatch.StatusCode);
+        var transfer = (await dispatch.Content.ReadFromJsonAsync<MaterialTransferResponse>())!;
+        Assert.Equal(17500m, transfer.RemainingValue);
+        Assert.Equal(50m, transfer.RemainingQuantity);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/material-transfers", request)).StatusCode);
+        async Task<decimal> Balance(int? sid, int? wid)
+        {
+            var filter = sid.HasValue ? $"siteId={sid}" : $"warehouseId={wid}";
+            var result = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+                $"/api/stock/balances?{filter}&materialId={materialId}"))!;
+            return result.Items.SingleOrDefault()?.Quantity ?? 0;
+        }
+        Assert.Equal(30m, await Balance(request.FromSiteId, request.FromWarehouseId));
+        Assert.Equal(0m, await Balance(request.ToSiteId, request.ToWarehouseId));
+        var target = toWarehouse ? $"/api/warehouses/{secondWarehouse}/status" : $"/api/sites/{secondSite.Id}/status";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PatchAsJsonAsync(target, new StatusRequest { IsActive = false })).StatusCode);
+        request.RequestId = Guid.NewGuid();
+        request.Quantity = 31;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/material-transfers", request)).StatusCode);
+
+        var receipt = new MaterialTransferReceiptRequest { RequestId = Guid.NewGuid(), Quantity = 48 };
+        var receive = await client.PostAsJsonAsync($"/api/material-transfers/{transfer.Id}/receive", receipt);
+        receive.EnsureSuccessStatusCode();
+        transfer = (await receive.Content.ReadFromJsonAsync<MaterialTransferResponse>())!;
+        Assert.Equal(2m, transfer.RemainingQuantity);
+        Assert.Equal(700m, transfer.RemainingValue);
+        Assert.Equal(48m, await Balance(request.ToSiteId, request.ToWarehouseId));
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/material-transfers/{transfer.Id}/receive", receipt)).StatusCode);
+        receipt.RequestId = Guid.NewGuid();
+        receipt.Quantity = 3;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"/api/material-transfers/{transfer.Id}/receive", receipt)).StatusCode);
+        receipt.Quantity = 2;
+        receive = await client.PostAsJsonAsync($"/api/material-transfers/{transfer.Id}/receive", receipt);
+        receive.EnsureSuccessStatusCode();
+        transfer = (await receive.Content.ReadFromJsonAsync<MaterialTransferResponse>())!;
+        Assert.Equal("Received", transfer.Status);
+        Assert.Equal(0m, transfer.RemainingValue);
+        Assert.Equal(50m, await Balance(request.ToSiteId, request.ToWarehouseId));
+        var report = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>($"/api/stock/balances?materialId={materialId}"))!;
+        Assert.Equal(80m, report.Items.Sum(x => x.Quantity));
+        Assert.Equal(28000m, report.Items.Sum(x => x.Value));
+    }
+
     private static async Task<(int SiteId, int MaterialId)> CreateMasters(HttpClient client)
     {
         var id = Interlocked.Increment(ref _sequence);

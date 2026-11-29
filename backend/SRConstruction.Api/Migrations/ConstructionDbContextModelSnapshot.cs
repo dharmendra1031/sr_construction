@@ -239,6 +239,63 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             });
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.MaterialTransfer", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
+            entity.Property<Guid>("RequestId").HasColumnType("uniqueidentifier");
+            entity.Property<int?>("FromSiteId").HasColumnType("int");
+            entity.Property<int?>("FromWarehouseId").HasColumnType("int");
+            entity.Property<int?>("ToSiteId").HasColumnType("int");
+            entity.Property<int?>("ToWarehouseId").HasColumnType("int");
+            entity.Property<int>("MaterialId").HasColumnType("int");
+            entity.Property<decimal>("Quantity").HasPrecision(18, 3).HasColumnType("decimal(18,3)");
+            entity.Property<decimal>("Value").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+            entity.Property<decimal>("RemainingQuantity").HasPrecision(18, 3).HasColumnType("decimal(18,3)");
+            entity.Property<decimal>("RemainingValue").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+            entity.Property<string>("Unit").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+            entity.Property<string>("Remarks").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+            entity.Property<DateTime>("DispatchedUtc").HasColumnType("datetime2");
+            entity.Property<int>("DispatchedByUserId").HasColumnType("int");
+            entity.HasKey("Id");
+            entity.HasIndex("RequestId").IsUnique();
+            entity.HasIndex("FromSiteId", "MaterialId");
+            entity.HasIndex("FromWarehouseId", "MaterialId");
+            entity.HasIndex("ToSiteId", "MaterialId");
+            entity.HasIndex("ToWarehouseId", "MaterialId");
+            entity.HasIndex("MaterialId");
+            entity.HasIndex("DispatchedByUserId");
+            entity.ToTable("MaterialTransfers", table =>
+            {
+                table.HasCheckConstraint("CK_MaterialTransfers_Source", "([FromSiteId] IS NOT NULL AND [FromWarehouseId] IS NULL) OR ([FromSiteId] IS NULL AND [FromWarehouseId] IS NOT NULL)");
+                table.HasCheckConstraint("CK_MaterialTransfers_Destination", "([ToSiteId] IS NOT NULL AND [ToWarehouseId] IS NULL) OR ([ToSiteId] IS NULL AND [ToWarehouseId] IS NOT NULL)");
+                table.HasCheckConstraint("CK_MaterialTransfers_Different", "([FromSiteId] IS NULL OR [ToSiteId] IS NULL OR [FromSiteId] <> [ToSiteId]) AND ([FromWarehouseId] IS NULL OR [ToWarehouseId] IS NULL OR [FromWarehouseId] <> [ToWarehouseId])");
+                table.HasCheckConstraint("CK_MaterialTransfers_Quantity", "CAST([Quantity] AS decimal(18,3)) > 0 AND CAST([RemainingQuantity] AS decimal(18,3)) >= 0 AND CAST([RemainingQuantity] AS decimal(18,3)) <= CAST([Quantity] AS decimal(18,3))");
+                table.HasCheckConstraint("CK_MaterialTransfers_Value", "CAST([Value] AS decimal(18,2)) >= 0 AND CAST([RemainingValue] AS decimal(18,2)) >= 0 AND CAST([RemainingValue] AS decimal(18,2)) <= CAST([Value] AS decimal(18,2)) AND (CAST([RemainingQuantity] AS decimal(18,3)) > 0 OR CAST([RemainingValue] AS decimal(18,2)) = 0)");
+            });
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.MaterialTransferEvent", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
+            entity.Property<int>("TransferId").HasColumnType("int");
+            entity.Property<Guid>("RequestId").HasColumnType("uniqueidentifier");
+            entity.Property<string>("Kind").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+            entity.Property<decimal>("Quantity").HasPrecision(18, 3).HasColumnType("decimal(18,3)");
+            entity.Property<decimal>("Value").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+            entity.Property<string>("Remarks").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+            entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
+            entity.Property<int>("PostedByUserId").HasColumnType("int");
+            entity.HasKey("Id");
+            entity.HasIndex("RequestId").IsUnique();
+            entity.HasIndex("TransferId");
+            entity.HasIndex("PostedByUserId");
+            entity.ToTable("MaterialTransferEvents", table =>
+            {
+                table.HasCheckConstraint("CK_MaterialTransferEvents_Kind", "[Kind] IN ('Received','Shortage','Damage')");
+                table.HasCheckConstraint("CK_MaterialTransferEvents_QuantityValue", "CAST([Quantity] AS decimal(18,3)) > 0 AND CAST([Value] AS decimal(18,2)) >= 0");
+            });
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.StockMovement", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
@@ -1065,6 +1122,44 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Navigation("Issue");
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.MaterialTransfer", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.Site", "FromSite")
+                .WithMany().HasForeignKey("FromSiteId")
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne("SRConstruction.Api.Entities.Warehouse", "FromWarehouse")
+                .WithMany().HasForeignKey("FromWarehouseId")
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne("SRConstruction.Api.Entities.Site", "ToSite")
+                .WithMany().HasForeignKey("ToSiteId")
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne("SRConstruction.Api.Entities.Warehouse", "ToWarehouse")
+                .WithMany().HasForeignKey("ToWarehouseId")
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne("SRConstruction.Api.Entities.Material", "Material")
+                .WithMany().HasForeignKey("MaterialId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("DispatchedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("FromSite");
+            entity.Navigation("FromWarehouse");
+            entity.Navigation("ToSite");
+            entity.Navigation("ToWarehouse");
+            entity.Navigation("Material");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.MaterialTransferEvent", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.MaterialTransfer", "Transfer")
+                .WithMany("Events").HasForeignKey("TransferId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("PostedByUserId")
+                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Transfer");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.StockMovement", entity =>
         {
             entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
@@ -1078,6 +1173,11 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.Navigation("Material");
             entity.Navigation("Site");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.MaterialTransfer", entity =>
+        {
+            entity.Navigation("Events");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.CustomerReceipt", entity =>

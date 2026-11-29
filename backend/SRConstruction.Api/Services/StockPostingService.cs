@@ -59,7 +59,60 @@ public sealed class StockPostingService(ConstructionDbContext db)
         return (site, material, balance.Quantity);
     }
 
-    public sealed record StockPosition(int? SourceId, decimal Quantity, decimal AverageCost);
+    public sealed record StockPosition(int? SourceId, decimal Quantity, decimal AverageCost)
+    {
+        public decimal Value => Money(Quantity * AverageCost);
+    }
+
+    public static decimal Money(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
+
+    private sealed record StockEvent(int Id, int? SiteId, int? WarehouseId, int MaterialId,
+        DateTime Time, int Kind, decimal Quantity, decimal Cost);
+
+    // Preserve the old acquisition-average calculation until a transfer occurs.
+    // From that point use the actual remaining value and replay subsequent postings.
+    // Transfer events carry a fixed amount, never a destination-specific rate.
+    private static StockPosition CalculatePosition(IEnumerable<StockEvent> entries)
+    {
+        decimal acquired = 0, acquisitionCost = 0, quantity = 0, value = 0, average = 0;
+        bool transferred = false;
+        int? sourceId = null;
+        foreach (var entry in entries.OrderBy(x => x.Time).ThenBy(x => x.Kind).ThenBy(x => x.Id))
+        {
+            if (entry.Kind is 1 or 2 or 6) sourceId ??= entry.Id;
+            if (!transferred && entry.Kind < 5)
+            {
+                if (entry.Kind != 4)
+                {
+                    acquired += entry.Quantity;
+                    acquisitionCost += entry.Cost;
+                }
+                quantity += entry.Quantity;
+                average = acquired == 0 ? 0 : acquisitionCost / acquired;
+                continue;
+            }
+            if (!transferred)
+            {
+                value = Money(quantity * average);
+                transferred = true;
+            }
+            if (entry.Kind >= 5)
+                value += entry.Cost;
+            else if (entry.Kind is 1 or 2)
+                value += Money(entry.Cost);
+            else
+                value += entry.Quantity == -quantity ? -value : Money(entry.Quantity * average);
+            quantity += entry.Quantity;
+            if (quantity != 0) average = value / quantity;
+            else value = 0;
+        }
+        return new StockPosition(sourceId, quantity, average);
+    }
+
+    public Task<bool> HasPendingTransferAsync(int? siteId, int? warehouseId, CancellationToken cancellationToken) =>
+        db.MaterialTransfers.AnyAsync(x => x.RemainingQuantity > 0 &&
+            ((x.FromSiteId == siteId && x.FromWarehouseId == warehouseId) ||
+             (x.ToSiteId == siteId && x.ToWarehouseId == warehouseId)), cancellationToken);
 
     // Single balance calculation for posting, valuation and closing.
     // A null material filter means all materials at the requested sites.
@@ -87,53 +140,54 @@ public sealed class StockPostingService(ConstructionDbContext db)
             movementsQuery = movementsQuery.Where(x => materialIds.Contains(x.MaterialId));
         }
 
+        var dispatchQuery = db.MaterialTransfers.AsNoTracking().Where(x =>
+            (x.FromSiteId.HasValue && siteIds.Contains(x.FromSiteId.Value)) ||
+            (x.FromWarehouseId.HasValue && warehouseIds.Contains(x.FromWarehouseId.Value)));
+        var incomingQuery = db.MaterialTransferEvents.AsNoTracking().Where(x => x.Kind == "Received" &&
+            ((x.Transfer.ToSiteId.HasValue && siteIds.Contains(x.Transfer.ToSiteId.Value)) ||
+             (x.Transfer.ToWarehouseId.HasValue && warehouseIds.Contains(x.Transfer.ToWarehouseId.Value))));
+        if (materialIds is not null)
+        {
+            dispatchQuery = dispatchQuery.Where(x => materialIds.Contains(x.MaterialId));
+            incomingQuery = incomingQuery.Where(x => materialIds.Contains(x.Transfer.MaterialId));
+        }
+
         var openings = await openingsQuery
-            .Select(x => new { x.Id, x.SiteId, x.WarehouseId, x.MaterialId, x.Quantity, x.UnitCost })
+            .Select(x => new { x.Id, x.SiteId, x.WarehouseId, x.MaterialId, x.PostedUtc, x.Quantity, x.UnitCost })
             .ToListAsync(cancellationToken);
         var receipts = await receiptsQuery
-            .Select(x => new { x.Id, x.PurchaseInvoice.SiteId, x.PurchaseInvoice.WarehouseId, x.MaterialId, x.Quantity, x.UnitPrice })
+            .Select(x => new { x.Id, x.PurchaseInvoice.SiteId, x.PurchaseInvoice.WarehouseId,
+                x.MaterialId, x.PurchaseInvoice.Receipt!.ReceivedUtc, x.Quantity, x.UnitPrice })
             .ToListAsync(cancellationToken);
         var returns = await returnsQuery
-            .Select(x => new { x.Line.PurchaseInvoice.SiteId, x.Line.PurchaseInvoice.WarehouseId, x.Line.MaterialId, x.Quantity, x.Amount })
+            .Select(x => new { x.Id, x.Line.PurchaseInvoice.SiteId, x.Line.PurchaseInvoice.WarehouseId,
+                x.Line.MaterialId, x.PostedUtc, x.Quantity, x.Amount })
             .ToListAsync(cancellationToken);
         var movements = await movementsQuery
-            .Select(x => new { x.SiteId, x.MaterialId, x.QuantityChange })
+            .Select(x => new { x.Id, x.SiteId, x.MaterialId, x.PostedUtc, x.QuantityChange })
+            .ToListAsync(cancellationToken);
+        var dispatches = await dispatchQuery
+            .Select(x => new { x.Id, x.FromSiteId, x.FromWarehouseId, x.MaterialId, x.DispatchedUtc, x.Quantity, x.Value })
+            .ToListAsync(cancellationToken);
+        var incoming = await incomingQuery
+            .Select(x => new { x.Id, x.Transfer.ToSiteId, x.Transfer.ToWarehouseId, x.Transfer.MaterialId,
+                x.PostedUtc, x.Quantity, x.Value })
             .ToListAsync(cancellationToken);
 
-        var openingMap = openings.ToDictionary(x => (x.SiteId, x.WarehouseId, x.MaterialId));
-        var receiptMap = receipts.GroupBy(x => (x.SiteId, x.WarehouseId, x.MaterialId))
-            .ToDictionary(x => x.Key, x => new
-            {
-                Id = x.Min(y => y.Id),
-                Quantity = x.Sum(y => y.Quantity),
-                Cost = x.Sum(y => y.Quantity * y.UnitPrice)
-            });
-        var returnMap = returns.GroupBy(x => (x.SiteId, x.WarehouseId, x.MaterialId))
-            .ToDictionary(x => x.Key, x => new
-            {
-                Quantity = x.Sum(y => y.Quantity),
-                Amount = x.Sum(y => y.Amount)
-            });
-        var movementMap = movements.GroupBy(x => ((int?)x.SiteId, (int?)null, x.MaterialId))
-            .ToDictionary(x => x.Key, x => x.Sum(y => y.QuantityChange));
-
-        var keys = openingMap.Keys.Union(receiptMap.Keys)
-            .Union(returnMap.Keys).Union(movementMap.Keys);
-        var balances = new Dictionary<(int? SiteId, int? WarehouseId, int MaterialId), StockPosition>();
-        foreach (var key in keys)
-        {
-            openingMap.TryGetValue(key, out var opening);
-            receiptMap.TryGetValue(key, out var received);
-            returnMap.TryGetValue(key, out var returned);
-            movementMap.TryGetValue(key, out var movement);
-            var acquired = (opening?.Quantity ?? 0) + (received?.Quantity ?? 0) -
-                (returned?.Quantity ?? 0);
-            var average = acquired == 0 ? 0 :
-                ((opening?.Quantity ?? 0) * (opening?.UnitCost ?? 0) +
-                 (received?.Cost ?? 0) - (returned?.Amount ?? 0)) / acquired;
-            balances.Add(key, new StockPosition(
-                opening?.Id ?? received?.Id, acquired + movement, average));
-        }
+        var events = openings.Select(x => new StockEvent(x.Id, x.SiteId, x.WarehouseId, x.MaterialId,
+                x.PostedUtc, 1, x.Quantity, x.Quantity * x.UnitCost))
+            .Concat(receipts.Select(x => new StockEvent(x.Id, x.SiteId, x.WarehouseId, x.MaterialId,
+                x.ReceivedUtc, 2, x.Quantity, x.Quantity * x.UnitPrice)))
+            .Concat(returns.Select(x => new StockEvent(x.Id, x.SiteId, x.WarehouseId, x.MaterialId,
+                x.PostedUtc, 3, -x.Quantity, -x.Amount)))
+            .Concat(movements.Select(x => new StockEvent(x.Id, x.SiteId, null, x.MaterialId,
+                x.PostedUtc, 4, x.QuantityChange, 0)))
+            .Concat(dispatches.Select(x => new StockEvent(x.Id, x.FromSiteId, x.FromWarehouseId, x.MaterialId,
+                x.DispatchedUtc, 5, -x.Quantity, -x.Value)))
+            .Concat(incoming.Select(x => new StockEvent(x.Id, x.ToSiteId, x.ToWarehouseId, x.MaterialId,
+                x.PostedUtc, 6, x.Quantity, x.Value)));
+        var balances = events.GroupBy(x => (x.SiteId, x.WarehouseId, x.MaterialId))
+            .ToDictionary(x => x.Key, CalculatePosition);
 
         return balances;
     }
@@ -143,7 +197,8 @@ public sealed class StockPostingService(ConstructionDbContext db)
         CancellationToken cancellationToken)
     {
         var balances = await ReadBalancesAsync([siteId], null, cancellationToken);
-        return balances.Values.Any(x => x.Quantity != 0m);
+        return balances.Values.Any(x => x.Quantity != 0m) ||
+            await HasPendingTransferAsync(siteId, null, cancellationToken);
     }
 
     public static int? GetUserId(ClaimsPrincipal user)

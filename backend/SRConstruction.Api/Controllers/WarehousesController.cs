@@ -81,8 +81,8 @@ public sealed class WarehousesController(ConstructionDbContext db, StockPostingS
         if (!request.IsActive && item.IsActive)
         {
             var balances = await stock.ReadBalancesAsync([], null, cancellationToken, [id]);
-            if (balances.Values.Any(x => x.Quantity != 0))
-                return Conflict("Warehouse has remaining material stock.");
+            if (balances.Values.Any(x => x.Quantity != 0) || await stock.HasPendingTransferAsync(null, id, cancellationToken))
+                return Conflict("Warehouse has remaining material stock or pending transfers.");
         }
         item.IsActive = request.IsActive;
         await db.SaveChangesAsync(cancellationToken);

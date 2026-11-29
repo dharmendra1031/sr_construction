@@ -129,7 +129,8 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
             (await db.OpeningStockEntries.AnyAsync(
                 x => x.SiteId == id, cancellationToken) ||
              await db.PurchaseReceipts.AnyAsync(
-                x => x.Invoice.SiteId == id, cancellationToken)))
+                x => x.Invoice.SiteId == id, cancellationToken) ||
+             await db.MaterialTransfers.AnyAsync(x => x.FromSiteId == id || x.ToSiteId == id, cancellationToken)))
             return Conflict("Cannot change project after site stock is posted.");
 
         Apply(site, request);
@@ -159,7 +160,7 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
 
         if (!request.IsActive && site.IsActive &&
             await stock.HasOutstandingStockAsync(id, cancellationToken))
-            return Conflict("Site has remaining material stock. Resolve all material balances before deactivating the site.");
+            return Conflict("Site has remaining material stock or pending transfers. Resolve them before deactivating the site.");
 
         if (request.IsActive && !await db.Projects
                 .AnyAsync(x => x.Id == site.ProjectId && x.IsActive, cancellationToken))

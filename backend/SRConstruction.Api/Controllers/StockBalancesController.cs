@@ -57,6 +57,16 @@ public sealed class StockBalancesController(ConstructionDbContext db, StockPosti
                 WarehouseId = x.PurchaseInvoice.WarehouseId,
                 x.MaterialId
             }));
+        var incoming = db.MaterialTransferEvents.AsNoTracking().Where(x => x.Kind == "Received");
+        if (projectId.HasValue)
+            incoming = incoming.Where(x => x.Transfer.ToSite != null && x.Transfer.ToSite.ProjectId == projectId.Value);
+        if (siteId.HasValue) incoming = incoming.Where(x => x.Transfer.ToSiteId == siteId.Value);
+        if (warehouseId.HasValue) incoming = incoming.Where(x => x.Transfer.ToWarehouseId == warehouseId.Value);
+        if (materialId.HasValue) incoming = incoming.Where(x => x.Transfer.MaterialId == materialId.Value);
+        keys = keys.Union(incoming.Select(x => new
+        {
+            SiteId = x.Transfer.ToSiteId, WarehouseId = x.Transfer.ToWarehouseId, x.Transfer.MaterialId
+        }));
         var total = await keys.CountAsync(cancellationToken);
         var pageKeys = await keys.OrderBy(x => x.SiteId).ThenBy(x => x.WarehouseId).ThenBy(x => x.MaterialId)
             .Skip((page - 1) * pageSize).Take(pageSize)

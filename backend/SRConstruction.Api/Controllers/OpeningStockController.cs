@@ -116,6 +116,11 @@ public sealed class OpeningStockController(
                      x.MaterialId == request.MaterialId, cancellationToken)))
             return Conflict("Opening stock cannot be posted after site stock movements.");
 
+        if (await db.MaterialTransfers.AnyAsync(x => x.MaterialId == request.MaterialId &&
+                ((x.FromSiteId == request.SiteId && x.FromWarehouseId == request.WarehouseId) ||
+                 (x.ToSiteId == request.SiteId && x.ToWarehouseId == request.WarehouseId)), cancellationToken))
+            return Conflict("Opening stock cannot be posted after a material transfer.");
+
         if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
             return Unauthorized();
 

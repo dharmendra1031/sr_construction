@@ -18,6 +18,8 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<OpeningStockEntry> OpeningStockEntries => Set<OpeningStockEntry>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    public DbSet<MaterialTransfer> MaterialTransfers => Set<MaterialTransfer>();
+    public DbSet<MaterialTransferEvent> MaterialTransferEvents => Set<MaterialTransferEvent>();
     public DbSet<PurchaseInvoice> PurchaseInvoices => Set<PurchaseInvoice>();
     public DbSet<PurchaseInvoiceLine> PurchaseInvoiceLines => Set<PurchaseInvoiceLine>();
     public DbSet<PurchaseReceipt> PurchaseReceipts => Set<PurchaseReceipt>();
@@ -200,6 +202,69 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.Material).WithMany()
                 .HasForeignKey(x => x.MaterialId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.PostedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<MaterialTransfer>(entity =>
+        {
+            entity.ToTable("MaterialTransfers", table =>
+            {
+                table.HasCheckConstraint("CK_MaterialTransfers_Source", "([FromSiteId] IS NOT NULL AND [FromWarehouseId] IS NULL) OR ([FromSiteId] IS NULL AND [FromWarehouseId] IS NOT NULL)");
+                table.HasCheckConstraint("CK_MaterialTransfers_Destination", "([ToSiteId] IS NOT NULL AND [ToWarehouseId] IS NULL) OR ([ToSiteId] IS NULL AND [ToWarehouseId] IS NOT NULL)");
+                table.HasCheckConstraint("CK_MaterialTransfers_Different", "([FromSiteId] IS NULL OR [ToSiteId] IS NULL OR [FromSiteId] <> [ToSiteId]) AND ([FromWarehouseId] IS NULL OR [ToWarehouseId] IS NULL OR [FromWarehouseId] <> [ToWarehouseId])");
+                table.HasCheckConstraint("CK_MaterialTransfers_Quantity", "CAST([Quantity] AS decimal(18,3)) > 0 AND CAST([RemainingQuantity] AS decimal(18,3)) >= 0 AND CAST([RemainingQuantity] AS decimal(18,3)) <= CAST([Quantity] AS decimal(18,3))");
+                table.HasCheckConstraint("CK_MaterialTransfers_Value", "CAST([Value] AS decimal(18,2)) >= 0 AND CAST([RemainingValue] AS decimal(18,2)) >= 0 AND CAST([RemainingValue] AS decimal(18,2)) <= CAST([Value] AS decimal(18,2)) AND (CAST([RemainingQuantity] AS decimal(18,3)) > 0 OR CAST([RemainingValue] AS decimal(18,2)) = 0)");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.Property(x => x.Quantity).HasPrecision(18, 3);
+            entity.Property(x => x.Value).HasPrecision(18, 2);
+            entity.Property(x => x.RemainingQuantity).HasPrecision(18, 3);
+            entity.Property(x => x.RemainingValue).HasPrecision(18, 2);
+            entity.Property(x => x.Unit).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.Remarks).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.DispatchedUtc).HasColumnType("datetime2");
+            entity.HasIndex(x => x.RequestId).IsUnique();
+            entity.HasIndex(x => new { x.FromSiteId, x.MaterialId });
+            entity.HasIndex(x => new { x.FromWarehouseId, x.MaterialId });
+            entity.HasIndex(x => new { x.ToSiteId, x.MaterialId });
+            entity.HasIndex(x => new { x.ToWarehouseId, x.MaterialId });
+            entity.HasIndex(x => x.MaterialId);
+            entity.HasIndex(x => x.DispatchedByUserId);
+            entity.HasOne(x => x.FromSite).WithMany()
+                .HasForeignKey(x => x.FromSiteId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.FromWarehouse).WithMany()
+                .HasForeignKey(x => x.FromWarehouseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.ToSite).WithMany()
+                .HasForeignKey(x => x.ToSiteId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.ToWarehouse).WithMany()
+                .HasForeignKey(x => x.ToWarehouseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Material).WithMany()
+                .HasForeignKey(x => x.MaterialId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.DispatchedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<MaterialTransferEvent>(entity =>
+        {
+            entity.ToTable("MaterialTransferEvents", table =>
+            {
+                table.HasCheckConstraint("CK_MaterialTransferEvents_Kind", "[Kind] IN ('Received','Shortage','Damage')");
+                table.HasCheckConstraint("CK_MaterialTransferEvents_QuantityValue", "CAST([Quantity] AS decimal(18,3)) > 0 AND CAST([Value] AS decimal(18,2)) >= 0");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Quantity).HasPrecision(18, 3);
+            entity.Property(x => x.Value).HasPrecision(18, 2);
+            entity.Property(x => x.Remarks).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.PostedUtc).HasColumnType("datetime2");
+            entity.HasIndex(x => x.RequestId).IsUnique();
+            entity.HasIndex(x => x.TransferId);
+            entity.HasIndex(x => x.PostedByUserId);
+            entity.HasOne(x => x.Transfer).WithMany(x => x.Events)
+                .HasForeignKey(x => x.TransferId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<AppUser>().WithMany()
                 .HasForeignKey(x => x.PostedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
