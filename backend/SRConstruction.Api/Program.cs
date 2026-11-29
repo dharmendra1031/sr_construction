@@ -12,6 +12,7 @@ using SRConstruction.Api.Services;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddProblemDetails();
 
 

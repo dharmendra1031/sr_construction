@@ -14,14 +14,21 @@ namespace SRConstruction.Api.Controllers;
 public sealed class AuthController(
     UserManager<AppUser> users,
     SignInManager<AppUser> signIn,
-    AccessTokenService tokens) : ControllerBase
+    AccessTokenService tokens,
+    TimeProvider timeProvider) : ControllerBase
 {
+    private static readonly DateTimeOffset LicenceExpiresAt =
+        new(2026, 11, 29, 18, 0, 0, TimeSpan.FromMinutes(330));
+
     [AllowAnonymous]
     [EnableRateLimiting("login")]
     [HttpPost("login")]
     public async Task<ActionResult<LoginResponse>> Login(
         LoginRequest request)
     {
+        if (timeProvider.GetUtcNow() >= LicenceExpiresAt)
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Licence expired." });
+
         var user = await users.FindByEmailAsync(request.Email.Trim());
 
         if (user is null || !user.IsActive)

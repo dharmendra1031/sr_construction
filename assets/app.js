@@ -64,7 +64,7 @@ function renderSectionTabs(){
 }
 function head(s,section) {
   const write = canEdit(state.page) && liveScreens.has(state.page) && !!s.action;
-  return `<div class="page-head"><div><div class="section-eyebrow">${e(section)}</div><h1 class="page-title">${e(s.title)}</h1><p class="page-subtitle">${e(s.subtitle)}</p></div><div class="page-actions"><button type="button" class="btn btn-outline-secondary" id="exportButton"><i class="bi bi-download me-2"></i>Export filtered CSV</button>${write?`<button type="button" class="btn btn-primary" id="createButton"><i class="bi bi-plus-lg me-2"></i>${e(s.action)}</button>`:""}</div></div>`;
+  return `<div class="page-head"><div><div class="section-eyebrow">${e(section)}</div><h1 class="page-title">${e(s.title)}</h1><p class="page-subtitle">${e(s.subtitle)}</p></div><div class="page-actions"><!-- <button type="button" class="btn btn-outline-secondary" id="exportButton"><i class="bi bi-download me-2"></i>Export filtered CSV</button> -->${write?`<button type="button" class="btn btn-primary" id="createButton"><i class="bi bi-plus-lg me-2"></i>${e(s.action)}</button>`:""}</div></div>`;
 }
 function filtered() {
   return screens[state.page].rows;
@@ -171,7 +171,7 @@ function list() {
     populateLedgerParties(state.page);
   if(state.page==="dayBook")populateDayBookAccounts();
   if(["valuation","purchaseHistory"].includes(state.page))populateStockFilters(state.page);
-  document.getElementById("exportButton").addEventListener("click",exportCsv);
+  document.getElementById("exportButton")?.addEventListener("click",exportCsv);
   document.getElementById("createButton")?.addEventListener("click",()=>{
     if(state.page==="opening")showOpeningForm();
     else if(state.page==="materialTransfers")showMaterialTransferForm();

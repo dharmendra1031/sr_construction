@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using SRConstruction.Api.Contracts;
 using SRConstruction.Api.Entities;
 using Xunit;
@@ -60,6 +62,25 @@ public sealed class AuthenticationApiTests : IClassFixture<ConstructionApiFactor
         Assert.True(login.User.Id > 0);
         Assert.Equal(UserRoles.Admin, login.User.Role);
         Assert.False(string.IsNullOrWhiteSpace(login.AccessToken));
+    }
+
+    [Fact]
+    public async Task Login_AtLicenceExpiry_ReturnsForbidden()
+    {
+        using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.Replace(ServiceDescriptor.Singleton<TimeProvider>(new FixedTimeProvider(
+                new DateTimeOffset(2026, 11, 29, 12, 30, 0, TimeSpan.Zero))))));
+        using var client = factory.CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest
+        {
+            Email = ConstructionApiFactory.AdminEmail,
+            Password = ConstructionApiFactory.TestPassword
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>();
+        Assert.NotNull(body);
+        Assert.Equal("Licence expired.", body["message"]);
     }
 
     [Fact]

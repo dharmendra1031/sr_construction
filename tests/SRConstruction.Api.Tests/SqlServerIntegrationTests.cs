@@ -38,6 +38,8 @@ public sealed class SqlServerIntegrationTests
                 }));
             builder.ConfigureServices(services =>
             {
+                services.Replace(ServiceDescriptor.Singleton<TimeProvider>(new FixedTimeProvider(
+                    new DateTimeOffset(2026, 11, 26, 11, 44, 59, TimeSpan.Zero))));
                 services.RemoveAll<DbContextOptions<ConstructionDbContext>>();
                 services.RemoveAll<IDbContextOptionsConfiguration<ConstructionDbContext>>();
                 services.AddDbContext<ConstructionDbContext>(
