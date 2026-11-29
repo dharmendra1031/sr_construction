@@ -9,7 +9,13 @@ test("actual invoice/site labels are mapped without fictitious project names",()
   assert.match(data,/\["invoice","Purchase invoice"\]/);
   assert.match(data,/\["site","Site"\]/);
   assert.match(contract,/invoice: item\.invoiceNumber/);
-  assert.match(contract,/site: item\.siteName/);
+  const context=vm.createContext({window:{}});
+  vm.runInContext(contract,context);
+  const api=context.window.SR_API_CONTRACT;
+  const record={id:1,postedUtc:"2026-11-29T10:00:00Z",siteName:"Site A",invoiceNumber:"INV-1"};
+  const map=item=>api.mapList("purchaseReturns",{items:[item],total:1,page:1,pageSize:20}).items[0];
+  assert.equal(map(record).site,"Site A");
+  assert.equal(map({...record,siteName:null,warehouseId:7,warehouseName:"Main Godown"}).site,"Warehouse / Main Godown");
 });
 test("valuation exposes existing material reorder threshold and source IDs",()=>{
   const c=read("assets/api-contract.js");
