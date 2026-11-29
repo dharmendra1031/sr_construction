@@ -59,3 +59,9 @@ StoreKeeper can assign active classifications/units when creating materials.
 - **13 Sales Return:** For construction sales, the existing sales credit note is the return/credit adjustment mechanism. It must clearly reverse part of an issued bill, prevent more credit than the unpaid balance, show the correction in sales history/customer ledger/outstanding and keep taxes, if posted, as separately verified adjustments. No stock receipt is implied by a construction-service credit note.
 
 The frozen scope prevails over older phase notes in `docs/requirements.md` and historical descriptions in the README, which may describe earlier incomplete snapshots.
+
+## Feature freeze — 29 November 2026
+
+The existing warehouse, stock location and material transfer implementation is retained as an approved extension. Do not expand its feature set now. Surplus material sales, PO/GRN, BOQ, payroll, subcontractor management and licensing are deferred. Keep GST/TDS and bank reconciliation hidden; do not remove existing data or introduce a parallel sales/accounting workflow.
+
+Only fixes to existing workflows, code simplification, security, calculation accuracy, printing, deployment and verification are in scope. All work stays on development. Record actual test results; a pushed commit alone is not acceptance. Latest full backend/SQL Server and browser CI is failing as of this freeze. Resolve the CI execution blocker and run the existing tests before claiming production readiness.

@@ -127,3 +127,28 @@ test("validation API preserves per-field error information", async () => {
     return true;
   });
 });
+
+test("master lookups share bounded pagination with report reads",async()=>{
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  const pagination=app.slice(app.indexOf("async function fetchEveryFilteredRow("),app.indexOf("function reportSnapshot("));
+  const options=app.slice(app.indexOf("async function loadActiveOptions("),app.indexOf("function newTransferRequestId()"));
+  const api={list:async()=>({items:[],total:1,page:1,pageSize:100})};
+  const state={user:{role:"Admin"},page:"purchase"};
+  const load=new Function("api","state",pagination+options+"return loadActiveOptions;")(api,state);
+  await assert.rejects(load("items"),/response is invalid/);
+  const calls=[];
+  api.list=async(screen,params)=>{
+    calls.push(params);
+    return {items:params.page===1?Array.from({length:100},(_,id)=>({id})): [{id:100}],
+      total:101,page:params.page,pageSize:100};
+  };
+  const rows=await load("items");
+  assert.equal(rows.length,101);
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].active,true);
+  assert.equal(calls[1].page,2);
+  api.list=async()=>({items:[{id:1}],total:1,page:2,pageSize:100});
+  await assert.rejects(load("items"),/response is invalid/);
+  api.list=async()=>{state.page="sales";return {items:[],total:0,page:1,pageSize:100};};
+  await assert.rejects(load("items"),/Loading cancelled/);
+});

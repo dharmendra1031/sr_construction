@@ -740,21 +740,23 @@ function showForm(s,row=null) {
   }
   document.getElementById("recordDrawer").addEventListener("shown.bs.offcanvas",()=>form.querySelector("input,select")?.focus(),{once:true});
 }
-async function fetchEveryFilteredRow(page, params, stillCurrent) {
+async function fetchEveryFilteredRow(page, params, stillCurrent, mapRows=true) {
   const rows=[];
   let total=null, pageNo=1;
   do {
-    if(!stillCurrent())throw new Error("Filters or screen changed. Export/total cancelled.");
-    const response=contract.mapList(page,await api.list(page,{...params,page:pageNo,pageSize:100}));
-    if(!stillCurrent())throw new Error("Filters or screen changed. Export/total cancelled.");
-    if(response.page!==pageNo || response.pageSize!==100 ||
-       (total!==null && response.total!==total) ||
+    if(!stillCurrent())throw new Error("Screen or filters changed. Loading cancelled.");
+    const raw=await api.list(page,{...params,page:pageNo,pageSize:100});
+    if(!stillCurrent())throw new Error("Screen or filters changed. Loading cancelled.");
+    const response=mapRows?contract.mapList(page,raw):raw;
+    if(!Array.isArray(response?.items) || !Number.isSafeInteger(response.total) || response.total<0 ||
+       response.page!==pageNo || response.pageSize!==100 ||
+       response.items.length>100 || (total!==null && response.total!==total) ||
        (response.items.length===0 && response.total>rows.length))
-      throw new Error("Report changed while loading. Retry for an accurate result.");
+      throw new Error("Records changed while loading or response is invalid. Please retry.");
     if(total===null)total=response.total;
     rows.push(...response.items);
     if(rows.length>total)
-      throw new Error("Report changed while loading. Retry for an accurate result.");
+      throw new Error("Records changed while loading. Please retry.");
     pageNo++;
   } while(rows.length<total);
   return rows;
@@ -1099,19 +1101,10 @@ document.getElementById("logoutButton").addEventListener("click",async()=>{
   finally{showLogin();}
 });
 async function loadActiveOptions(screen, params={}, includeInactive=false) {
-  const items=[];
-  let page=1, total=0;
-  do {
-    const response=await api.list(screen,{...params,...(includeInactive?{}:{active:true}),page,pageSize:100});
-    if(!Array.isArray(response?.items)||!Number.isInteger(response.total))
-      throw new Error("Invalid master list response.");
-    items.push(...response.items);
-    total=response.total;
-    page++;
-  } while(items.length<total);
-  return items;
+  const user=state.user, page=state.page;
+  return fetchEveryFilteredRow(screen,{...params,...(includeInactive?{}:{active:true})},
+    ()=>state.user===user&&state.page===page,false);
 }
-
 
 function newTransferRequestId(){
   if(crypto.randomUUID)return crypto.randomUUID();
