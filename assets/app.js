@@ -1264,7 +1264,41 @@ async function showPurchaseDraftForm() {
       if(lines.children.length>=50)return;
       const row=document.createElement("div");
       row.className="purchase-line border rounded p-2 mb-2";
-      row.innerHTML=`<div class="invoice-line-grid purchase-grid"><label class="invoice-line-material"><span class="form-label">Material</span><select class="form-select" name="lineMaterialId" required>${materialOptions}</select></label><label><span class="form-label purchase-qty-label">Qty</span><input type="number" class="form-control" name="lineQuantity" min="0.001" max="1000000" step="0.001" required></label><label><span class="form-label">Rate (₹)</span><input type="number" class="form-control" name="lineUnitPrice" min="0" max="1000000" step="0.01" required></label><div class="invoice-line-amount"><span class="form-label">Amount</span><output class="purchase-line-total" aria-live="polite">₹0.00</output></div><button type="button" class="btn btn-outline-secondary btn-sm remove-purchase-line invoice-line-remove" aria-label="Remove material line">×</button></div>`;
+      row.innerHTML=`<div class="invoice-line-grid purchase-grid"><label class="invoice-line-material"><span class="form-label">Material</span><select class="form-select" name="lineMaterialId" required>${materialOptions}</select></label><label><span class="form-label purchase-qty-label">Qty</span><input type="number" class="form-control" name="lineQuantity" min="0.001" max="1000000" step="0.001" required></label><label><span class="form-label">Rate (₹)</span><input type="number" class="form-control" name="lineUnitPrice" min="0" max="1000000" step="0.01" required></label><div class="invoice-line-amount"><span class="form-label">Amount</span><output class="purchase-line-total" aria-live="polite">₹0.00</output></div><button type="button" class="btn btn-outline-secondary btn-sm remove-purchase-line invoice-line-remove" aria-label="Remove material line">×</button></div><div class="d-flex align-items-start gap-2 mt-1"><button type="button" class="btn btn-sm btn-outline-secondary purchase-stock-check" disabled>Check stock</button><div class="small text-secondary purchase-stock-result" role="status" aria-live="polite"></div></div>`;
+      const materialInput=row.querySelector('[name="lineMaterialId"]');
+      const check=row.querySelector(".purchase-stock-check");
+      const result=row.querySelector(".purchase-stock-result");
+      let stockVersion=0;
+      materialInput.addEventListener("change",()=>{
+        stockVersion++;
+        check.disabled=!materialInput.value;
+        result.textContent="";
+      });
+      check.addEventListener("click",async ()=>{
+        const materialId=Number(materialInput.value);
+        if(!materialId)return;
+        const version=++stockVersion,user=state.user;
+        const stillCurrent=()=>version===stockVersion&&state.page==="purchase"&&
+          state.user===user&&formRequestVersion===formVersion&&row.isConnected&&
+          Number(materialInput.value)===materialId;
+        check.disabled=true;result.textContent="Checking all site balances…";
+        try{
+          const balances=await fetchEveryFilteredRow("valuation",{materialId},stillCurrent);
+          if(!stillCurrent())return;
+          const positive=balances.filter(item=>Number(item.qty)>0);
+          if(!positive.length){
+            result.textContent="No positive recorded stock at any site.";
+            return;
+          }
+          result.textContent=positive.map(item=>item.project+": "+
+            number.format(item.qty)+" "+item.unit).join(" · ")+
+            ". Verify stock availability before ordering; no stock is reserved.";
+        }catch(error){
+          if(stillCurrent())result.textContent=error.message;
+        }finally{
+          if(stillCurrent())check.disabled=false;
+        }
+      });
       lines.appendChild(row);
       fields.querySelector("#addPurchaseLine").disabled=lines.children.length>=50;
       updateDraftTotal();

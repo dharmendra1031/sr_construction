@@ -170,3 +170,16 @@ test("purchase and valuation labels reflect posted receipts and returns",()=>{
   assert.match(screens.purchase.subtitle,/returns and outstanding/i);
   assert.match(screens.valuation.subtitle,/receipts, returns, issues and adjustments/i);
 });
+
+
+test("purchase material stock check reuses paginated live balances without posting",()=>{
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  assert.doesNotThrow(()=>new vm.Script(app));
+  const purchase=app.slice(app.indexOf("async function showPurchaseDraftForm()"),app.indexOf("function showSupplierPaymentReversalForm"));
+  assert.match(purchase,/purchase-stock-check/);
+  assert.match(purchase,/fetchEveryFilteredRow\("valuation",\{materialId\},stillCurrent\)/);
+  assert.match(purchase,/balances.filter\(item=>Number\(item.qty\)>0\)/);
+  assert.match(purchase,/formRequestVersion===formVersion&&row.isConnected/);
+  assert.match(purchase,/no stock is reserved/);
+  assert.doesNotMatch(purchase,/api\.save\("valuation"/);
+});
