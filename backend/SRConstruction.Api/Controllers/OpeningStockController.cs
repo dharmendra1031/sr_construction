@@ -107,11 +107,11 @@ public sealed class OpeningStockController(
                      x.MaterialId == request.MaterialId, cancellationToken))
             return Conflict("Opening stock already posted for this location and material.");
 
-        if (request.SiteId.HasValue && (await db.PurchaseInvoiceLines.AnyAsync(
-                x => x.PurchaseInvoice.SiteId == request.SiteId &&
+        if (await db.PurchaseInvoiceLines.AnyAsync(
+                x => x.PurchaseInvoice.SiteId == request.SiteId && x.PurchaseInvoice.WarehouseId == request.WarehouseId &&
                      x.MaterialId == request.MaterialId &&
                      x.PurchaseInvoice.Receipt != null, cancellationToken) ||
-            await db.StockMovements.AnyAsync(
+            (request.SiteId.HasValue && await db.StockMovements.AnyAsync(
                 x => x.SiteId == request.SiteId &&
                      x.MaterialId == request.MaterialId, cancellationToken)))
             return Conflict("Opening stock cannot be posted after site stock movements.");

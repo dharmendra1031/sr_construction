@@ -8,7 +8,10 @@ public sealed class PurchaseInvoiceDraftRequest
     public int SupplierId { get; set; }
 
     [Range(1, int.MaxValue)]
-    public int SiteId { get; set; }
+    public int? SiteId { get; set; }
+
+    [Range(1, int.MaxValue)]
+    public int? WarehouseId { get; set; }
 
     [Required, MaxLength(60)]
     public string InvoiceNumber { get; set; } = "";
@@ -41,12 +44,12 @@ public sealed record PurchaseInvoiceLineResponse(
 
 public sealed record PurchaseInvoiceResponse(
     int Id, int SupplierId, string SupplierName,
-    int SiteId, string SiteName, int ProjectId, string ProjectName,
+    int? SiteId, string? SiteName, int? ProjectId, string? ProjectName,
     string InvoiceNumber, DateOnly InvoiceDate, string Notes,
     string Status, decimal Amount, DateTime CreatedUtc,
     IReadOnlyList<PurchaseInvoiceLineResponse> Lines, decimal? Outstanding,
-    decimal ReturnedAmount);
+    decimal ReturnedAmount, int? WarehouseId = null, string? WarehouseName = null);
 
 public sealed record PurchaseReceiptResponse(
-    int Id, int PurchaseInvoiceId, int SiteId, string InvoiceNumber,
-    DateTime ReceivedUtc, decimal Amount);
+    int Id, int PurchaseInvoiceId, int? SiteId, string InvoiceNumber,
+    DateTime ReceivedUtc, decimal Amount, int? WarehouseId = null);

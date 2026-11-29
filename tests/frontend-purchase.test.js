@@ -183,3 +183,12 @@ test("purchase material stock check reuses paginated live balances without posti
   assert.match(purchase,/no stock is reserved/);
   assert.doesNotMatch(purchase,/api\.save\("valuation"/);
 });
+
+test("warehouse purchase uses warehouse ID and displays destination",()=>{
+  const payload=contract.createRequest("purchase",{supplierId:"3",siteId:"warehouse:7",invoiceNumber:"WH-1",invoiceDate:"2026-11-29",notes:"",lines:[{materialId:"11",quantity:"10",unitPrice:"100"}]});
+  assert.equal(payload.warehouseId,7);
+  assert.ok(!Object.hasOwn(payload,"siteId"));
+  const row=contract.mapList("purchase",{items:[{id:1,warehouseId:7,warehouseName:"Godown",lines:[],status:"Draft"}],total:1,page:1,pageSize:20}).items[0];
+  assert.equal(row.project,"Warehouse / Godown");
+  assert.equal(row.warehouseId,7);
+});

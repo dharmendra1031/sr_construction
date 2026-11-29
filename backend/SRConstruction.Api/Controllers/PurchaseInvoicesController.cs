@@ -17,13 +17,14 @@ public sealed class PurchaseInvoicesController(
 {
     [HttpGet]
     public async Task<ActionResult<PagedResult<PurchaseInvoiceResponse>>> List(
-        [FromQuery] int? supplierId, [FromQuery] int? siteId,
+        [FromQuery] int? supplierId, [FromQuery] int? siteId, [FromQuery] int? warehouseId,
         [FromQuery] int? projectId, [FromQuery] string? search, [FromQuery] string? status,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
         if (page < 1 || pageSize is < 1 or > 100 ||
-            supplierId is <= 0 || siteId is <= 0 || projectId is <= 0 ||
+            supplierId is <= 0 || siteId is <= 0 || projectId is <= 0 || warehouseId is <= 0 ||
+            (warehouseId.HasValue && (siteId.HasValue || projectId.HasValue)) ||
             (status is not null && status is not ("Draft" or "Received")))
             return BadRequest("Invalid filter or pagination.");
 
@@ -35,7 +36,8 @@ public sealed class PurchaseInvoicesController(
         if (siteId.HasValue)
             query = query.Where(x => x.SiteId == siteId.Value);
         if (projectId.HasValue)
-            query = query.Where(x => x.Site.ProjectId == projectId.Value);
+            query = query.Where(x => x.Site != null && x.Site.ProjectId == projectId.Value);
+        if (warehouseId.HasValue) query = query.Where(x => x.WarehouseId == warehouseId.Value);
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -84,13 +86,27 @@ public sealed class PurchaseInvoicesController(
         if (!supplier.IsActive)
             return Conflict("Supplier must be active.");
 
-        var site = await db.Sites.AsNoTracking()
-            .Include(x => x.Project)
-            .FirstOrDefaultAsync(x => x.Id == request.SiteId, cancellationToken);
-        if (site is null)
-            return BadRequest("Site does not exist.");
-        if (!site.IsActive || !site.Project.IsActive)
-            return Conflict("Site and project must be active.");
+        if (request.SiteId.HasValue == request.WarehouseId.HasValue)
+            return BadRequest("Select exactly one site or warehouse.");
+        if (request.Lines.Any(x => decimal.Round(x.Quantity, 3) != x.Quantity ||
+            decimal.Round(x.UnitPrice, 2) != x.UnitPrice))
+            return BadRequest("Invalid quantity or unit price precision.");
+        Site? site = null;
+        Warehouse? warehouse = null;
+        if (request.SiteId is int siteId)
+        {
+            site = await db.Sites.AsNoTracking().Include(x => x.Project)
+                .FirstOrDefaultAsync(x => x.Id == siteId, cancellationToken);
+            if (site is null) return BadRequest("Site does not exist.");
+            if (!site.IsActive || !site.Project.IsActive) return Conflict("Site and project must be active.");
+        }
+        else if (request.WarehouseId is int warehouseId)
+        {
+            warehouse = await db.Warehouses.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == warehouseId, cancellationToken);
+            if (warehouse is null) return BadRequest("Warehouse does not exist.");
+            if (!warehouse.IsActive) return Conflict("Warehouse must be active.");
+        }
 
         var materials = await db.Materials.AsNoTracking()
             .Where(x => materialIds.Contains(x.Id)).ToListAsync(cancellationToken);
@@ -114,6 +130,7 @@ public sealed class PurchaseInvoicesController(
         {
             SupplierId = request.SupplierId,
             SiteId = request.SiteId,
+            WarehouseId = request.WarehouseId,
             InvoiceNumber = number,
             InvoiceDate = request.InvoiceDate,
             Notes = request.Notes?.Trim() ?? "",
@@ -141,6 +158,7 @@ public sealed class PurchaseInvoicesController(
 
         invoice.Supplier = supplier;
         invoice.Site = site;
+        invoice.Warehouse = warehouse;
         foreach (var line in invoice.Lines)
             line.Material = materialById[line.MaterialId];
 
@@ -167,14 +185,14 @@ public sealed class PurchaseInvoicesController(
             return NotFound();
         if (invoice.Receipt is not null)
             return Conflict("This purchase invoice has already been received.");
-        if (!invoice.Supplier.IsActive || !invoice.Site.IsActive ||
-            !invoice.Site.Project.IsActive ||
+        if (!invoice.Supplier.IsActive ||
+            !(invoice.Site is { IsActive: true } && invoice.Site.Project.IsActive || invoice.Warehouse is { IsActive: true }) ||
             invoice.Lines.Any(x => !x.Material.IsActive || x.Unit != x.Material.Unit))
-            return Conflict("Supplier, site, project and material units must be active and unchanged.");
+            return Conflict("Supplier, stock location and material units must be active and unchanged.");
 
         // Lock in consistent order to avoid deadlocks across overlapping receipts.
         foreach (var materialId in invoice.Lines.Select(x => x.MaterialId).OrderBy(x => x))
-            await stock.LockStockAsync(invoice.SiteId, materialId, cancellationToken);
+            await stock.LockLocationAsync(invoice.SiteId, invoice.WarehouseId, materialId, cancellationToken);
 
         var receipt = new PurchaseReceipt
         {
@@ -197,7 +215,7 @@ public sealed class PurchaseInvoicesController(
         return CreatedAtAction(nameof(GetReceipt), new { id = receipt.Id },
             new PurchaseReceiptResponse(
                 receipt.Id, invoice.Id, invoice.SiteId, invoice.InvoiceNumber,
-                receipt.ReceivedUtc, Total(invoice)));
+                receipt.ReceivedUtc, Total(invoice), invoice.WarehouseId));
     }
 
     [HttpGet("receipts/{id:int}")]
@@ -209,7 +227,7 @@ public sealed class PurchaseInvoicesController(
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         return receipt is null ? NotFound() : Ok(new PurchaseReceiptResponse(
             receipt.Id, receipt.PurchaseInvoiceId, receipt.Invoice.SiteId,
-            receipt.Invoice.InvoiceNumber, receipt.ReceivedUtc, Total(receipt.Invoice)));
+            receipt.Invoice.InvoiceNumber, receipt.ReceivedUtc, Total(receipt.Invoice), receipt.Invoice.WarehouseId));
     }
 
     private static decimal Total(PurchaseInvoice invoice) =>
@@ -223,7 +241,8 @@ public sealed class PurchaseInvoicesController(
             .Include(x => x.Receipt)
             .Include(x => x.Withholding)
             .Include(x => x.Supplier)
-            .Include(x => x.Site).ThenInclude(x => x.Project)
+            .Include(x => x.Site).ThenInclude(x => x!.Project)
+            .Include(x => x.Warehouse)
             .Include(x => x.Lines).ThenInclude(x => x.Material);
 
     private static PurchaseInvoiceResponse Map(PurchaseInvoice invoice)
@@ -240,8 +259,8 @@ public sealed class PurchaseInvoicesController(
         var returnedAmount = invoice.Lines.Sum(x => x.Returns.Sum(r => r.Amount));
         return new PurchaseInvoiceResponse(
             invoice.Id, invoice.SupplierId, invoice.Supplier.Name,
-            invoice.SiteId, invoice.Site.Name, invoice.Site.ProjectId,
-            invoice.Site.Project.Name, invoice.InvoiceNumber,
+            invoice.SiteId, invoice.Site?.Name, invoice.Site?.ProjectId,
+            invoice.Site?.Project.Name, invoice.InvoiceNumber,
             invoice.InvoiceDate, invoice.Notes,
             invoice.Receipt is null ? "Draft" : "Received",
             lines.Sum(x => x.Amount), invoice.CreatedUtc, lines,
@@ -249,6 +268,6 @@ public sealed class PurchaseInvoicesController(
                 lines.Sum(x => x.Amount) - returnedAmount -
                     invoice.Payments.Where(x => x.Reversal == null).Sum(x => x.Amount) -
                     (invoice.Withholding?.Amount ?? 0m),
-            returnedAmount);
+            returnedAmount, invoice.WarehouseId, invoice.Warehouse?.Name);
     }
 }

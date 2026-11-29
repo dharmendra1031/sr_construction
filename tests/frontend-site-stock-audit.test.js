@@ -82,7 +82,8 @@ test("accounts and supplier statements can reach existing source registers",()=>
 test("supplier return checks physical site availability before allowing posting",()=>{
   const app=read("assets/app.js");
   assert.match(app,/stockQty=Math\.max\(0,Number\(response\.items\?\.\[0\]\?\.quantity\?\?0\)\)/);
-  assert.match(app,/siteId:invoice\.siteId,materialId:line\.materialId,page:1,pageSize:1/);
+  assert.match(app,/warehouseId:invoice\.warehouseId/);
+  assert.match(app,/siteId:invoice\.siteId\}/);
   assert.match(app,/Maximum return now:/);
   assert.doesNotThrow(()=>new vm.Script(app));
 });

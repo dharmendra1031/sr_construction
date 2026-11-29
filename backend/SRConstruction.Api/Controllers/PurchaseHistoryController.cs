@@ -15,7 +15,7 @@ public sealed class PurchaseHistoryController(ConstructionDbContext db) : Contro
     [HttpGet]
     public async Task<ActionResult<PagedResult<PurchaseHistoryResponse>>> List(
         [FromQuery] int? supplierId, [FromQuery] int? projectId,
-        [FromQuery] int? siteId, [FromQuery] int? materialId,
+        [FromQuery] int? siteId, [FromQuery] int? materialId, [FromQuery] int? warehouseId,
         [FromQuery] DateOnly? fromDate, [FromQuery] DateOnly? toDate,
         [FromQuery] string? search, [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
@@ -23,7 +23,8 @@ public sealed class PurchaseHistoryController(ConstructionDbContext db) : Contro
     {
         if (page < 1 || pageSize is < 1 or > 100 ||
             supplierId is <= 0 || projectId is <= 0 ||
-            siteId is <= 0 || materialId is <= 0 ||
+            siteId is <= 0 || materialId is <= 0 || warehouseId is <= 0 ||
+            (warehouseId.HasValue && (siteId.HasValue || projectId.HasValue)) ||
             (fromDate.HasValue && toDate.HasValue && fromDate > toDate))
             return BadRequest("Invalid history filter or pagination.");
 
@@ -34,9 +35,10 @@ public sealed class PurchaseHistoryController(ConstructionDbContext db) : Contro
         if (supplierId.HasValue)
             query = query.Where(x => x.PurchaseInvoice.SupplierId == supplierId.Value);
         if (projectId.HasValue)
-            query = query.Where(x => x.PurchaseInvoice.Site.ProjectId == projectId.Value);
+            query = query.Where(x => x.PurchaseInvoice.Site != null && x.PurchaseInvoice.Site.ProjectId == projectId.Value);
         if (siteId.HasValue)
             query = query.Where(x => x.PurchaseInvoice.SiteId == siteId.Value);
+        if (warehouseId.HasValue) query = query.Where(x => x.PurchaseInvoice.WarehouseId == warehouseId.Value);
         if (materialId.HasValue)
             query = query.Where(x => x.MaterialId == materialId.Value);
         if (fromDate.HasValue)
@@ -57,7 +59,8 @@ public sealed class PurchaseHistoryController(ConstructionDbContext db) : Contro
             .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Receipt)
             .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Supplier)
             .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Site)
-                .ThenInclude(x => x.Project)
+                .ThenInclude(x => x!.Project)
+            .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Warehouse)
             .Include(x => x.Material)
             .Include(x => x.Returns)
             .OrderByDescending(x => x.PurchaseInvoice.InvoiceDate)
@@ -80,12 +83,12 @@ public sealed class PurchaseHistoryController(ConstructionDbContext db) : Contro
             line.Id, invoice.Id, invoice.InvoiceNumber, invoice.InvoiceDate,
             invoice.Receipt!.ReceivedUtc,
             invoice.SupplierId, invoice.Supplier.Name,
-            invoice.SiteId, invoice.Site.Name, invoice.Site.ProjectId,
-            invoice.Site.Project.Name,
+            invoice.SiteId, invoice.Site?.Name, invoice.Site?.ProjectId,
+            invoice.Site?.Project.Name,
             line.MaterialId, line.Material.Code, line.Material.Name,
             line.Unit, line.Quantity,
             line.Returns.Sum(x => x.Quantity),
             line.Quantity - line.Returns.Sum(x => x.Quantity),
-            line.UnitPrice, gross, returned, gross - returned);
+            line.UnitPrice, gross, returned, gross - returned, invoice.WarehouseId, invoice.Warehouse?.Name);
     }
 }

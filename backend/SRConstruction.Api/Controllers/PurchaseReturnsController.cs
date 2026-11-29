@@ -17,12 +17,12 @@ public sealed class PurchaseReturnsController(
 {
     [HttpGet]
     public async Task<ActionResult<PagedResult<PurchaseReturnResponse>>> List(
-        [FromQuery] int? purchaseInvoiceId, [FromQuery] int? siteId,
+        [FromQuery] int? purchaseInvoiceId, [FromQuery] int? siteId, [FromQuery] int? warehouseId,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
         if (page < 1 || pageSize is < 1 or > 100 ||
-            purchaseInvoiceId is <= 0 || siteId is <= 0)
+            purchaseInvoiceId is <= 0 || siteId is <= 0 || warehouseId is <= 0 || (siteId.HasValue && warehouseId.HasValue))
             return BadRequest("Invalid filters or pagination.");
 
         var query = db.PurchaseReturns.AsNoTracking();
@@ -33,6 +33,7 @@ public sealed class PurchaseReturnsController(
             query = query.Where(x =>
                 x.Line.PurchaseInvoice.SiteId == siteId.Value);
 
+        if (warehouseId.HasValue) query = query.Where(x => x.Line.PurchaseInvoice.WarehouseId == warehouseId.Value);
         var total = await query.CountAsync(cancellationToken);
         var returns = await WithDetails(query).OrderByDescending(x => x.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
@@ -79,6 +80,7 @@ public sealed class PurchaseReturnsController(
             .Include(x => x.Receipt)
             .Include(x => x.Supplier)
             .Include(x => x.Site)
+            .Include(x => x.Warehouse)
             .Include(x => x.Lines).ThenInclude(x => x.Material)
             .Include(x => x.Lines).ThenInclude(x => x.Returns)
             .Include(x => x.Payments).ThenInclude(x => x.Reversal)
@@ -99,14 +101,13 @@ public sealed class PurchaseReturnsController(
         if (request.Quantity > remainingQty)
             return Conflict("Return quantity exceeds unreturned invoice quantity.");
 
-        var (site, material, available) =
-            await stock.ReadBalanceForUpdateAsync(invoice.SiteId,
-                line.MaterialId, cancellationToken)
-            ?? throw new InvalidOperationException(
-                "Received material must have a stock position.");
-
-        if (available < request.Quantity)
-            return Conflict("Insufficient site stock to return this material.");
+        await stock.LockLocationAsync(invoice.SiteId, invoice.WarehouseId, line.MaterialId, cancellationToken);
+        var balances = await stock.ReadBalancesAsync(
+            invoice.SiteId is int sid ? [sid] : [], [line.MaterialId], cancellationToken,
+            invoice.WarehouseId is int wid ? [wid] : []);
+        if (!balances.TryGetValue((invoice.SiteId, invoice.WarehouseId, line.MaterialId), out var position) ||
+            position.Quantity < request.Quantity)
+            return Conflict("Insufficient stock at the original purchase location.");
 
         var lineAmount = Money(line.Quantity * line.UnitPrice);
         var priorAmount = line.Returns.Sum(x => x.Amount);
@@ -152,7 +153,8 @@ public sealed class PurchaseReturnsController(
             .Include(x => x.Line).ThenInclude(x => x.PurchaseInvoice)
             .ThenInclude(x => x.Supplier)
             .Include(x => x.Line).ThenInclude(x => x.PurchaseInvoice)
-            .ThenInclude(x => x.Site);
+            .ThenInclude(x => x.Site)
+            .Include(x => x.Line).ThenInclude(x => x.PurchaseInvoice).ThenInclude(x => x.Warehouse);
 
     private static PurchaseReturnResponse Map(PurchaseReturn item)
     {
@@ -161,8 +163,8 @@ public sealed class PurchaseReturnsController(
         return new PurchaseReturnResponse(
             item.Id, invoice.Id, line.Id, invoice.SupplierId,
             invoice.Supplier.Name, invoice.InvoiceNumber,
-            invoice.SiteId, invoice.Site.Name, line.MaterialId,
+            invoice.SiteId, invoice.Site?.Name, line.MaterialId,
             line.Material.Name, line.Unit, item.Quantity,
-            item.Amount, item.Reason, item.PostedUtc);
+            item.Amount, item.Reason, item.PostedUtc, invoice.WarehouseId, invoice.Warehouse?.Name);
     }
 }

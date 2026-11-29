@@ -93,7 +93,7 @@
       date: item.invoiceDate,
       supplier: item.supplierName,
       material: item.materialName + " (" + item.unit + ")",
-      project: item.projectName + " / " + item.siteName,
+      project: item.warehouseId ? "Warehouse / " + item.warehouseName : item.projectName + " / " + item.siteName,
       qty: item.netQuantity,
       returned: item.returnedQuantity,
       rate: item.unitPrice,
@@ -144,7 +144,7 @@
       number: item.invoiceNumber,
       date: item.invoiceDate,
       supplier: item.supplierName,
-      project: item.projectName + " / " + item.siteName,
+      project: item.warehouseId ? "Warehouse / " + item.warehouseName : item.projectName + " / " + item.siteName,
       material: item.lines.map(line => line.materialName).join(", "),
       amount: item.amount,
       balance: item.outstanding ?? null,
@@ -152,6 +152,7 @@
       lines: item.lines,
       notes: item.notes,
       siteId: item.siteId,
+      warehouseId: item.warehouseId,
       returnedAmount: item.returnedAmount ?? 0
     }),
     sales: item => ({
@@ -295,7 +296,7 @@
       number: "RET-" + String(item.id).padStart(6, "0"),
       date: new Date(item.postedUtc).toLocaleDateString("en-IN"),
       supplier: item.supplierName,
-      site: item.siteName,
+      site: item.warehouseId ? "Warehouse / " + item.warehouseName : item.siteName,
       reference: item.invoiceNumber,
       material: item.materialName,
       qty: item.quantity,
@@ -489,7 +490,7 @@
     }),
     purchase: fields => ({
       supplierId: Number(fields.supplierId),
-      siteId: Number(fields.siteId),
+      ...(String(fields.siteId).startsWith("warehouse:") ? { warehouseId: Number(fields.siteId.split(":")[1]) } : { siteId: Number(fields.siteId) }),
       invoiceNumber: fields.invoiceNumber.trim(),
       invoiceDate: fields.invoiceDate,
       notes: fields.notes.trim(),

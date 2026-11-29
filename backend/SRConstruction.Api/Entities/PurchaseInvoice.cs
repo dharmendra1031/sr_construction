@@ -4,7 +4,8 @@ public sealed class PurchaseInvoice
 {
     public int Id { get; set; }
     public int SupplierId { get; set; }
-    public int SiteId { get; set; }
+    public int? SiteId { get; set; }
+    public int? WarehouseId { get; set; }
     public string InvoiceNumber { get; set; } = "";
     public DateOnly InvoiceDate { get; set; }
     public string Notes { get; set; } = "";
@@ -14,7 +15,8 @@ public sealed class PurchaseInvoice
     public PurchaseReceipt? Receipt { get; set; }
     public SupplierTdsWithholding? Withholding { get; set; }
     public Supplier Supplier { get; set; } = null!;
-    public Site Site { get; set; } = null!;
+    public Site? Site { get; set; }
+    public Warehouse? Warehouse { get; set; }
     public List<PurchaseInvoiceLine> Lines { get; set; } = [];
     public List<PurchasePayment> Payments { get; set; } = [];
 }

@@ -547,13 +547,15 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .HasColumnType("nvarchar(60)");
             entity.Property<string>("Notes").IsRequired().HasMaxLength(500)
                 .HasColumnType("nvarchar(500)");
-            entity.Property<int>("SiteId").HasColumnType("int");
+            entity.Property<int?>("SiteId").HasColumnType("int");
+            entity.Property<int?>("WarehouseId").HasColumnType("int");
             entity.Property<int>("SupplierId").HasColumnType("int");
             entity.HasKey("Id");
             entity.HasIndex("CreatedByUserId");
             entity.HasIndex("SiteId");
+            entity.HasIndex("WarehouseId");
             entity.HasIndex("SupplierId", "InvoiceNumber").IsUnique();
-            entity.ToTable("PurchaseInvoices");
+            entity.ToTable("PurchaseInvoices", table => table.HasCheckConstraint("CK_PurchaseInvoices_Location", "([SiteId] IS NOT NULL AND [WarehouseId] IS NULL) OR ([SiteId] IS NULL AND [WarehouseId] IS NOT NULL)"));
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.PurchasePayment", entity =>
@@ -961,7 +963,10 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.HasOne("SRConstruction.Api.Entities.Site", "Site")
                 .WithMany().HasForeignKey("SiteId")
-                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne("SRConstruction.Api.Entities.Warehouse", "Warehouse")
+                .WithMany().HasForeignKey("WarehouseId").OnDelete(DeleteBehavior.Restrict);
+            entity.Navigation("Warehouse");
             entity.HasOne("SRConstruction.Api.Entities.Supplier", "Supplier")
                 .WithMany().HasForeignKey("SupplierId")
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();

@@ -206,7 +206,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
 
         modelBuilder.Entity<PurchaseInvoice>(entity =>
         {
-            entity.ToTable("PurchaseInvoices");
+            entity.ToTable("PurchaseInvoices", table => table.HasCheckConstraint("CK_PurchaseInvoices_Location", "([SiteId] IS NOT NULL AND [WarehouseId] IS NULL) OR ([SiteId] IS NULL AND [WarehouseId] IS NOT NULL)"));
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).ValueGeneratedOnAdd();
             entity.HasIndex(x => new { x.SupplierId, x.InvoiceNumber }).IsUnique();
@@ -218,6 +218,8 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .HasForeignKey(x => x.SupplierId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.Site).WithMany()
                 .HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Warehouse).WithMany()
+                .HasForeignKey(x => x.WarehouseId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<AppUser>().WithMany()
                 .HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
         });

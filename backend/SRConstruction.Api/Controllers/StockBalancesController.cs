@@ -32,7 +32,7 @@ public sealed class StockBalancesController(ConstructionDbContext db, StockPosti
         {
             openingQuery = openingQuery.Where(x => x.Site != null && x.Site.ProjectId == projectId.Value);
             receiptQuery = receiptQuery.Where(x =>
-                x.PurchaseInvoice.Site.ProjectId == projectId.Value);
+                x.PurchaseInvoice.Site != null && x.PurchaseInvoice.Site.ProjectId == projectId.Value);
         }
         if (siteId.HasValue)
         {
@@ -42,7 +42,7 @@ public sealed class StockBalancesController(ConstructionDbContext db, StockPosti
         if (warehouseId.HasValue)
         {
             openingQuery = openingQuery.Where(x => x.WarehouseId == warehouseId.Value);
-            receiptQuery = receiptQuery.Where(x => false);
+            receiptQuery = receiptQuery.Where(x => x.PurchaseInvoice.WarehouseId == warehouseId.Value);
         }
         if (materialId.HasValue)
         {
@@ -53,8 +53,8 @@ public sealed class StockBalancesController(ConstructionDbContext db, StockPosti
         var keys = openingQuery.Select(x => new { x.SiteId, x.WarehouseId, x.MaterialId })
             .Union(receiptQuery.Select(x => new
             {
-                SiteId = (int?)x.PurchaseInvoice.SiteId,
-                WarehouseId = (int?)null,
+                SiteId = x.PurchaseInvoice.SiteId,
+                WarehouseId = x.PurchaseInvoice.WarehouseId,
                 x.MaterialId
             }));
         var total = await keys.CountAsync(cancellationToken);

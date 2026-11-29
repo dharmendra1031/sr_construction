@@ -190,14 +190,14 @@ async function populateStockFilters(page){
   for(const input of [siteSelect,materialSelect,supplierSelect].filter(Boolean))input.disabled=true;
   try{
     const [sites,materials,suppliers]=await Promise.all([
-      page==="valuation"?loadActiveOptions("stockLocations",{},true):loadActiveOptions("sites",{},true),
+      loadActiveOptions("stockLocations",{},true),
       loadActiveOptions("items",{},true),
       page==="purchaseHistory"?loadActiveOptions("suppliers",{},true):Promise.resolve([])
     ]);
     if(state.page!==page||document.getElementById("stockSite")!==siteSelect)return;
     const visibleSites=sites.filter(x=>!state.project||x.projectId===Number(state.project));
     const locationValue=x=>(x.locationType==="Warehouse"?"warehouse:":"")+x.id;
-    siteSelect.innerHTML='<option value="">'+(page==="valuation"?"All locations":"All sites")+'</option>'+
+    siteSelect.innerHTML='<option value="">'+"All locations"+'</option>'+
       visibleSites.map(x=>'<option value="'+locationValue(x)+'">'+e((x.locationType==="Warehouse"?"Warehouse":x.projectName)+" / "+x.name)+'</option>').join("");
     materialSelect.innerHTML='<option value="">All materials</option>'+
       materials.map(x=>'<option value="'+x.id+'">'+e(x.code+" · "+x.name)+'</option>').join("");
@@ -984,7 +984,7 @@ function listParams(page, pageNumber=state.current, pageSize=20) {
   if(["purchaseHistory","salesHistory","dayBook"].includes(page)&&state.historyTo)params.toDate=state.historyTo;
   if(page==="outstanding")params.type=state.outstandingType;
   if(["valuation","purchaseHistory"].includes(page)&&state.site){
-    if(page==="valuation"&&state.site.startsWith("warehouse:"))params.warehouseId=Number(state.site.split(":")[1]);
+    if(state.site.startsWith("warehouse:"))params.warehouseId=Number(state.site.split(":")[1]);
     else params.siteId=Number(state.site);
   }
   if(["valuation","purchaseHistory"].includes(page)&&state.material)params.materialId=Number(state.material);
@@ -1229,13 +1229,13 @@ async function showPurchaseDraftForm() {
   try {
     const [suppliers,sites,materials]=await Promise.all([
       loadActiveOptions("suppliers"),
-      loadActiveOptions("sites",state.project?{projectId:Number(state.project)}:{}),
+      loadActiveOptions("stockLocations").then(items=>items.filter(x=>!state.project||x.projectId===Number(state.project))),
       loadActiveOptions("items")
     ]);
     if(state.page!=="purchase"||formRequestVersion!==formVersion)return;
     const options=(items, label)=>`<option value="">Select ${e(label)}</option>${items.map(item=>`<option value="${item.id}">${e(item.name)}</option>`).join("")}`;
     const materialOptions='<option value="">Select material</option>'+materials.map(item=>`<option value="${item.id}">${e(item.code)} · ${e(item.name)} (${e(item.unit)})</option>`).join("");
-    fields.innerHTML=`<div class="col-12 col-md-6"><label class="form-label" for="purchaseSupplier">Supplier</label><select class="form-select" name="supplierId" id="purchaseSupplier" required>${options(suppliers,"supplier")}</select></div><div class="col-12 col-md-6"><label class="form-label" for="purchaseSite">Construction site</label><select class="form-select" name="siteId" id="purchaseSite" required><option value="">Select site</option>${sites.map(site=>`<option value="${site.id}">${e(site.projectName)} / ${e(site.name)}</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="purchaseNumber">Supplier invoice no.</label><input class="form-control" id="purchaseNumber" name="invoiceNumber" maxlength="60" required></div><div class="col-sm-6"><label class="form-label" for="purchaseDate">Invoice date</label><input class="form-control" id="purchaseDate" name="invoiceDate" type="date" required></div><div class="col-12"><label class="form-label" for="purchaseNotes">Notes</label><textarea class="form-control" id="purchaseNotes" name="notes" maxlength="500" rows="2"></textarea></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Materials</strong><button type="button" class="btn btn-sm btn-outline-primary" id="addPurchaseLine">Add material</button></div><div id="purchaseLines"></div><div id="purchaseDraftTotals" class="text-end fw-semibold mt-2" role="status" aria-live="polite">Draft total: ₹0.00</div><p class="small text-danger mb-0" id="purchaseDuplicateNote" role="alert" hidden>Each material can appear only once on an invoice.</p></div>`;
+    fields.innerHTML=`<div class="col-12 col-md-6"><label class="form-label" for="purchaseSupplier">Supplier</label><select class="form-select" name="supplierId" id="purchaseSupplier" required>${options(suppliers,"supplier")}</select></div><div class="col-12 col-md-6"><label class="form-label" for="purchaseSite">Receive material at</label><select class="form-select" name="siteId" id="purchaseSite" required><option value="">Select site or warehouse</option>${sites.map(site=>`<option value="${site.locationType==="Warehouse"?"warehouse:":""}${site.id}">${e(site.locationType==="Warehouse"?"Warehouse":site.projectName)} / ${e(site.name)}</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="purchaseNumber">Supplier invoice no.</label><input class="form-control" id="purchaseNumber" name="invoiceNumber" maxlength="60" required></div><div class="col-sm-6"><label class="form-label" for="purchaseDate">Invoice date</label><input class="form-control" id="purchaseDate" name="invoiceDate" type="date" required></div><div class="col-12"><label class="form-label" for="purchaseNotes">Notes</label><textarea class="form-control" id="purchaseNotes" name="notes" maxlength="500" rows="2"></textarea></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Materials</strong><button type="button" class="btn btn-sm btn-outline-primary" id="addPurchaseLine">Add material</button></div><div id="purchaseLines"></div><div id="purchaseDraftTotals" class="text-end fw-semibold mt-2" role="status" aria-live="polite">Draft total: ₹0.00</div><p class="small text-danger mb-0" id="purchaseDuplicateNote" role="alert" hidden>Each material can appear only once on an invoice.</p></div>`;
     const form=document.getElementById("recordForm");
     form.reset();
     const today=new Date();
@@ -1838,7 +1838,7 @@ function showPurchaseReturnForm(invoice) {
   document.getElementById("recordDrawerGroup").textContent="Purchase Return";
   document.getElementById("recordDrawerTitle").textContent="Return material to supplier";
   document.querySelector(".form-preview-message").textContent=
-    "The return reduces site stock and supplier outstanding. Available stock and prior payments are checked again before posting.";
+    "The return reduces location stock and supplier outstanding. Available stock and prior payments are checked again before posting.";
   document.getElementById("recordFormFields").innerHTML=`<div class="col-12"><p class="small text-secondary mb-1">${e(invoice.number)} — ${e(invoice.supplier)}</p></div><div class="col-12"><label class="form-label" for="returnLine">Invoice material</label><select class="form-select" id="returnLine" name="purchaseInvoiceLineId" required><option value="">Select material</option>${lines.map(line=>`<option value="${line.id}">${e(line.materialName)} · ${number.format(line.returnableQuantity??line.quantity)} ${e(line.unit)} returnable</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="returnQuantity">Return quantity</label><input type="number" class="form-control" id="returnQuantity" name="quantity" min="0.001" step="0.001" required></div><div class="col-12"><label class="form-label" for="returnReason">Return reason</label><input class="form-control" id="returnReason" name="reason" maxlength="200" required></div><p class="col-12 fw-semibold small mb-0" id="returnImpact" role="status" aria-live="polite">Select a material and quantity to preview the return value.</p>`;
   const form=document.getElementById("recordForm");
   form.reset();
@@ -1851,8 +1851,8 @@ function showPurchaseReturnForm(invoice) {
     const line=lines.find(x=>x.id===Number(selected.value));
     const amount=Number(quantity.value);
     if(!line || stockQty===null){
-      preview.textContent=line?"Checking current site stock…":
-        "Select an invoice material to see current site availability.";
+      preview.textContent=line?"Checking current location stock…":
+        "Select an invoice material to see current location availability.";
       submit.disabled=true;return;
     }
     const max=Math.min(Number(line.returnableQuantity??line.quantity),stockQty);
@@ -1860,12 +1860,12 @@ function showPurchaseReturnForm(invoice) {
       Number.isFinite(amount)&&amount>0&&amount<=max;
     submit.disabled=!valid;
     preview.textContent=valid
-      ? "Site stock: "+number.format(stockQty)+" "+line.unit+
+      ? "Location stock: "+number.format(stockQty)+" "+line.unit+
         " · Return: "+number.format(amount)+
         " · Stock remaining: "+number.format(stockQty-amount)+
         " · Estimated supplier credit: "+money.format(Math.round(amount*line.unitPrice*100)/100)+
         " · Server also checks remaining payable."
-      : "Available at site: "+number.format(stockQty)+" "+line.unit+
+      : "Available at location: "+number.format(stockQty)+" "+line.unit+
         " · Maximum return now: "+number.format(max)+
         " · Enter a valid quantity.";
   };
@@ -1878,7 +1878,7 @@ function showPurchaseReturnForm(invoice) {
     if(!line)return;
     try{
       const response=await api.list("valuation",{
-        siteId:invoice.siteId,materialId:line.materialId,page:1,pageSize:1
+        ...(invoice.warehouseId?{warehouseId:invoice.warehouseId}:{siteId:invoice.siteId}),materialId:line.materialId,page:1,pageSize:1
       });
       if(current!==stockRequest||!selected.isConnected||state.returnInvoiceId!==invoice.id)return;
       stockQty=Math.max(0,Number(response.items?.[0]?.quantity??0));
@@ -1886,7 +1886,7 @@ function showPurchaseReturnForm(invoice) {
       previewReturn();
     }catch(error){
       if(current!==stockRequest||!selected.isConnected||state.returnInvoiceId!==invoice.id)return;
-      preview.textContent="Could not verify site stock: "+error.message;
+      preview.textContent="Could not verify location stock: "+error.message;
       submit.disabled=true;
     }
   });

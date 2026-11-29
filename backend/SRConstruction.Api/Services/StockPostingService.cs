@@ -28,6 +28,11 @@ public sealed class StockPostingService(ConstructionDbContext db)
     public Task LockWarehouseStockAsync(int warehouseId, int materialId, CancellationToken cancellationToken) =>
         LockAsync($"SRWarehouseStock:{warehouseId}:{materialId}", cancellationToken);
 
+    public Task LockLocationAsync(int? siteId, int? warehouseId, int materialId, CancellationToken cancellationToken) =>
+        siteId is int sid && warehouseId is null ? LockStockAsync(sid, materialId, cancellationToken) :
+        warehouseId is int wid && siteId is null ? LockWarehouseStockAsync(wid, materialId, cancellationToken) :
+        throw new ArgumentException("Exactly one stock location is required.");
+
     public Task LockInvoiceAsync(int invoiceId, CancellationToken cancellationToken) =>
         LockAsync($"SRPurchase:{invoiceId}", cancellationToken);
 
@@ -67,9 +72,11 @@ public sealed class StockPostingService(ConstructionDbContext db)
                         (x.WarehouseId.HasValue && warehouseIds.Contains(x.WarehouseId.Value)));
         var receiptsQuery = db.PurchaseInvoiceLines.AsNoTracking()
             .Where(x => x.PurchaseInvoice.Receipt != null &&
-                        siteIds.Contains(x.PurchaseInvoice.SiteId));
+                        ((x.PurchaseInvoice.SiteId.HasValue && siteIds.Contains(x.PurchaseInvoice.SiteId.Value)) ||
+                        (x.PurchaseInvoice.WarehouseId.HasValue && warehouseIds.Contains(x.PurchaseInvoice.WarehouseId.Value))));
         var returnsQuery = db.PurchaseReturns.AsNoTracking()
-            .Where(x => siteIds.Contains(x.Line.PurchaseInvoice.SiteId));
+            .Where(x => (x.Line.PurchaseInvoice.SiteId.HasValue && siteIds.Contains(x.Line.PurchaseInvoice.SiteId.Value)) ||
+                        (x.Line.PurchaseInvoice.WarehouseId.HasValue && warehouseIds.Contains(x.Line.PurchaseInvoice.WarehouseId.Value)));
         var movementsQuery = db.StockMovements.AsNoTracking()
             .Where(x => siteIds.Contains(x.SiteId));
         if (materialIds is not null)
@@ -84,24 +91,24 @@ public sealed class StockPostingService(ConstructionDbContext db)
             .Select(x => new { x.Id, x.SiteId, x.WarehouseId, x.MaterialId, x.Quantity, x.UnitCost })
             .ToListAsync(cancellationToken);
         var receipts = await receiptsQuery
-            .Select(x => new { x.Id, x.PurchaseInvoice.SiteId, x.MaterialId, x.Quantity, x.UnitPrice })
+            .Select(x => new { x.Id, x.PurchaseInvoice.SiteId, x.PurchaseInvoice.WarehouseId, x.MaterialId, x.Quantity, x.UnitPrice })
             .ToListAsync(cancellationToken);
         var returns = await returnsQuery
-            .Select(x => new { x.Line.PurchaseInvoice.SiteId, x.Line.MaterialId, x.Quantity, x.Amount })
+            .Select(x => new { x.Line.PurchaseInvoice.SiteId, x.Line.PurchaseInvoice.WarehouseId, x.Line.MaterialId, x.Quantity, x.Amount })
             .ToListAsync(cancellationToken);
         var movements = await movementsQuery
             .Select(x => new { x.SiteId, x.MaterialId, x.QuantityChange })
             .ToListAsync(cancellationToken);
 
         var openingMap = openings.ToDictionary(x => (x.SiteId, x.WarehouseId, x.MaterialId));
-        var receiptMap = receipts.GroupBy(x => ((int?)x.SiteId, (int?)null, x.MaterialId))
+        var receiptMap = receipts.GroupBy(x => (x.SiteId, x.WarehouseId, x.MaterialId))
             .ToDictionary(x => x.Key, x => new
             {
                 Id = x.Min(y => y.Id),
                 Quantity = x.Sum(y => y.Quantity),
                 Cost = x.Sum(y => y.Quantity * y.UnitPrice)
             });
-        var returnMap = returns.GroupBy(x => ((int?)x.SiteId, (int?)null, x.MaterialId))
+        var returnMap = returns.GroupBy(x => (x.SiteId, x.WarehouseId, x.MaterialId))
             .ToDictionary(x => x.Key, x => new
             {
                 Quantity = x.Sum(y => y.Quantity),
