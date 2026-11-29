@@ -170,6 +170,9 @@
     siteIssueCostSummary(projectId) {
       return request(routes.siteIssues + "/summary" + (projectId ? "?projectId=" + encodeURIComponent(projectId) : ""));
     },
+    dispatchMaterialVoucher(body) {
+      return request(routes.materialTransfers + "/vouchers", { method: "POST", body });
+    },
     receiveMaterialTransfer(id, body) {
       return request(routes.materialTransfers + "/" + id + "/receive", { method: "POST", body });
     },

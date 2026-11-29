@@ -377,6 +377,49 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         }
     }
 
+    [Fact]
+    public async Task MultiMaterialVoucherIsAtomicAndRetriedWithoutDuplicatePosting()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, cementId) = await CreateMasters(client);
+        var (_, steelId) = await CreateMasters(client);
+        var site = (await client.GetFromJsonAsync<SiteResponse>($"/api/sites/{siteId}"))!;
+        var destination = await CreateSite(client, site.ProjectId);
+        foreach (var materialId in new[] { cementId, steelId })
+        {
+            var opening = await client.PostAsJsonAsync("/api/opening-stock", new OpeningStockRequest
+            {
+                SiteId = siteId, MaterialId = materialId, Quantity = 20, UnitCost = 100
+            });
+            Assert.Equal(HttpStatusCode.Created, opening.StatusCode);
+        }
+        var request = new MaterialTransferVoucherRequest
+        {
+            RequestId = Guid.NewGuid(), FromSiteId = siteId, ToSiteId = destination.Id,
+            Lines = [new() { MaterialId = cementId, Quantity = 5 }, new() { MaterialId = steelId, Quantity = 21 }]
+        };
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/material-transfers/vouchers", request)).StatusCode);
+        var balances = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>($"/api/stock/balances?siteId={siteId}"))!;
+        Assert.Equal(40m, balances.Items.Sum(x => x.Quantity));
+        request.Lines[1].Quantity = 10;
+        var response = await client.PostAsJsonAsync("/api/material-transfers/vouchers", request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var voucher = (await response.Content.ReadFromJsonAsync<MaterialTransferVoucherResponse>())!;
+        Assert.Equal(2, voucher.Lines.Count);
+        Assert.All(voucher.Lines, x => Assert.Equal(voucher.Id, x.VoucherId));
+        Assert.Equal(1500m, voucher.Lines.Sum(x => x.RemainingValue));
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/material-transfers/vouchers", request)).StatusCode);
+        balances = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>($"/api/stock/balances?siteId={siteId}"))!;
+        Assert.Equal(25m, balances.Items.Sum(x => x.Quantity));
+        var line = voucher.Lines.Single(x => x.MaterialId == cementId);
+        var receipt = await client.PostAsJsonAsync($"/api/material-transfers/{line.Id}/receive",
+            new MaterialTransferReceiptRequest { RequestId = Guid.NewGuid(), Quantity = 3 });
+        receipt.EnsureSuccessStatusCode();
+        voucher = (await client.GetFromJsonAsync<MaterialTransferVoucherResponse>($"/api/material-transfers/vouchers/{voucher.Id}"))!;
+        Assert.Equal(2m, voucher.Lines.Single(x => x.MaterialId == cementId).RemainingQuantity);
+        Assert.Equal(10m, voucher.Lines.Single(x => x.MaterialId == steelId).RemainingQuantity);
+    }
+
     private static async Task<(int SiteId, int MaterialId)> CreateMasters(HttpClient client)
     {
         var id = Interlocked.Increment(ref _sequence);

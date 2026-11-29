@@ -14,6 +14,26 @@ public sealed class MaterialTransferRequest
     [MaxLength(200)] public string? Remarks { get; set; }
 }
 
+public sealed class MaterialTransferVoucherRequest
+{
+    public Guid RequestId { get; set; }
+    [Range(1, int.MaxValue)] public int? FromSiteId { get; set; }
+    [Range(1, int.MaxValue)] public int? FromWarehouseId { get; set; }
+    [Range(1, int.MaxValue)] public int? ToSiteId { get; set; }
+    [Range(1, int.MaxValue)] public int? ToWarehouseId { get; set; }
+    [MaxLength(200)] public string? Remarks { get; set; }
+    [Required, MinLength(1), MaxLength(100)]
+    public List<MaterialTransferLineRequest> Lines { get; set; } = [];
+}
+
+public sealed class MaterialTransferLineRequest
+{
+    [Range(1, int.MaxValue)] public int MaterialId { get; set; }
+    [Range(typeof(decimal), "0.001", "1000000")] public decimal Quantity { get; set; }
+}
+
+public sealed record MaterialTransferVoucherResponse(int Id, IReadOnlyList<MaterialTransferResponse> Lines);
+
 public sealed class MaterialTransferReceiptRequest
 {
     public Guid RequestId { get; set; }
@@ -37,4 +57,4 @@ public sealed record MaterialTransferResponse(int Id, int? FromSiteId, int? From
     int MaterialId, string MaterialName, string Unit, decimal Quantity, decimal Value,
     decimal ReceivedQuantity, decimal LostQuantity, decimal RemainingQuantity,
     decimal RemainingValue, string Status, string Remarks, DateTime DispatchedUtc,
-    int DispatchedByUserId, IReadOnlyList<MaterialTransferEventResponse> Events);
+    int DispatchedByUserId, IReadOnlyList<MaterialTransferEventResponse> Events, int? VoucherId = null);

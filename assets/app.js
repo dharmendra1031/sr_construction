@@ -1153,35 +1153,57 @@ async function showMaterialTransferForm(row=null,mode="dispatch"){
     fields.innerHTML=hidden+
       '<div class="col-12"><label for="transferFrom" class="form-label">From location</label><select class="form-select" id="transferFrom" name="fromLocation" required>'+locationOptions+'</select></div>'+
       '<div class="col-12"><label for="transferTo" class="form-label">To location</label><select class="form-select" id="transferTo" name="toLocation" required>'+locationOptions+'</select></div>'+
-      '<div class="col-12"><label for="transferMaterial" class="form-label">Material</label><select class="form-select" id="transferMaterial" name="materialId" required>'+materialOptions+'</select></div>'+
-      '<p class="col-12 small text-secondary mb-0" id="transferAvailable" role="status" aria-live="polite">Select source and material to check stock.</p>'+qty+remarks;
+      '<div class="col-12" id="transferLines"></div><div class="col-12"><button type="button" class="btn btn-sm btn-outline-primary" id="addTransferLine">Add material</button></div>'+remarks;
     form.reset();
-    const from=form.elements.namedItem("fromLocation"),to=form.elements.namedItem("toLocation"),material=form.elements.namedItem("materialId"),quantity=form.elements.namedItem("quantity"),preview=document.getElementById("transferAvailable");
-    let available=null,requestVersion=0;
+    const from=form.elements.namedItem("fromLocation"),to=form.elements.namedItem("toLocation"),lines=document.getElementById("transferLines");
+    const add=document.getElementById("addTransferLine");
+    const states=new Map();
     function validate(){
       to.setCustomValidity(from.value&&from.value===to.value?"Choose a different destination.":"");
-      submit.disabled=!(available!==null&&available>0&&from.value&&to.value&&from.value!==to.value&&material.value&&quantity.value&&quantity.checkValidity());
+      const selected=[...states.values()].map(x=>x.material.value);
+      const duplicate=selected.some((id,i)=>id&&selected.indexOf(id)!==i);
+      for(const x of states.values())x.material.setCustomValidity(x.material.value&&selected.filter(id=>id===x.material.value).length>1?"Material already selected.":"");
+      submit.disabled=!(from.value&&to.value&&from.value!==to.value&&!duplicate&&states.size>0&&
+        [...states.values()].every(x=>x.available!==null&&x.available>0&&x.material.value&&x.quantity.value&&x.quantity.checkValidity()));
+      add.disabled=states.size>=100;
     }
-    async function lookup(){
-      const current=++requestVersion;available=null;quantity.max="1000000";validate();
-      if(!from.value||!material.value){preview.textContent="Select source and material to check stock.";return;}
-      preview.textContent="Checking available stock…";
+    async function lookup(x){
+      const current=++x.version;x.available=null;x.quantity.max="1000000";validate();
+      if(!from.value||!x.material.value){x.preview.textContent="Select source and material to check stock.";return;}
+      x.preview.textContent="Checking available stock…";
       try{
         const filter=from.value.startsWith("warehouse:")?{warehouseId:Number(from.value.split(":")[1])}:{siteId:Number(from.value)};
-        const response=await api.list("valuation",{...filter,materialId:Number(material.value),page:1,pageSize:1});
-        if(!stillCurrent()||current!==requestVersion||!from.isConnected)return;
-        const stock=response.items?.[0];available=Number(stock?.quantity||0);
-        quantity.max=String(Math.min(1000000,Math.max(0,available)));
-        preview.textContent="Available stock: "+number.format(available)+" "+(stock?.unit||"");
+        const response=await api.list("valuation",{...filter,materialId:Number(x.material.value),page:1,pageSize:1});
+        if(!stillCurrent()||current!==x.version||!x.material.isConnected)return;
+        const stock=response.items?.[0];x.available=Number(stock?.quantity||0);
+        x.quantity.max=String(Math.min(1000000,Math.max(0,x.available)));
+        x.preview.textContent="Available stock: "+number.format(x.available)+" "+(stock?.unit||"");
         validate();
       }catch(error){
-        if(!stillCurrent()||current!==requestVersion||!from.isConnected)return;
-        preview.textContent="Unable to verify available stock: "+error.message;
+        if(!stillCurrent()||current!==x.version||!x.material.isConnected)return;
+        x.preview.textContent="Unable to verify available stock: "+error.message;
         validate();
       }
     }
-    from.addEventListener("change",lookup);material.addEventListener("change",lookup);
-    to.addEventListener("change",validate);quantity.addEventListener("input",validate);
+    function addLine(){
+      if(states.size>=100)return;
+      const line=document.createElement("div");
+      line.className="transfer-line border rounded p-2 mb-2";
+      line.innerHTML='<div class="row g-2 align-items-end"><div class="col-sm-7"><label class="form-label">Material<select class="form-select transfer-material" required>'+materialOptions+'</select></label></div>'+
+        '<div class="col-sm-3"><label class="form-label">Quantity<input class="form-control transfer-quantity" type="number" min="0.001" max="1000000" step="0.001" required></label></div>'+
+        '<div class="col-sm-2"><button type="button" class="btn btn-sm btn-outline-danger transfer-remove" aria-label="Remove material">Remove</button></div>'+
+        '<div class="col-12 small text-secondary transfer-available" role="status" aria-live="polite">Select source and material to check stock.</div></div>';
+      lines.appendChild(line);
+      const x={material:line.querySelector(".transfer-material"),quantity:line.querySelector(".transfer-quantity"),preview:line.querySelector(".transfer-available"),available:null,version:0};
+      states.set(line,x);
+      x.material.addEventListener("change",()=>lookup(x));
+      x.quantity.addEventListener("input",validate);
+      line.querySelector(".transfer-remove").addEventListener("click",()=>{states.delete(line);line.remove();if(!states.size)addLine();validate();});
+      validate();
+    }
+    from.addEventListener("change",()=>{for(const x of states.values())lookup(x);});
+    to.addEventListener("change",validate);add.addEventListener("click",addLine);
+    addLine();
     validate();
   }catch(error){
     if(!stillCurrent())return;
@@ -2063,7 +2085,11 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
     controls.forEach(control=>{control.disabled=true;});
     if(page==="materialTransfers"){
       if(fields.transferMode==="dispatch"){
-        await api.save("materialTransfers",contract.createRequest("materialTransfers",fields));
+        fields.lines=[...form.querySelectorAll(".transfer-line")].map(line=>({
+          materialId:line.querySelector(".transfer-material").value,
+          quantity:line.querySelector(".transfer-quantity").value
+        }));
+        await api.dispatchMaterialVoucher(contract.createRequest("materialTransfers",fields));
         state.current=1;
       }else if(fields.transferMode==="receive"){
         await api.receiveMaterialTransfer(Number(fields.transferId),{requestId:fields.requestId,quantity:Number(fields.quantity),remarks:fields.remarks.trim()});

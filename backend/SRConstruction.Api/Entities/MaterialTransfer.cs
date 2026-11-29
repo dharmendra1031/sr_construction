@@ -1,10 +1,18 @@
 namespace SRConstruction.Api.Entities;
 
-// Each posted voucher moves one material. Receipt events retain the audit trail.
+// A voucher groups material lines; older standalone transfers retain their identity.
+public sealed class MaterialTransferVoucher
+{
+    public int Id { get; set; }
+    public Guid RequestId { get; set; }
+}
+
 public sealed class MaterialTransfer
 {
     public int Id { get; set; }
     public Guid RequestId { get; set; }
+    public int? VoucherId { get; set; }
+    public MaterialTransferVoucher? Voucher { get; set; }
     public int? FromSiteId { get; set; }
     public int? FromWarehouseId { get; set; }
     public int? ToSiteId { get; set; }

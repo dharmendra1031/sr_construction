@@ -38,3 +38,15 @@ test("dispatch and receipt use separate operations and a stable form request ID"
   assert.match(app,/api.resolveMaterialTransferLoss/);
   assert.match(client,/\/resolve-loss/);
 });
+
+test("multi-material voucher sends one shared request and distinct material lines",()=>{
+  const payload=contract.createRequest("materialTransfers",{requestId:"voucher-id",fromLocation:"1",toLocation:"warehouse:1",lines:[{materialId:"3",quantity:"10"},{materialId:"4",quantity:"2.125"}]});
+  assert.equal(payload.fromSiteId,1);
+  assert.equal(payload.toWarehouseId,1);
+  assert.equal(payload.lines.length,2);
+  assert.equal(payload.lines[1].quantity,2.125);
+  assert.ok(!Object.hasOwn(payload,"materialId"));
+  const row=contract.mapList("materialTransfers",{items:[{id:10,voucherId:4}],total:1,page:1,pageSize:20}).items[0];
+  assert.equal(row.number,"MV-000004");
+  assert.equal(row.id,10);
+});

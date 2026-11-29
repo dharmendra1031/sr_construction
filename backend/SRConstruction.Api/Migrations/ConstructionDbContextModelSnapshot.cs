@@ -239,10 +239,20 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             });
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.MaterialTransferVoucher", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
+            entity.Property<Guid>("RequestId").HasColumnType("uniqueidentifier");
+            entity.HasKey("Id");
+            entity.HasIndex("RequestId").IsUnique();
+            entity.ToTable("MaterialTransferVouchers");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.MaterialTransfer", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
             entity.Property<Guid>("RequestId").HasColumnType("uniqueidentifier");
+            entity.Property<int?>("VoucherId").HasColumnType("int");
             entity.Property<int?>("FromSiteId").HasColumnType("int");
             entity.Property<int?>("FromWarehouseId").HasColumnType("int");
             entity.Property<int?>("ToSiteId").HasColumnType("int");
@@ -258,6 +268,7 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Property<int>("DispatchedByUserId").HasColumnType("int");
             entity.HasKey("Id");
             entity.HasIndex("RequestId").IsUnique();
+            entity.HasIndex("VoucherId", "MaterialId").IsUnique().HasFilter("[VoucherId] IS NOT NULL");
             entity.HasIndex("FromSiteId", "MaterialId");
             entity.HasIndex("FromWarehouseId", "MaterialId");
             entity.HasIndex("ToSiteId", "MaterialId");
@@ -1144,6 +1155,9 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
                 .WithMany().HasForeignKey("DispatchedByUserId")
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.MaterialTransferVoucher", "Voucher")
+                .WithMany().HasForeignKey("VoucherId").OnDelete(DeleteBehavior.Restrict);
+            entity.Navigation("Voucher");
             entity.Navigation("FromSite");
             entity.Navigation("FromWarehouse");
             entity.Navigation("ToSite");

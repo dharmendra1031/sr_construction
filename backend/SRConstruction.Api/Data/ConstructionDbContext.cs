@@ -18,6 +18,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<OpeningStockEntry> OpeningStockEntries => Set<OpeningStockEntry>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    public DbSet<MaterialTransferVoucher> MaterialTransferVouchers => Set<MaterialTransferVoucher>();
     public DbSet<MaterialTransfer> MaterialTransfers => Set<MaterialTransfer>();
     public DbSet<MaterialTransferEvent> MaterialTransferEvents => Set<MaterialTransferEvent>();
     public DbSet<PurchaseInvoice> PurchaseInvoices => Set<PurchaseInvoice>();
@@ -208,6 +209,14 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .HasForeignKey(x => x.PostedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        modelBuilder.Entity<MaterialTransferVoucher>(entity =>
+        {
+            entity.ToTable("MaterialTransferVouchers");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => x.RequestId).IsUnique();
+        });
+
         modelBuilder.Entity<MaterialTransfer>(entity =>
         {
             entity.ToTable("MaterialTransfers", table =>
@@ -228,6 +237,8 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             entity.Property(x => x.Remarks).HasMaxLength(200).IsRequired();
             entity.Property(x => x.DispatchedUtc).HasColumnType("datetime2");
             entity.HasIndex(x => x.RequestId).IsUnique();
+            entity.HasIndex(x => new { x.VoucherId, x.MaterialId }).IsUnique().HasFilter("[VoucherId] IS NOT NULL");
+            entity.HasOne(x => x.Voucher).WithMany().HasForeignKey(x => x.VoucherId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(x => new { x.FromSiteId, x.MaterialId });
             entity.HasIndex(x => new { x.FromWarehouseId, x.MaterialId });
             entity.HasIndex(x => new { x.ToSiteId, x.MaterialId });

@@ -42,7 +42,7 @@
 
   const display = {
     materialTransfers: item => ({
-      id: item.id, number: "MT-" + String(item.id).padStart(6,"0"),
+      id: item.id, voucherId: item.voucherId ?? null, number: item.voucherId ? "MV-" + String(item.voucherId).padStart(6,"0") : "MT-" + String(item.id).padStart(6,"0"),
       date: new Date(item.dispatchedUtc).toLocaleDateString("en-IN"),
       from: item.fromLocation, to: item.toLocation,
       material: item.materialName + " (" + item.unit + ")", unit: item.unit,
@@ -503,7 +503,7 @@
       requestId: fields.requestId,
       ...(String(fields.fromLocation).startsWith("warehouse:") ? {fromWarehouseId: Number(fields.fromLocation.split(":")[1])} : {fromSiteId: Number(fields.fromLocation)}),
       ...(String(fields.toLocation).startsWith("warehouse:") ? {toWarehouseId: Number(fields.toLocation.split(":")[1])} : {toSiteId: Number(fields.toLocation)}),
-      materialId: Number(fields.materialId), quantity: Number(fields.quantity), remarks: (fields.remarks || "").trim()
+      ...(fields.lines ? {lines: fields.lines.map(x=>({materialId:Number(x.materialId),quantity:Number(x.quantity)}))} : {materialId: Number(fields.materialId), quantity: Number(fields.quantity)}), remarks: (fields.remarks || "").trim()
     }),
     purchase: fields => ({
       supplierId: Number(fields.supplierId),
