@@ -36,7 +36,7 @@ public sealed class StockPostingService(ConstructionDbContext db)
     public Task LockInvoiceAsync(int invoiceId, CancellationToken cancellationToken) =>
         LockAsync($"SRPurchase:{invoiceId}", cancellationToken);
 
-    public async Task<(Site Site, Material Material, decimal Quantity)?>
+    public async Task<(Site Site, Material Material, StockPosition Balance)?>
         ReadBalanceForUpdateAsync(int siteId, int materialId,
             CancellationToken cancellationToken)
     {
@@ -56,12 +56,13 @@ public sealed class StockPostingService(ConstructionDbContext db)
             balance.SourceId is null)
             return null;
 
-        return (site, material, balance.Quantity);
+        return (site, material, balance);
     }
 
     public sealed record StockPosition(int? SourceId, decimal Quantity, decimal AverageCost)
     {
         public decimal Value => Money(Quantity * AverageCost);
+        public decimal CostOf(decimal quantity) => Money(Value * quantity / Quantity);
     }
 
     public static decimal Money(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
@@ -69,18 +70,18 @@ public sealed class StockPostingService(ConstructionDbContext db)
     private sealed record StockEvent(int Id, int? SiteId, int? WarehouseId, int MaterialId,
         DateTime Time, int Kind, decimal Quantity, decimal Cost);
 
-    // Preserve the old acquisition-average calculation until a transfer occurs.
+    // Preserve the old acquisition-average calculation until a transfer or costed issue occurs.
     // From that point use the actual remaining value and replay subsequent postings.
-    // Transfer events carry a fixed amount, never a destination-specific rate.
+    // Transfers and newly posted issues carry a fixed amount, not a revalued historical cost.
     private static StockPosition CalculatePosition(IEnumerable<StockEvent> entries)
     {
         decimal acquired = 0, acquisitionCost = 0, quantity = 0, value = 0, average = 0;
-        bool transferred = false;
+        bool costed = false;
         int? sourceId = null;
         foreach (var entry in entries.OrderBy(x => x.Time).ThenBy(x => x.Kind).ThenBy(x => x.Id))
         {
             if (entry.Kind is 1 or 2 or 6) sourceId ??= entry.Id;
-            if (!transferred && entry.Kind < 5)
+            if (!costed && entry.Kind < 5)
             {
                 if (entry.Kind != 4)
                 {
@@ -91,10 +92,10 @@ public sealed class StockPostingService(ConstructionDbContext db)
                 average = acquired == 0 ? 0 : acquisitionCost / acquired;
                 continue;
             }
-            if (!transferred)
+            if (!costed)
             {
                 value = Money(quantity * average);
-                transferred = true;
+                costed = true;
             }
             if (entry.Kind >= 5)
                 value += entry.Cost;
@@ -164,7 +165,7 @@ public sealed class StockPostingService(ConstructionDbContext db)
                 x.Line.MaterialId, x.PostedUtc, x.Quantity, x.Amount })
             .ToListAsync(cancellationToken);
         var movements = await movementsQuery
-            .Select(x => new { x.Id, x.SiteId, x.MaterialId, x.PostedUtc, x.QuantityChange })
+            .Select(x => new { x.Id, x.SiteId, x.MaterialId, x.PostedUtc, x.QuantityChange, x.IssueCost })
             .ToListAsync(cancellationToken);
         var dispatches = await dispatchQuery
             .Select(x => new { x.Id, x.FromSiteId, x.FromWarehouseId, x.MaterialId, x.DispatchedUtc, x.Quantity, x.Value })
@@ -181,7 +182,7 @@ public sealed class StockPostingService(ConstructionDbContext db)
             .Concat(returns.Select(x => new StockEvent(x.Id, x.SiteId, x.WarehouseId, x.MaterialId,
                 x.PostedUtc, 3, -x.Quantity, -x.Amount)))
             .Concat(movements.Select(x => new StockEvent(x.Id, x.SiteId, null, x.MaterialId,
-                x.PostedUtc, 4, x.QuantityChange, 0)))
+                x.PostedUtc, x.IssueCost.HasValue ? 7 : 4, x.QuantityChange, -(x.IssueCost ?? 0))))
             .Concat(dispatches.Select(x => new StockEvent(x.Id, x.FromSiteId, x.FromWarehouseId, x.MaterialId,
                 x.DispatchedUtc, 5, -x.Quantity, -x.Value)))
             .Concat(incoming.Select(x => new StockEvent(x.Id, x.ToSiteId, x.ToWarehouseId, x.MaterialId,

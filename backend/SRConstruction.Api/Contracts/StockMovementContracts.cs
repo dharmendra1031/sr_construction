@@ -45,4 +45,6 @@ public sealed record SiteMaterialIssueResponse(
     int Id, int SiteId, int ProjectId, string ProjectName, string SiteName,
     int MaterialId, string MaterialName, string Unit,
     decimal Quantity, decimal BalanceAfter, string WorkFront,
-    string IssuedTo, DateTime PostedUtc);
+    string IssuedTo, DateTime PostedUtc, decimal? IssueCost = null);
+
+public sealed record SiteIssueCostSummary(decimal PostedIssueCost, int ValuedIssueCount, int UnvaluedIssueCount);

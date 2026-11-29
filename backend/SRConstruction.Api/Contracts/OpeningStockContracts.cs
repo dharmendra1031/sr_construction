@@ -31,3 +31,7 @@ public sealed record SiteStockBalanceResponse(
     int MaterialId, string MaterialCode, string MaterialName, string Unit,
     decimal Quantity, decimal AverageCost, decimal Value, decimal ReorderLevel,
     int? WarehouseId = null, string? WarehouseName = null);
+
+public sealed record CompanyInventoryValueResponse(decimal SiteStockValue, decimal WarehouseStockValue,
+    decimal InTransitValue, decimal TotalInventoryValue, decimal ResolvedTransferLossValue,
+    int PendingTransferCount, DateTime CalculatedUtc);

@@ -35,6 +35,7 @@ public sealed class StockMovementsApiTests : IClassFixture<ConstructionApiFactor
         Assert.NotNull(issued);
         Assert.True(issued.Id > 0);
         Assert.Equal(70m, issued.BalanceAfter);
+        Assert.Equal(3000m, issued.IssueCost);
 
         var adjustment = await client.PostAsJsonAsync("/api/stock-adjustments",
             new StockAdjustmentRequest

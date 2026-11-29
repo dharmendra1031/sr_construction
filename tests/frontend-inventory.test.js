@@ -120,3 +120,17 @@ test("warehouse opening stock retains a typed location and existing site request
   const row=contract.mapList("valuation",{items:[{id:1,warehouseId:7,warehouseName:"Main Godown",materialId:12,quantity:5,value:500}],total:1,page:1,pageSize:20}).items[0];
   assert.equal(row.project,"Warehouse / Main Godown");
 });
+
+test("posted material issue cost is mapped; missing historic cost stays null",()=>{
+  const record={id:10,postedUtc:"2026-11-29T10:00:00Z",issueCost:1750};
+  const map=item=>contract.mapList("siteIssues",{items:[item],total:1,page:1,pageSize:20}).items[0];
+  assert.equal(map(record).issueCost,1750);
+  assert.equal(map({...record,issueCost:null}).issueCost,null);
+});
+test("company stock total includes transit and issue totals disclose missing cost",()=>{
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  assert.match(app,/api.companyInventoryValue\(params.materialId\)/);
+  assert.match(app,/summary.inTransitValue/);
+  assert.match(app,/summary.unvaluedIssueCount/);
+  assert.doesNotThrow(()=>new vm.Script(app));
+});

@@ -14,6 +14,7 @@ public sealed class StockMovement
     public StockMovementKind Kind { get; set; }
     public decimal BookQuantity { get; set; }
     public decimal QuantityChange { get; set; }
+    public decimal? IssueCost { get; set; }
     public string Reason { get; set; } = "";
     public string WorkFront { get; set; } = "";
     public string IssuedTo { get; set; } = "";

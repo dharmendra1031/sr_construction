@@ -183,6 +183,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             entity.ToTable("StockMovements", table =>
             {
                 table.HasCheckConstraint("CK_StockMovements_Kind", "[Kind] IN (1,2)");
+                table.HasCheckConstraint("CK_StockMovements_IssueCost", "[IssueCost] IS NULL OR ([Kind] = 2 AND CAST([IssueCost] AS decimal(18,2)) >= 0)");
                 table.HasCheckConstraint("CK_StockMovements_Change",
                     "CAST([QuantityChange] AS decimal(18,3)) <> 0 AND " +
                     "([Kind] = 1 OR CAST([QuantityChange] AS decimal(18,3)) < 0)");
@@ -192,6 +193,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             entity.Property(x => x.Kind).HasConversion<int>();
             entity.Property(x => x.BookQuantity).HasPrecision(18, 3);
             entity.Property(x => x.QuantityChange).HasPrecision(18, 3);
+            entity.Property(x => x.IssueCost).HasPrecision(18, 2);
             entity.Property(x => x.Reason).HasMaxLength(200).IsRequired();
             entity.Property(x => x.WorkFront).HasMaxLength(150).IsRequired();
             entity.Property(x => x.IssuedTo).HasMaxLength(120).IsRequired();

@@ -77,7 +77,7 @@ public sealed class MaterialTransfersController(ConstructionDbContext db, StockP
         if (!positions.TryGetValue((request.FromSiteId, request.FromWarehouseId, request.MaterialId), out var position) ||
             position.Quantity < request.Quantity || position.Value < 0)
             return Conflict("Insufficient available stock or invalid inventory valuation.");
-        var value = StockPostingService.Money(position.Value * request.Quantity / position.Quantity);
+        var value = position.CostOf(request.Quantity);
         var item = new MaterialTransfer
         {
             RequestId = request.RequestId, FromSiteId = request.FromSiteId, FromWarehouseId = request.FromWarehouseId,

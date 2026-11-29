@@ -146,6 +146,7 @@
       qty: item.quantity,
       unit: item.unit,
       issuedTo: item.issuedTo,
+      issueCost: item.issueCost ?? null,
       status: "Issued"
     }),
     purchase: item => ({

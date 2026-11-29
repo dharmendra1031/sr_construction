@@ -308,6 +308,7 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Property<int>("MaterialId").HasColumnType("int");
             entity.Property<int>("PostedByUserId").HasColumnType("int");
             entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
+            entity.Property<decimal?>("IssueCost").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
             entity.Property<decimal>("QuantityChange").HasPrecision(18, 3)
                 .HasColumnType("decimal(18,3)");
             entity.Property<string>("Reason").IsRequired().HasMaxLength(200)
@@ -323,6 +324,7 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.ToTable("StockMovements", table =>
             {
                 table.HasCheckConstraint("CK_StockMovements_Kind", "[Kind] IN (1,2)");
+                table.HasCheckConstraint("CK_StockMovements_IssueCost", "[IssueCost] IS NULL OR ([Kind] = 2 AND CAST([IssueCost] AS decimal(18,2)) >= 0)");
                 table.HasCheckConstraint("CK_StockMovements_Change",
                     "CAST([QuantityChange] AS decimal(18,3)) <> 0 AND " +
                     "([Kind] = 1 OR CAST([QuantityChange] AS decimal(18,3)) < 0)");

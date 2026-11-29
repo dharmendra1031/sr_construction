@@ -765,7 +765,8 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
         var balance = Assert.Single(report.Items);
         Assert.Equal(22m, balance.Quantity);
         Assert.Equal(85.71m, balance.AverageCost);
-        Assert.Equal(1885.71m, balance.Value);
+        // Posted issue and adjustment each round their cost to a cent.
+        Assert.Equal(1885.72m, balance.Value);
         var close = new StatusRequest { IsActive = false };
         Assert.Equal(HttpStatusCode.Conflict,
             (await client.PatchAsJsonAsync($"/api/sites/{siteId}/status", close)).StatusCode);

@@ -49,8 +49,8 @@ public sealed class StockMovementsController(
     public async Task<ActionResult<StockAdjustmentResponse>> PostAdjustment(
         StockAdjustmentRequest request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Reason))
-            return BadRequest("Reason is required.");
+        if (string.IsNullOrWhiteSpace(request.Reason) || decimal.Round(request.PhysicalQuantity, 3) != request.PhysicalQuantity)
+            return BadRequest("Reason and up to three quantity decimals are required.");
 
         var userId = StockPostingService.GetUserId(User);
         if (userId is null)
@@ -63,7 +63,8 @@ public sealed class StockMovementsController(
         if (position is null)
             return Conflict("No opening stock or posted receipt exists for this site and material.");
 
-        var (site, material, available) = position.Value;
+        var (site, material, balance) = position.Value;
+        var available = balance.Quantity;
         if (!Active(site, material))
             return Conflict("Project, site and material must be active.");
 
@@ -104,6 +105,17 @@ public sealed class StockMovementsController(
             items.Select(MapIssue).ToList(), total, page, pageSize));
     }
 
+    [HttpGet("site-material-issues/summary")]
+    public async Task<ActionResult<SiteIssueCostSummary>> IssueCostSummary(
+        [FromQuery] int? projectId, [FromQuery] int? siteId, CancellationToken cancellationToken)
+    {
+        if (projectId is <= 0 || siteId is <= 0) return BadRequest("Invalid filter.");
+        var values = await FilterMovements(StockMovementKind.SiteIssue, projectId, siteId)
+            .Select(x => x.IssueCost).ToListAsync(cancellationToken);
+        return Ok(new SiteIssueCostSummary(values.Sum(x => x ?? 0),
+            values.Count(x => x.HasValue), values.Count(x => !x.HasValue)));
+    }
+
     [HttpGet("site-material-issues/{id:int}")]
     public async Task<ActionResult<SiteMaterialIssueResponse>> GetIssue(
         int id, CancellationToken cancellationToken)
@@ -120,8 +132,8 @@ public sealed class StockMovementsController(
         SiteMaterialIssueRequest request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.WorkFront) ||
-            string.IsNullOrWhiteSpace(request.IssuedTo))
-            return BadRequest("Work front and recipient are required.");
+            string.IsNullOrWhiteSpace(request.IssuedTo) || decimal.Round(request.Quantity, 3) != request.Quantity)
+            return BadRequest("Work front, recipient and up to three quantity decimals are required.");
 
         var userId = StockPostingService.GetUserId(User);
         if (userId is null)
@@ -134,14 +146,17 @@ public sealed class StockMovementsController(
         if (position is null)
             return Conflict("No opening stock or posted receipt exists for this site and material.");
 
-        var (site, material, available) = position.Value;
+        var (site, material, balance) = position.Value;
+        var available = balance.Quantity;
         if (!Active(site, material))
             return Conflict("Project, site and material must be active.");
         if (request.Quantity > available)
             return Conflict("Insufficient site stock.");
+        if (balance.Value < 0) return Conflict("Invalid inventory valuation.");
 
         var movement = NewMovement(request.SiteId, request.MaterialId,
             StockMovementKind.SiteIssue, available, -request.Quantity, userId.Value);
+        movement.IssueCost = balance.CostOf(request.Quantity);
         movement.WorkFront = request.WorkFront.Trim();
         movement.IssuedTo = request.IssuedTo.Trim();
 
@@ -201,5 +216,5 @@ public sealed class StockMovementsController(
         new(item.Id, item.SiteId, item.Site.ProjectId, item.Site.Project.Name,
             item.Site.Name, item.MaterialId, item.Material.Name, item.Material.Unit,
             -item.QuantityChange, item.BookQuantity + item.QuantityChange,
-            item.WorkFront, item.IssuedTo, item.PostedUtc);
+            item.WorkFront, item.IssuedTo, item.PostedUtc, item.IssueCost);
 }

@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +13,34 @@ namespace SRConstruction.Api.Controllers;
 [Route("api/stock/balances")]
 public sealed class StockBalancesController(ConstructionDbContext db, StockPostingService stock) : ControllerBase
 {
+    // Company-wide scope only. Read the stock and transit balances in the same
+    // transaction so a concurrent receipt cannot be counted twice or missed.
+    [HttpGet("company-value")]
+    public async Task<ActionResult<CompanyInventoryValueResponse>> CompanyValue(
+        [FromQuery] int? materialId, CancellationToken cancellationToken)
+    {
+        if (materialId is <= 0) return BadRequest("Invalid material filter.");
+        await using var transaction = await db.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
+        var siteIds = await db.Sites.AsNoTracking().Select(x => x.Id).ToArrayAsync(cancellationToken);
+        var warehouseIds = await db.Warehouses.AsNoTracking().Select(x => x.Id).ToArrayAsync(cancellationToken);
+        var positions = await stock.ReadBalancesAsync(siteIds,
+            materialId is int mid ? [mid] : null, cancellationToken, warehouseIds);
+        var siteValue = positions.Where(x => x.Key.SiteId.HasValue).Sum(x => x.Value.Value);
+        var warehouseValue = positions.Where(x => x.Key.WarehouseId.HasValue).Sum(x => x.Value.Value);
+        var transfers = db.MaterialTransfers.AsNoTracking();
+        if (materialId.HasValue) transfers = transfers.Where(x => x.MaterialId == materialId.Value);
+        var pending = await transfers.Where(x => x.RemainingQuantity > 0)
+            .Select(x => x.RemainingValue).ToListAsync(cancellationToken);
+        var losses = db.MaterialTransferEvents.AsNoTracking().Where(x => x.Kind != "Received");
+        if (materialId.HasValue) losses = losses.Where(x => x.Transfer.MaterialId == materialId.Value);
+        var lossValues = await losses.Select(x => x.Value).ToListAsync(cancellationToken);
+        var result = new CompanyInventoryValueResponse(siteValue, warehouseValue, pending.Sum(),
+            siteValue + warehouseValue + pending.Sum(), lossValues.Sum(), pending.Count, DateTime.UtcNow);
+        await transaction.CommitAsync(cancellationToken);
+        return Ok(result);
+    }
+
     [HttpGet]
     public async Task<ActionResult<PagedResult<SiteStockBalanceResponse>>> List(
         [FromQuery] int? projectId, [FromQuery] int? siteId,
@@ -104,7 +133,7 @@ public sealed class StockBalancesController(ConstructionDbContext db, StockPosti
                 key.SiteId, site?.Name, site?.ProjectId, site?.Project.Name,
                 key.MaterialId, material.Code, material.Name, material.Unit,
                 qty, decimal.Round(average, 2, MidpointRounding.AwayFromZero),
-                decimal.Round(qty * average, 2, MidpointRounding.AwayFromZero),
+                position.Value,
                 material.ReorderLevel, key.WarehouseId, warehouse?.Name);
         }).ToList();
 

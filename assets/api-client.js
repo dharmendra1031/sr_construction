@@ -164,6 +164,12 @@
         method: "POST", body: { reversalDate, reason }
       });
     },
+    companyInventoryValue(materialId) {
+      return request(routes.valuation + "/company-value" + (materialId ? "?materialId=" + encodeURIComponent(materialId) : ""));
+    },
+    siteIssueCostSummary(projectId) {
+      return request(routes.siteIssues + "/summary" + (projectId ? "?projectId=" + encodeURIComponent(projectId) : ""));
+    },
     receiveMaterialTransfer(id, body) {
       return request(routes.materialTransfers + "/" + id + "/receive", { method: "POST", body });
     },

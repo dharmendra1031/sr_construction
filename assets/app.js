@@ -93,15 +93,17 @@ function table() {
   const clearAction=filtersActive&&!chooseLedger?
     '<button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="clearListFilters">Clear filters</button>':"";
   document.getElementById("pageStatus").textContent=state.total+" "+s.title+" records loaded.";
-  const stockPageSummary=state.page==="valuation"&&rows.length
+  const stockPageSummary=state.page==="valuation"
     ? '<div class="border-bottom p-3 small"><strong>Visible stock value (this page): '+
       money.format(rows.reduce((sum,row)=>sum+Number(row.value||0),0))+'</strong> · '+
       rows.filter(row=>row.stockState==="Low").length+' at or below the stock alert limit · '+
-      'This subtotal is for visible rows, not all pages. '+
-      '<button type="button" class="btn btn-sm btn-outline-secondary ms-2" id="calculateStockTotal">Total across filtered pages</button>'+
+      'This subtotal excludes in-transit stock. '+
+      '<button type="button" class="btn btn-sm btn-outline-secondary ms-2" id="calculateStockTotal">'+(state.project||state.site?"Total across filtered pages":"Company value including transit")+'</button>'+
       '<span class="d-block mt-2" id="stockFullTotal" role="status" aria-live="polite"></span></div>' : "";
-  result.innerHTML=`${stockPageSummary}<div class="table-responsive" role="region" tabindex="0" aria-label="${e(s.title)} table; scroll horizontally for more columns"><table class="data-table${state.page==="items"?" material-table":""}" aria-label="${e(s.title)}"><thead><tr>${s.columns.map(c=>`<th scope="col" class="${["money","number","percent"].includes(c.type)?"text-end":""}">${e(c.label)}</th>`).join("")}<th scope="col" class="details-cell">Details</th></tr></thead><tbody>${rows.length?rows.map((row,index)=>`<tr>${s.columns.map((c,i)=>`<td class="${i===0?"primary-cell ":""}${["money","number","percent"].includes(c.type)?"numeric-cell":""}">${format(row[c.key],c)}</td>`).join("")}<td class="details-cell"><button type="button" class="row-action" data-record="${index}">View <i class="bi bi-arrow-up-right"></i></button></td></tr>`).join(""):`<tr><td colspan="${s.columns.length+1}"><div class="empty-state">${e(emptyMessage)}${clearAction}</div></td></tr>`}</tbody></table></div><div class="table-bottom"><span>${state.total?`${start+1}–${start+rows.length}`:"0"} of ${state.total} records</span><div class="table-pages"><button type="button" class="page-number" id="previousPage" ${state.current===1?"disabled":""} aria-label="Previous page">‹</button><span class="mx-2">Page ${state.current} / ${count}</span><button type="button" class="page-number" id="nextPage" ${state.current===count?"disabled":""} aria-label="Next page">›</button></div></div>`;
+  const issueSummary=state.page==="siteIssues"?'<div class="border-bottom p-3 small">Posted material cost is recorded at issue time. Historical issues without a recorded cost are not estimated. <button type="button" class="btn btn-sm btn-outline-secondary ms-2" id="calculateIssueCost">Total posted issue cost</button><span class="d-block mt-2" id="issueCostTotal" role="status" aria-live="polite"></span></div>':"";
+  result.innerHTML=`${stockPageSummary}${issueSummary}<div class="table-responsive" role="region" tabindex="0" aria-label="${e(s.title)} table; scroll horizontally for more columns"><table class="data-table${state.page==="items"?" material-table":""}" aria-label="${e(s.title)}"><thead><tr>${s.columns.map(c=>`<th scope="col" class="${["money","number","percent"].includes(c.type)?"text-end":""}">${e(c.label)}</th>`).join("")}<th scope="col" class="details-cell">Details</th></tr></thead><tbody>${rows.length?rows.map((row,index)=>`<tr>${s.columns.map((c,i)=>`<td class="${i===0?"primary-cell ":""}${["money","number","percent"].includes(c.type)?"numeric-cell":""}">${format(row[c.key],c)}</td>`).join("")}<td class="details-cell"><button type="button" class="row-action" data-record="${index}">View <i class="bi bi-arrow-up-right"></i></button></td></tr>`).join(""):`<tr><td colspan="${s.columns.length+1}"><div class="empty-state">${e(emptyMessage)}${clearAction}</div></td></tr>`}</tbody></table></div><div class="table-bottom"><span>${state.total?`${start+1}–${start+rows.length}`:"0"} of ${state.total} records</span><div class="table-pages"><button type="button" class="page-number" id="previousPage" ${state.current===1?"disabled":""} aria-label="Previous page">‹</button><span class="mx-2">Page ${state.current} / ${count}</span><button type="button" class="page-number" id="nextPage" ${state.current===count?"disabled":""} aria-label="Next page">›</button></div></div>`;
   result.querySelector("#calculateStockTotal")?.addEventListener("click",calculateFilteredStockTotal);
+  result.querySelector("#calculateIssueCost")?.addEventListener("click",calculateIssueCostTotal);
   result.querySelector("#clearListFilters")?.addEventListener("click",clearListFilters);
   result.querySelector("#previousPage").addEventListener("click",()=>{state.current--;loadMaster();});
   result.querySelector("#nextPage").addEventListener("click",()=>{state.current++;loadMaster();});
@@ -800,14 +802,39 @@ async function calculateFilteredStockTotal(){
   const target=document.getElementById("stockFullTotal");
   if(!button||!target||button.disabled||state.page!=="valuation")return;
   const {params,stillCurrent}=reportSnapshot("valuation");
-  button.disabled=true;target.textContent="Calculating all matching site/material balances…";
+  button.disabled=true;target.textContent="Calculating stock value…";
   try{
+    if(!params.projectId&&!params.siteId&&!params.warehouseId){
+      const summary=await api.companyInventoryValue(params.materialId);
+      if(!stillCurrent()||!target.isConnected)return;
+      target.textContent="Site stock: "+money.format(summary.siteStockValue)+
+        " · Warehouse stock: "+money.format(summary.warehouseStockValue)+
+        " · In transit: "+money.format(summary.inTransitValue)+
+        " · Total inventory: "+money.format(summary.totalInventoryValue)+
+        " · Resolved transit loss (all time; excluded from inventory): "+money.format(summary.resolvedTransferLossValue);
+      return;
+    }
     const rows=await fetchEveryFilteredRow("valuation",params,stillCurrent);
     if(!stillCurrent()||!target.isConnected)return;
     const cents=rows.reduce((sum,row)=>sum+Math.round(Number(row.value||0)*100),0);
     const low=rows.filter(row=>row.stockState==="Low").length;
-    target.textContent="All "+rows.length+" matching site-material balances · Estimated stock value: "+
+    target.textContent="All "+rows.length+" matching location-material balances · On-hand value (excludes transit): "+
       money.format(cents/100)+" · "+low+" at or below the stock alert limit.";
+  }catch(error){
+    if(stillCurrent()&&target.isConnected)target.textContent=error.message;
+  }finally{if(button.isConnected)button.disabled=false;}
+}
+async function calculateIssueCostTotal(){
+  const button=document.getElementById("calculateIssueCost"),target=document.getElementById("issueCostTotal");
+  if(!button||!target||button.disabled||state.page!=="siteIssues")return;
+  const {params,stillCurrent}=reportSnapshot("siteIssues");
+  button.disabled=true;target.textContent="Calculating posted issue cost…";
+  try{
+    const summary=await api.siteIssueCostSummary(params.projectId);
+    if(!stillCurrent()||!target.isConnected)return;
+    target.textContent="Posted issue cost: "+money.format(summary.postedIssueCost)+
+      " · "+summary.valuedIssueCount+" valued issues · "+summary.unvaluedIssueCount+
+      " historical issues without recorded cost. "+(summary.unvaluedIssueCount?"Total is incomplete.":"");
   }catch(error){
     if(stillCurrent()&&target.isConnected)target.textContent=error.message;
   }finally{if(button.isConnected)button.disabled=false;}

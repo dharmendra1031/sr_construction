@@ -318,6 +318,13 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         }
         Assert.Equal(30m, await Balance(request.FromSiteId, request.FromWarehouseId));
         Assert.Equal(0m, await Balance(request.ToSiteId, request.ToWarehouseId));
+        async Task<CompanyInventoryValueResponse> CompanyValue() =>
+            (await client.GetFromJsonAsync<CompanyInventoryValueResponse>(
+                $"/api/stock/balances/company-value?materialId={materialId}"))!;
+        var company = await CompanyValue();
+        Assert.Equal(17500m, company.InTransitValue);
+        Assert.Equal(28000m, company.TotalInventoryValue);
+        Assert.Equal(1, company.PendingTransferCount);
         var target = toWarehouse ? $"/api/warehouses/{secondWarehouse}/status" : $"/api/sites/{secondSite.Id}/status";
         Assert.Equal(HttpStatusCode.Conflict, (await client.PatchAsJsonAsync(target, new StatusRequest { IsActive = false })).StatusCode);
         request.RequestId = Guid.NewGuid();
@@ -331,6 +338,9 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         Assert.Equal(2m, transfer.RemainingQuantity);
         Assert.Equal(700m, transfer.RemainingValue);
         Assert.Equal(48m, await Balance(request.ToSiteId, request.ToWarehouseId));
+        company = await CompanyValue();
+        Assert.Equal(700m, company.InTransitValue);
+        Assert.Equal(28000m, company.TotalInventoryValue);
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/material-transfers/{transfer.Id}/receive", receipt)).StatusCode);
         receipt.RequestId = Guid.NewGuid();
         receipt.Quantity = 3;
@@ -345,6 +355,26 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         var report = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>($"/api/stock/balances?materialId={materialId}"))!;
         Assert.Equal(80m, report.Items.Sum(x => x.Quantity));
         Assert.Equal(28000m, report.Items.Sum(x => x.Value));
+        company = await CompanyValue();
+        Assert.Equal(0m, company.InTransitValue);
+        Assert.Equal(28000m, company.TotalInventoryValue);
+        if (request.ToSiteId is int receivedSiteId)
+        {
+            var issued = await client.PostAsJsonAsync("/api/site-material-issues", new SiteMaterialIssueRequest
+            {
+                SiteId = receivedSiteId, MaterialId = materialId, Quantity = 5,
+                WorkFront = "Foundation", IssuedTo = "Foreman"
+            });
+            Assert.Equal(HttpStatusCode.Created, issued.StatusCode);
+            var issue = (await issued.Content.ReadFromJsonAsync<SiteMaterialIssueResponse>())!;
+            Assert.Equal(1750m, issue.IssueCost);
+            company = await CompanyValue();
+            Assert.Equal(26250m, company.TotalInventoryValue);
+            var costs = (await client.GetFromJsonAsync<SiteIssueCostSummary>(
+                $"/api/site-material-issues/summary?siteId={receivedSiteId}"))!;
+            Assert.Equal(1750m, costs.PostedIssueCost);
+            Assert.Equal(1, costs.ValuedIssueCount);
+        }
     }
 
     private static async Task<(int SiteId, int MaterialId)> CreateMasters(HttpClient client)

@@ -66,7 +66,7 @@
     materialTransfers:{title:"Material Transfers",subtitle:"Dispatch between sites and warehouses; receive partially and track stock in transit.",action:"Dispatch material",
       columns:columns(["number","Transfer no."],["date","Dispatched"],["from","From location"],["to","To location"],["material","Material"],["qty","Dispatched","number"],["received","Received","number"],["lost","Loss","number"],["remaining","In transit","number"],["remainingValue","Transit value","money"],["value","Transfer value","money"],["status","Status","status"]),rows:[]},
     siteIssues:{title:"Site Material Issues",subtitle:"Record material issued for site work.",action:"New material issue",
-      columns:columns(["number","Issue voucher"],["date","Date"],["project","Project / site"],["workFront","Work / location"],["material","Material"],["qty","Quantity issued","number"],["unit","Unit"],["issuedTo","Issued to"],["status","Status","status"]),rows:[]}
+      columns:columns(["number","Issue voucher"],["date","Date"],["project","Project / site"],["workFront","Work / location"],["material","Material"],["qty","Quantity issued","number"],["unit","Unit"],["issuedTo","Issued to"],["issueCost","Posted material cost","money"],["status","Status","status"]),rows:[]}
   };
   const groups=[
     {label:"Projects",items:[["overview","Dashboard","bi-grid-1x2"],["projects","Projects","bi-buildings"],["sites","Construction Sites","bi-geo-alt"]]},
