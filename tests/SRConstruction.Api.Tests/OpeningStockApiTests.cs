@@ -259,11 +259,11 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         var balances = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
             $"/api/stock/balances?materialId={materialId}"))!;
         Assert.Equal(2, balances.Total);
-        var wh = Assert.Single(balances.Items.Where(x => x.WarehouseId == warehouse.Id));
+        var wh = Assert.Single(balances.Items, x => x.WarehouseId == warehouse.Id);
         Assert.Null(wh.SiteId);
         Assert.Equal(80m, wh.Quantity);
         Assert.Equal(28000m, wh.Value);
-        Assert.Equal(20m, Assert.Single(balances.Items.Where(x => x.SiteId == siteId)).Quantity);
+        Assert.Equal(20m, Assert.Single(balances.Items, x => x.SiteId == siteId).Quantity);
         Assert.Equal(HttpStatusCode.Conflict,
             (await client.PatchAsJsonAsync($"/api/warehouses/{warehouse.Id}/status",
                 new StatusRequest { IsActive = false })).StatusCode);

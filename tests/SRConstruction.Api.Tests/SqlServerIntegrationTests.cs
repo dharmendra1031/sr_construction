@@ -317,10 +317,10 @@ public sealed class SqlServerIntegrationTests
         var transferResults = await Task.WhenAll(
             client.PostAsJsonAsync("/api/money-transfers", firstTransfer),
             client.PostAsJsonAsync("/api/money-transfers", secondTransfer));
-        Assert.Single(transferResults.Where(
-            x => x.StatusCode == HttpStatusCode.Created));
-        Assert.Single(transferResults.Where(
-            x => x.StatusCode == HttpStatusCode.Conflict));
+        Assert.Single(transferResults,
+            x => x.StatusCode == HttpStatusCode.Created);
+        Assert.Single(transferResults,
+            x => x.StatusCode == HttpStatusCode.Conflict);
 
         var afterCash = await client.GetFromJsonAsync<MoneyAccountResponse>(
             $"/api/money-accounts/{cashAccount.Id}");

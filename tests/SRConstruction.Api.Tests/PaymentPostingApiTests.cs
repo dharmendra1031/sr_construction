@@ -295,7 +295,7 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
         Assert.NotNull(boundary);
         Assert.Equal("Supplier", Assert.Single(boundary.Items.Take(1)).Type);
         Assert.Equal(payment.SupplierId,
-            Assert.Single(suppliers.Items.Where(x => x.PartyId == payment.SupplierId)).PartyId);
+            Assert.Single(suppliers.Items, x => x.PartyId == payment.SupplierId).PartyId);
 
         Assert.Equal(HttpStatusCode.BadRequest,
             (await client.GetAsync("/api/outstanding-report?type=Other")).StatusCode);

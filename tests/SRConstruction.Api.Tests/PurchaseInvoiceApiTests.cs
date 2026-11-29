@@ -361,7 +361,7 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
         var suppliers = await client.GetFromJsonAsync<PagedResult<SupplierOutstandingResponse>>(
             "/api/supplier-outstanding?search=Cement");
         Assert.NotNull(suppliers);
-        var supplier = Assert.Single(suppliers.Items.Where(x => x.SupplierId == supplierId));
+        var supplier = Assert.Single(suppliers.Items, x => x.SupplierId == supplierId);
         Assert.Equal(invoice.Amount, supplier.Invoiced);
         Assert.Equal(invoice.Amount, supplier.Paid);
         Assert.Equal(0m, supplier.Outstanding);
@@ -514,7 +514,7 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
         var outstanding = await client.GetFromJsonAsync<PagedResult<SupplierOutstandingResponse>>(
             "/api/supplier-outstanding?search=Cement");
         Assert.NotNull(outstanding);
-        var supplier = Assert.Single(outstanding.Items.Where(x => x.SupplierId == supplierId));
+        var supplier = Assert.Single(outstanding.Items, x => x.SupplierId == supplierId);
         Assert.Equal(invoice.Amount - 300m, supplier.Invoiced);
         Assert.Equal(invoice.Amount - 300m, supplier.Outstanding);
 
