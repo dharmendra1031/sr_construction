@@ -289,7 +289,7 @@ async function main() {
     assert.equal(stock.items.find(row => row.materialId === material.id).quantity, 10);
 
     // Existing valuation API filters and reorder status are visible in the browser.
-    await open(page, "valuation", "Site Stock");
+    await open(page, "valuation", "Location Stock");
     await page.locator("#stockSite option").filter({ hasText: "Finance Site" }).waitFor({ state: "attached" });
     await page.locator("#stockSite").selectOption(String(site.id));
     await page.locator("#stockMaterial option").filter({ hasText: materialName }).waitFor({ state: "attached" });
