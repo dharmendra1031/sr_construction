@@ -48,11 +48,15 @@ public sealed class StockBalancesController(ConstructionDbContext db, StockPosti
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (page < 1 || pageSize is < 1 or > 100 ||
+        if (page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue ||
             projectId is <= 0 || siteId is <= 0 || materialId is <= 0 || warehouseId is <= 0 ||
             (warehouseId.HasValue && (siteId.HasValue || projectId.HasValue)))
             return BadRequest("Invalid filter or pagination.");
 
+        // Keep the page keys and all stock events consistent while another user
+        // posts a receipt, issue or transfer. Use the same isolation as CompanyValue.
+        await using var transaction = await db.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
         var openingQuery = db.OpeningStockEntries.AsNoTracking();
         var receiptQuery = db.PurchaseInvoiceLines.AsNoTracking()
             .Where(x => x.PurchaseInvoice.Receipt != null);
@@ -102,8 +106,11 @@ public sealed class StockBalancesController(ConstructionDbContext db, StockPosti
             .ToListAsync(cancellationToken);
 
         if (pageKeys.Count == 0)
+        {
+            await transaction.CommitAsync(cancellationToken);
             return Ok(new PagedResult<SiteStockBalanceResponse>(
                 [], total, page, pageSize));
+        }
 
         var siteIds = pageKeys.Where(x => x.SiteId.HasValue).Select(x => x.SiteId!.Value).Distinct().ToArray();
         var warehouseIds = pageKeys.Where(x => x.WarehouseId.HasValue).Select(x => x.WarehouseId!.Value).Distinct().ToArray();
@@ -137,6 +144,7 @@ public sealed class StockBalancesController(ConstructionDbContext db, StockPosti
                 material.ReorderLevel, key.WarehouseId, warehouse?.Name);
         }).ToList();
 
+        await transaction.CommitAsync(cancellationToken);
         return Ok(new PagedResult<SiteStockBalanceResponse>(
             balances, total, page, pageSize));
     }

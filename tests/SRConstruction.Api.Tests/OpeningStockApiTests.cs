@@ -441,6 +441,30 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, batch)).StatusCode);
     }
 
+    [Fact]
+    public async Task StockReportRejectsOverflowingPaginationAndReturnsEmptyPage()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(client);
+        var url = $"/api/stock/balances?siteId={siteId}&materialId={materialId}";
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.GetAsync(url + "&page=2147483647&pageSize=100")).StatusCode);
+        var empty = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(url))!;
+        Assert.Empty(empty.Items);
+        Assert.Equal(0, empty.Total);
+        var opening = await client.PostAsJsonAsync("/api/opening-stock", new OpeningStockRequest
+        {
+            SiteId = siteId, MaterialId = materialId, Quantity = 10, UnitCost = 100
+        });
+        Assert.Equal(HttpStatusCode.Created, opening.StatusCode);
+        var report = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(url))!;
+        Assert.Equal(1000m, Assert.Single(report.Items).Value);
+        Assert.Equal(1, report.Total);
+        var beyond = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(url + "&page=2"))!;
+        Assert.Empty(beyond.Items);
+        Assert.Equal(1, beyond.Total);
+    }
+
     private static async Task<(int SiteId, int MaterialId)> CreateMasters(HttpClient client)
     {
         var id = Interlocked.Increment(ref _sequence);
