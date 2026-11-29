@@ -236,7 +236,7 @@ public sealed class MaterialTransfersController(ConstructionDbContext db, StockP
             {
                 if (!await IsActive(item.ToSiteId, item.ToWarehouseId, cancellationToken))
                     return (Conflict("Destination must be active."), null);
-                if (item.Material.Unit != item.Unit)
+                if (!string.Equals(item.Material.Unit, item.Unit, StringComparison.OrdinalIgnoreCase))
                     return (Conflict($"Material unit has changed for {item.Material.Name}."), null);
             }
         }

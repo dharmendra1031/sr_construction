@@ -331,6 +331,19 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         request.Quantity = 31;
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/material-transfers", request)).StatusCode);
 
+        // Master permits case-only unit corrections after posting. Receiving
+        // must not reject a valid transfer for the same unit.
+        var material = (await client.GetFromJsonAsync<MaterialResponse>($"/api/materials/{materialId}"))!;
+        var update = new MaterialRequest
+        {
+            Code = material.Code, Name = material.Name, Category = material.Category,
+            Unit = "Kg", StandardRate = material.StandardRate, ReorderLevel = material.ReorderLevel
+        };
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PutAsJsonAsync($"/api/materials/{materialId}", update)).StatusCode);
+        update.Unit = "BAG";
+        Assert.Equal(HttpStatusCode.OK,
+            (await client.PutAsJsonAsync($"/api/materials/{materialId}", update)).StatusCode);
         var receipt = new MaterialTransferReceiptRequest { RequestId = Guid.NewGuid(), Quantity = 48 };
         var receive = await client.PostAsJsonAsync($"/api/material-transfers/{transfer.Id}/receive", receipt);
         receive.EnsureSuccessStatusCode();
