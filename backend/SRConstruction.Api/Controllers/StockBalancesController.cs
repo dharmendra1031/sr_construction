@@ -3,13 +3,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SRConstruction.Api.Contracts;
 using SRConstruction.Api.Data;
+using SRConstruction.Api.Services;
 
 namespace SRConstruction.Api.Controllers;
 
 [ApiController]
 [Authorize]
 [Route("api/stock/balances")]
-public sealed class StockBalancesController(ConstructionDbContext db) : ControllerBase
+public sealed class StockBalancesController(ConstructionDbContext db, StockPostingService stock) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<PagedResult<SiteStockBalanceResponse>>> List(
@@ -61,34 +62,7 @@ public sealed class StockBalancesController(ConstructionDbContext db) : Controll
         var siteIds = pageKeys.Select(x => x.SiteId).Distinct().ToArray();
         var materialIds = pageKeys.Select(x => x.MaterialId).Distinct().ToArray();
 
-        var openings = await db.OpeningStockEntries.AsNoTracking()
-            .Where(x => siteIds.Contains(x.SiteId) &&
-                        materialIds.Contains(x.MaterialId))
-            .ToListAsync(cancellationToken);
-        var receipts = await db.PurchaseInvoiceLines.AsNoTracking()
-            .Where(x => x.PurchaseInvoice.Receipt != null &&
-                        siteIds.Contains(x.PurchaseInvoice.SiteId) &&
-                        materialIds.Contains(x.MaterialId))
-            .Select(x => new
-            {
-                x.Id, SiteId = x.PurchaseInvoice.SiteId, x.MaterialId,
-                x.Quantity, x.UnitPrice
-            })
-            .ToListAsync(cancellationToken);
-        var returnRows = await db.PurchaseReturns.AsNoTracking()
-            .Where(x => siteIds.Contains(x.Line.PurchaseInvoice.SiteId) &&
-                        materialIds.Contains(x.Line.MaterialId))
-            .Select(x => new
-            {
-                SiteId = x.Line.PurchaseInvoice.SiteId,
-                x.Line.MaterialId, x.Quantity, x.Amount
-            })
-            .ToListAsync(cancellationToken);
-        var movements = await db.StockMovements.AsNoTracking()
-            .Where(x => siteIds.Contains(x.SiteId) &&
-                        materialIds.Contains(x.MaterialId))
-            .Select(x => new { x.SiteId, x.MaterialId, x.QuantityChange })
-            .ToListAsync(cancellationToken);
+        var positions = await stock.ReadBalancesAsync(siteIds, materialIds, cancellationToken);
         var sites = await db.Sites.AsNoTracking().Include(x => x.Project)
             .Where(x => siteIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, cancellationToken);
@@ -96,38 +70,16 @@ public sealed class StockBalancesController(ConstructionDbContext db) : Controll
             .Where(x => materialIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, cancellationToken);
 
-        var openingMap = openings.ToDictionary(x => (x.SiteId, x.MaterialId));
-        var receiptMap = receipts.GroupBy(x => (x.SiteId, x.MaterialId))
-            .ToDictionary(x => x.Key, x => x.ToList());
-        var returnMap = returnRows.GroupBy(x => (x.SiteId, x.MaterialId))
-            .ToDictionary(x => x.Key, x => new
-            {
-                Quantity = x.Sum(y => y.Quantity),
-                Amount = x.Sum(y => y.Amount)
-            });
-        var movementMap = movements.GroupBy(x => (x.SiteId, x.MaterialId))
-            .ToDictionary(x => x.Key, x => x.Sum(m => m.QuantityChange));
-
         var balances = pageKeys.Select(key =>
         {
-            var stockKey = (key.SiteId, key.MaterialId);
-            openingMap.TryGetValue(stockKey, out var opening);
-            receiptMap.TryGetValue(stockKey, out var received);
-            movementMap.TryGetValue(stockKey, out var movement);
-            returnMap.TryGetValue(stockKey, out var returned);
-            var openingQty = opening?.Quantity ?? 0;
-            var receiptsQty = received?.Sum(x => x.Quantity) ?? 0;
-            var receivedCost = received?.Sum(x => x.Quantity * x.UnitPrice) ?? 0;
-            var acquired = openingQty + receiptsQty - (returned?.Quantity ?? 0);
-            var average = acquired == 0 ? 0 :
-                (openingQty * (opening?.UnitCost ?? 0) + receivedCost -
-                 (returned?.Amount ?? 0)) / acquired;
-            var qty = acquired + movement;
+            var position = positions[(key.SiteId, key.MaterialId)];
+            var qty = position.Quantity;
+            var average = position.AverageCost;
             var site = sites[key.SiteId];
             var material = materials[key.MaterialId];
 
             return new SiteStockBalanceResponse(
-                opening?.Id ?? received![0].Id,
+                position.SourceId!.Value,
                 key.SiteId, site.Name, site.ProjectId, site.Project.Name,
                 key.MaterialId, material.Code, material.Name, material.Unit,
                 qty, decimal.Round(average, 2, MidpointRounding.AwayFromZero),

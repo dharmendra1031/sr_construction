@@ -719,6 +719,69 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
             (await anonymous.GetAsync("/api/purchase-history")).StatusCode);
     }
 
+    [Fact]
+    public async Task ReportPostingAndClosingUseSameMixedStockBalance()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (supplierId, siteId, materials) = await CreateMasters(client);
+        var materialId = materials[0];
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/opening-stock", new OpeningStockRequest
+            {
+                SiteId = siteId, MaterialId = materialId, Quantity = 20, UnitCost = 80
+            })).StatusCode);
+        var request = NewInvoice(supplierId, siteId, materials);
+        request.Lines.RemoveAt(1);
+        var draft = await client.PostAsJsonAsync("/api/purchase-invoices", request);
+        draft.EnsureSuccessStatusCode();
+        var invoice = (await draft.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>())!;
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/purchase-returns", new PurchaseReturnRequest
+            {
+                PurchaseInvoiceLineId = Assert.Single(invoice.Lines).Id,
+                Quantity = 2, Reason = "Verified supplier return"
+            })).StatusCode);
+        var issue = new SiteMaterialIssueRequest
+        {
+            SiteId = siteId, MaterialId = materialId, Quantity = 5,
+            WorkFront = "Foundation", IssuedTo = "Supervisor"
+        };
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/site-material-issues", issue)).StatusCode);
+        var adjustment = await client.PostAsJsonAsync("/api/stock-adjustments",
+            new StockAdjustmentRequest
+            {
+                SiteId = siteId, MaterialId = materialId, PhysicalQuantity = 22,
+                Reason = "Verified physical count"
+            });
+        Assert.Equal(HttpStatusCode.Created, adjustment.StatusCode);
+        var adjusted = (await adjustment.Content.ReadFromJsonAsync<StockAdjustmentResponse>())!;
+        Assert.Equal(23m, adjusted.BookQuantity);
+
+        var report = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}&materialId={materialId}"))!;
+        var balance = Assert.Single(report.Items);
+        Assert.Equal(22m, balance.Quantity);
+        Assert.Equal(85.71m, balance.AverageCost);
+        Assert.Equal(1885.71m, balance.Value);
+        var close = new StatusRequest { IsActive = false };
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PatchAsJsonAsync($"/api/sites/{siteId}/status", close)).StatusCode);
+        issue.Quantity = 22.001m;
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/site-material-issues", issue)).StatusCode);
+        issue.Quantity = 22m;
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/site-material-issues", issue)).StatusCode);
+        report = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}&materialId={materialId}"))!;
+        Assert.Equal(0m, Assert.Single(report.Items).Quantity);
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.PatchAsJsonAsync($"/api/sites/{siteId}/status", close)).StatusCode);
+    }
+
     private static PurchaseInvoiceDraftRequest NewInvoice(
         int supplierId, int siteId, int[] materials) => new()
     {
