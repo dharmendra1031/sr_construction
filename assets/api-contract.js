@@ -7,6 +7,7 @@
     sites: "/api/sites",
     warehouses: "/api/warehouses",
     stockLocations: "/api/stock/locations",
+    materialTransfers: "/api/material-transfers",
     items: "/api/materials",
     classifications: "/api/material-catalog/classifications",
     units: "/api/material-catalog/units",
@@ -40,6 +41,15 @@
   const status = active => active ? "Active" : "Inactive";
 
   const display = {
+    materialTransfers: item => ({
+      id: item.id, number: "MT-" + String(item.id).padStart(6,"0"),
+      date: new Date(item.dispatchedUtc).toLocaleDateString("en-IN"),
+      from: item.fromLocation, to: item.toLocation,
+      material: item.materialName + " (" + item.unit + ")", unit: item.unit,
+      qty: item.quantity, received: item.receivedQuantity, lost: item.lostQuantity,
+      remaining: item.remainingQuantity, remainingValue: item.remainingValue,
+      value: item.value, status: item.status, remarks: item.remarks, events: item.events || []
+    }),
     projects: item => ({
       id: item.id,
       code: item.code,
@@ -487,6 +497,12 @@
       method: fields.method,
       reference: fields.reference.trim(),
       notes: (fields.notes || "").trim()
+    }),
+    materialTransfers: fields => ({
+      requestId: fields.requestId,
+      ...(String(fields.fromLocation).startsWith("warehouse:") ? {fromWarehouseId: Number(fields.fromLocation.split(":")[1])} : {fromSiteId: Number(fields.fromLocation)}),
+      ...(String(fields.toLocation).startsWith("warehouse:") ? {toWarehouseId: Number(fields.toLocation.split(":")[1])} : {toSiteId: Number(fields.toLocation)}),
+      materialId: Number(fields.materialId), quantity: Number(fields.quantity), remarks: (fields.remarks || "").trim()
     }),
     purchase: fields => ({
       supplierId: Number(fields.supplierId),

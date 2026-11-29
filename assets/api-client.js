@@ -164,6 +164,12 @@
         method: "POST", body: { reversalDate, reason }
       });
     },
+    receiveMaterialTransfer(id, body) {
+      return request(routes.materialTransfers + "/" + id + "/receive", { method: "POST", body });
+    },
+    resolveMaterialTransferLoss(id, body) {
+      return request(routes.materialTransfers + "/" + id + "/resolve-loss", { method: "POST", body });
+    },
     receivePurchase(invoiceId) {
       return request(routes.purchase + "/" + invoiceId + "/receive", {
         method: "POST"
