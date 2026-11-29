@@ -49,7 +49,7 @@ test("inventory app uses dedicated posting and disables editing posted entries",
   const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
   assert.doesNotThrow(()=>new vm.Script(app));
   assert.match(app,/showOpeningForm/);
-  assert.match(app,/\["projects","sites","items","suppliers","customers"\]\.includes\(state\.page\)/);
+  assert.match(app,/\["projects","sites","warehouses","items","suppliers","customers"\]\.includes\(state\.page\)/);
   assert.match(app,/opening:\["Admin","StoreKeeper"\]/);
 });
 
@@ -111,4 +111,12 @@ test("P1 inventory previews use source balances without client-side posting",()=
   assert.match(app,/qty-stock\.qty/);
   assert.match(app,/Insufficient site stock/);
   assert.match(app,/maximumFractionDigits:3/);
+});
+
+test("warehouse opening stock retains a typed location and existing site request",()=>{
+  const request=contract.createRequest("opening",{siteId:"warehouse:7",materialId:"12",quantity:"5",unitCost:"100"});
+  assert.equal(request.warehouseId,7);
+  assert.ok(!Object.hasOwn(request,"siteId"));
+  const row=contract.mapList("valuation",{items:[{id:1,warehouseId:7,warehouseName:"Main Godown",materialId:12,quantity:5,value:500}],total:1,page:1,pageSize:20}).items[0];
+  assert.equal(row.project,"Warehouse / Main Godown");
 });

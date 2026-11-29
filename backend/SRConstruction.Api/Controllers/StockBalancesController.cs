@@ -15,12 +15,13 @@ public sealed class StockBalancesController(ConstructionDbContext db, StockPosti
     [HttpGet]
     public async Task<ActionResult<PagedResult<SiteStockBalanceResponse>>> List(
         [FromQuery] int? projectId, [FromQuery] int? siteId,
-        [FromQuery] int? materialId,
+        [FromQuery] int? materialId, [FromQuery] int? warehouseId,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
         if (page < 1 || pageSize is < 1 or > 100 ||
-            projectId is <= 0 || siteId is <= 0 || materialId is <= 0)
+            projectId is <= 0 || siteId is <= 0 || materialId is <= 0 || warehouseId is <= 0 ||
+            (warehouseId.HasValue && (siteId.HasValue || projectId.HasValue)))
             return BadRequest("Invalid filter or pagination.");
 
         var openingQuery = db.OpeningStockEntries.AsNoTracking();
@@ -29,7 +30,7 @@ public sealed class StockBalancesController(ConstructionDbContext db, StockPosti
 
         if (projectId.HasValue)
         {
-            openingQuery = openingQuery.Where(x => x.Site.ProjectId == projectId.Value);
+            openingQuery = openingQuery.Where(x => x.Site != null && x.Site.ProjectId == projectId.Value);
             receiptQuery = receiptQuery.Where(x =>
                 x.PurchaseInvoice.Site.ProjectId == projectId.Value);
         }
@@ -38,20 +39,26 @@ public sealed class StockBalancesController(ConstructionDbContext db, StockPosti
             openingQuery = openingQuery.Where(x => x.SiteId == siteId.Value);
             receiptQuery = receiptQuery.Where(x => x.PurchaseInvoice.SiteId == siteId.Value);
         }
+        if (warehouseId.HasValue)
+        {
+            openingQuery = openingQuery.Where(x => x.WarehouseId == warehouseId.Value);
+            receiptQuery = receiptQuery.Where(x => false);
+        }
         if (materialId.HasValue)
         {
             openingQuery = openingQuery.Where(x => x.MaterialId == materialId.Value);
             receiptQuery = receiptQuery.Where(x => x.MaterialId == materialId.Value);
         }
 
-        var keys = openingQuery.Select(x => new { x.SiteId, x.MaterialId })
+        var keys = openingQuery.Select(x => new { x.SiteId, x.WarehouseId, x.MaterialId })
             .Union(receiptQuery.Select(x => new
             {
-                SiteId = x.PurchaseInvoice.SiteId,
+                SiteId = (int?)x.PurchaseInvoice.SiteId,
+                WarehouseId = (int?)null,
                 x.MaterialId
             }));
         var total = await keys.CountAsync(cancellationToken);
-        var pageKeys = await keys.OrderBy(x => x.SiteId).ThenBy(x => x.MaterialId)
+        var pageKeys = await keys.OrderBy(x => x.SiteId).ThenBy(x => x.WarehouseId).ThenBy(x => x.MaterialId)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
 
@@ -59,32 +66,36 @@ public sealed class StockBalancesController(ConstructionDbContext db, StockPosti
             return Ok(new PagedResult<SiteStockBalanceResponse>(
                 [], total, page, pageSize));
 
-        var siteIds = pageKeys.Select(x => x.SiteId).Distinct().ToArray();
+        var siteIds = pageKeys.Where(x => x.SiteId.HasValue).Select(x => x.SiteId!.Value).Distinct().ToArray();
+        var warehouseIds = pageKeys.Where(x => x.WarehouseId.HasValue).Select(x => x.WarehouseId!.Value).Distinct().ToArray();
         var materialIds = pageKeys.Select(x => x.MaterialId).Distinct().ToArray();
 
-        var positions = await stock.ReadBalancesAsync(siteIds, materialIds, cancellationToken);
+        var positions = await stock.ReadBalancesAsync(siteIds, materialIds, cancellationToken, warehouseIds);
         var sites = await db.Sites.AsNoTracking().Include(x => x.Project)
             .Where(x => siteIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, cancellationToken);
+        var warehouses = await db.Warehouses.AsNoTracking()
+            .Where(x => warehouseIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
         var materials = await db.Materials.AsNoTracking()
             .Where(x => materialIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, cancellationToken);
 
         var balances = pageKeys.Select(key =>
         {
-            var position = positions[(key.SiteId, key.MaterialId)];
+            var position = positions[(key.SiteId, key.WarehouseId, key.MaterialId)];
             var qty = position.Quantity;
             var average = position.AverageCost;
-            var site = sites[key.SiteId];
+            var site = key.SiteId is int sid ? sites[sid] : null;
+            var warehouse = key.WarehouseId is int wid ? warehouses[wid] : null;
             var material = materials[key.MaterialId];
 
             return new SiteStockBalanceResponse(
                 position.SourceId!.Value,
-                key.SiteId, site.Name, site.ProjectId, site.Project.Name,
+                key.SiteId, site?.Name, site?.ProjectId, site?.Project.Name,
                 key.MaterialId, material.Code, material.Name, material.Unit,
                 qty, decimal.Round(average, 2, MidpointRounding.AwayFromZero),
                 decimal.Round(qty * average, 2, MidpointRounding.AwayFromZero),
-                material.ReorderLevel);
+                material.ReorderLevel, key.WarehouseId, warehouse?.Name);
         }).ToList();
 
         return Ok(new PagedResult<SiteStockBalanceResponse>(

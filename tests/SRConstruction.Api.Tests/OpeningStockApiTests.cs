@@ -231,6 +231,44 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         Assert.Equal(HttpStatusCode.Conflict, changeProject.StatusCode);
     }
 
+    [Fact]
+    public async Task WarehouseOpeningUsesSameStockReportAndBlocksClosure()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(client);
+        var created = await client.PostAsJsonAsync("/api/warehouses", new WarehouseRequest
+        {
+            Code = "WH-" + Guid.NewGuid().ToString("N")[..12],
+            Name = "Main Godown", Location = "Kanpur"
+        });
+        created.EnsureSuccessStatusCode();
+        var warehouse = (await created.Content.ReadFromJsonAsync<WarehouseResponse>())!;
+        var request = new OpeningStockRequest { WarehouseId = warehouse.Id, MaterialId = materialId,
+            Quantity = 80, UnitCost = 350 };
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/opening-stock", request)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/opening-stock", request)).StatusCode);
+        request.SiteId = siteId;
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PostAsJsonAsync("/api/opening-stock", request)).StatusCode);
+        request.WarehouseId = null;
+        request.Quantity = 20;
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/opening-stock", request)).StatusCode);
+        var balances = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?materialId={materialId}"))!;
+        Assert.Equal(2, balances.Total);
+        var wh = Assert.Single(balances.Items.Where(x => x.WarehouseId == warehouse.Id));
+        Assert.Null(wh.SiteId);
+        Assert.Equal(80m, wh.Quantity);
+        Assert.Equal(28000m, wh.Value);
+        Assert.Equal(20m, Assert.Single(balances.Items.Where(x => x.SiteId == siteId)).Quantity);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PatchAsJsonAsync($"/api/warehouses/{warehouse.Id}/status",
+                new StatusRequest { IsActive = false })).StatusCode);
+    }
+
     private static async Task<(int SiteId, int MaterialId)> CreateMasters(HttpClient client)
     {
         var id = Interlocked.Increment(ref _sequence);

@@ -25,6 +25,9 @@ public sealed class StockPostingService(ConstructionDbContext db)
         CancellationToken cancellationToken) =>
         LockAsync($"SRStock:{siteId}:{materialId}", cancellationToken);
 
+    public Task LockWarehouseStockAsync(int warehouseId, int materialId, CancellationToken cancellationToken) =>
+        LockAsync($"SRWarehouseStock:{warehouseId}:{materialId}", cancellationToken);
+
     public Task LockInvoiceAsync(int invoiceId, CancellationToken cancellationToken) =>
         LockAsync($"SRPurchase:{invoiceId}", cancellationToken);
 
@@ -44,7 +47,7 @@ public sealed class StockPostingService(ConstructionDbContext db)
             return null;
 
         var balances = await ReadBalancesAsync([siteId], [materialId], cancellationToken);
-        if (!balances.TryGetValue((siteId, materialId), out var balance) ||
+        if (!balances.TryGetValue((siteId, null, materialId), out var balance) ||
             balance.SourceId is null)
             return null;
 
@@ -55,11 +58,13 @@ public sealed class StockPostingService(ConstructionDbContext db)
 
     // Single balance calculation for posting, valuation and closing.
     // A null material filter means all materials at the requested sites.
-    public async Task<Dictionary<(int SiteId, int MaterialId), StockPosition>>
-        ReadBalancesAsync(int[] siteIds, int[]? materialIds, CancellationToken cancellationToken)
+    public async Task<Dictionary<(int? SiteId, int? WarehouseId, int MaterialId), StockPosition>>
+        ReadBalancesAsync(int[] siteIds, int[]? materialIds, CancellationToken cancellationToken, int[]? warehouseIds = null)
     {
+        warehouseIds ??= [];
         var openingsQuery = db.OpeningStockEntries.AsNoTracking()
-            .Where(x => siteIds.Contains(x.SiteId));
+            .Where(x => (x.SiteId.HasValue && siteIds.Contains(x.SiteId.Value)) ||
+                        (x.WarehouseId.HasValue && warehouseIds.Contains(x.WarehouseId.Value)));
         var receiptsQuery = db.PurchaseInvoiceLines.AsNoTracking()
             .Where(x => x.PurchaseInvoice.Receipt != null &&
                         siteIds.Contains(x.PurchaseInvoice.SiteId));
@@ -76,7 +81,7 @@ public sealed class StockPostingService(ConstructionDbContext db)
         }
 
         var openings = await openingsQuery
-            .Select(x => new { x.Id, x.SiteId, x.MaterialId, x.Quantity, x.UnitCost })
+            .Select(x => new { x.Id, x.SiteId, x.WarehouseId, x.MaterialId, x.Quantity, x.UnitCost })
             .ToListAsync(cancellationToken);
         var receipts = await receiptsQuery
             .Select(x => new { x.Id, x.PurchaseInvoice.SiteId, x.MaterialId, x.Quantity, x.UnitPrice })
@@ -88,26 +93,26 @@ public sealed class StockPostingService(ConstructionDbContext db)
             .Select(x => new { x.SiteId, x.MaterialId, x.QuantityChange })
             .ToListAsync(cancellationToken);
 
-        var openingMap = openings.ToDictionary(x => (x.SiteId, x.MaterialId));
-        var receiptMap = receipts.GroupBy(x => (x.SiteId, x.MaterialId))
+        var openingMap = openings.ToDictionary(x => (x.SiteId, x.WarehouseId, x.MaterialId));
+        var receiptMap = receipts.GroupBy(x => ((int?)x.SiteId, (int?)null, x.MaterialId))
             .ToDictionary(x => x.Key, x => new
             {
                 Id = x.Min(y => y.Id),
                 Quantity = x.Sum(y => y.Quantity),
                 Cost = x.Sum(y => y.Quantity * y.UnitPrice)
             });
-        var returnMap = returns.GroupBy(x => (x.SiteId, x.MaterialId))
+        var returnMap = returns.GroupBy(x => ((int?)x.SiteId, (int?)null, x.MaterialId))
             .ToDictionary(x => x.Key, x => new
             {
                 Quantity = x.Sum(y => y.Quantity),
                 Amount = x.Sum(y => y.Amount)
             });
-        var movementMap = movements.GroupBy(x => (x.SiteId, x.MaterialId))
+        var movementMap = movements.GroupBy(x => ((int?)x.SiteId, (int?)null, x.MaterialId))
             .ToDictionary(x => x.Key, x => x.Sum(y => y.QuantityChange));
 
         var keys = openingMap.Keys.Union(receiptMap.Keys)
             .Union(returnMap.Keys).Union(movementMap.Keys);
-        var balances = new Dictionary<(int SiteId, int MaterialId), StockPosition>();
+        var balances = new Dictionary<(int? SiteId, int? WarehouseId, int MaterialId), StockPosition>();
         foreach (var key in keys)
         {
             openingMap.TryGetValue(key, out var opening);

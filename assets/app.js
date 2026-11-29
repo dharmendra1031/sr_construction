@@ -133,7 +133,7 @@ function list() {
     ? `<label class="small text-secondary">Party type <select class="form-select form-select-sm" id="outstandingType"><option value="All" ${state.outstandingType==="All"?"selected":""}>All</option><option value="Customer" ${state.outstandingType==="Customer"?"selected":""}>Customers</option><option value="Supplier" ${state.outstandingType==="Supplier"?"selected":""}>Suppliers</option></select></label>`
     : "";
   const stockFilters=["valuation","purchaseHistory"].includes(state.page)
-    ? '<label class="small text-secondary">Site <select id="stockSite" class="form-select form-select-sm" aria-label="Filter by construction site"><option value="">Loading sites…</option></select></label>' +
+    ? '<label class="small text-secondary">Location <select id="stockSite" class="form-select form-select-sm" aria-label="Filter by construction site"><option value="">Loading sites…</option></select></label>' +
       '<label class="small text-secondary">Material <select id="stockMaterial" class="form-select form-select-sm" aria-label="Filter by material"><option value="">Loading materials…</option></select></label>' +
       (state.page==="purchaseHistory"?'<label class="small text-secondary">Supplier <select id="historySupplier" class="form-select form-select-sm" aria-label="Filter by supplier"><option value="">Loading suppliers…</option></select></label>':"") : "";
   const ledgerFilter=["customerLedger","supplierLedger"].includes(state.page)
@@ -190,14 +190,15 @@ async function populateStockFilters(page){
   for(const input of [siteSelect,materialSelect,supplierSelect].filter(Boolean))input.disabled=true;
   try{
     const [sites,materials,suppliers]=await Promise.all([
-      loadActiveOptions("sites",{},true),
+      page==="valuation"?loadActiveOptions("stockLocations",{},true):loadActiveOptions("sites",{},true),
       loadActiveOptions("items",{},true),
       page==="purchaseHistory"?loadActiveOptions("suppliers",{},true):Promise.resolve([])
     ]);
     if(state.page!==page||document.getElementById("stockSite")!==siteSelect)return;
     const visibleSites=sites.filter(x=>!state.project||x.projectId===Number(state.project));
-    siteSelect.innerHTML='<option value="">All sites</option>'+
-      visibleSites.map(x=>'<option value="'+x.id+'">'+e(x.projectName+" / "+x.name)+'</option>').join("");
+    const locationValue=x=>(x.locationType==="Warehouse"?"warehouse:":"")+x.id;
+    siteSelect.innerHTML='<option value="">'+(page==="valuation"?"All locations":"All sites")+'</option>'+
+      visibleSites.map(x=>'<option value="'+locationValue(x)+'">'+e((x.locationType==="Warehouse"?"Warehouse":x.projectName)+" / "+x.name)+'</option>').join("");
     materialSelect.innerHTML='<option value="">All materials</option>'+
       materials.map(x=>'<option value="'+x.id+'">'+e(x.code+" · "+x.name)+'</option>').join("");
     if(supplierSelect){
@@ -209,7 +210,7 @@ async function populateStockFilters(page){
         state.historySupplier=supplierSelect.value;state.current=1;loadMaster();
       });
     }
-    if(state.site&&!visibleSites.some(x=>x.id===Number(state.site)))state.site="";
+    if(state.site&&!visibleSites.some(x=>locationValue(x)===state.site))state.site="";
     siteSelect.value=state.site;materialSelect.value=state.material;
     siteSelect.disabled=false;materialSelect.disabled=false;
     siteSelect.addEventListener("change",()=>{
@@ -982,7 +983,10 @@ function listParams(page, pageNumber=state.current, pageSize=20) {
   if(["purchaseHistory","salesHistory","dayBook"].includes(page)&&state.historyFrom)params.fromDate=state.historyFrom;
   if(["purchaseHistory","salesHistory","dayBook"].includes(page)&&state.historyTo)params.toDate=state.historyTo;
   if(page==="outstanding")params.type=state.outstandingType;
-  if(["valuation","purchaseHistory"].includes(page)&&state.site)params.siteId=Number(state.site);
+  if(["valuation","purchaseHistory"].includes(page)&&state.site){
+    if(page==="valuation"&&state.site.startsWith("warehouse:"))params.warehouseId=Number(state.site.split(":")[1]);
+    else params.siteId=Number(state.site);
+  }
   if(["valuation","purchaseHistory"].includes(page)&&state.material)params.materialId=Number(state.material);
   if(page==="purchaseHistory"&&state.historySupplier)params.supplierId=Number(state.historySupplier);
   if(page==="customerLedger")params.customerId=state.ledgerCustomerId;
@@ -1065,20 +1069,20 @@ async function showOpeningForm() {
   document.getElementById("recordDrawerGroup").textContent="Inventory";
   document.getElementById("recordDrawerTitle").textContent="Post opening stock";
   document.querySelector(".form-preview-message").textContent=
-    "Once posted, opening stock cannot be edited or entered again for the same site and material.";
+    "Once posted, opening stock cannot be edited or entered again for the same location and material.";
   const fields=document.getElementById("recordFormFields");
   const submit=document.querySelector("#recordForm button[type=submit]");
-  fields.innerHTML='<div class="text-secondary small">Loading sites and materials…</div>';
+  fields.innerHTML='<div class="text-secondary small">Loading stock locations and materials…</div>';
   submit.disabled=true;
   drawer.show();
   const formVersion=formRequestVersion;
   try {
     const [sites, materials]=await Promise.all([
-      loadActiveOptions("sites",state.project?{projectId:Number(state.project)}:{}),
+      loadActiveOptions("stockLocations").then(items=>items.filter(x=>!state.project||x.projectId===Number(state.project))),
       loadActiveOptions("items")
     ]);
     if(state.page!=="opening"||formRequestVersion!==formVersion)return;
-    fields.innerHTML=`<div class="col-12"><label class="form-label" for="field_siteId">Construction site</label><select class="form-select" name="siteId" id="field_siteId" required><option value="">Select site</option>${sites.map(x=>`<option value="${x.id}">${e(x.projectName)} / ${e(x.name)}</option>`).join("")}</select></div><div class="col-12"><label class="form-label" for="field_materialId">Material</label><select class="form-select" name="materialId" id="field_materialId" required><option value="">Select material</option>${materials.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)} (${e(x.unit)})</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="field_quantity">Opening quantity</label><input class="form-control" type="number" name="quantity" id="field_quantity" min="0.001" max="1000000" step="0.001" required></div><div class="col-sm-6"><label class="form-label" for="field_unitCost">Unit cost (₹)</label><input class="form-control" type="number" name="unitCost" id="field_unitCost" min="0" max="1000000" step="0.01" required></div>`;
+    fields.innerHTML=`<div class="col-12"><label class="form-label" for="field_siteId">Stock location</label><select class="form-select" name="siteId" id="field_siteId" required><option value="">Select site or warehouse</option>${sites.map(x=>`<option value="${x.locationType==="Warehouse"?"warehouse:":""}${x.id}">${e(x.locationType==="Warehouse"?"Warehouse":x.projectName)} / ${e(x.name)}</option>`).join("")}</select></div><div class="col-12"><label class="form-label" for="field_materialId">Material</label><select class="form-select" name="materialId" id="field_materialId" required><option value="">Select material</option>${materials.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)} (${e(x.unit)})</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="field_quantity">Opening quantity</label><input class="form-control" type="number" name="quantity" id="field_quantity" min="0.001" max="1000000" step="0.001" required></div><div class="col-sm-6"><label class="form-label" for="field_unitCost">Unit cost (₹)</label><input class="form-control" type="number" name="unitCost" id="field_unitCost" min="0" max="1000000" step="0.01" required></div>`;
     const form=document.getElementById("recordForm");
     form.reset();
     fields.insertAdjacentHTML("beforeend",
@@ -1103,7 +1107,7 @@ async function showOpeningForm() {
       form.elements.namedItem(name).addEventListener(
         name==="materialId"?"change":"input",previewOpening);
     if(!sites.length||!materials.length){
-      fields.insertAdjacentHTML("beforeend",'<p class="text-danger small">Create active sites and materials before posting.</p>');
+      fields.insertAdjacentHTML("beforeend",'<p class="text-danger small">Create active locations and materials before posting.</p>');
     }
     submit.disabled=!sites.length||!materials.length;
   } catch(error) {

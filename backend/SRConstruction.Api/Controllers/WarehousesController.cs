@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -5,13 +6,14 @@ using Microsoft.EntityFrameworkCore;
 using SRConstruction.Api.Contracts;
 using SRConstruction.Api.Data;
 using SRConstruction.Api.Entities;
+using SRConstruction.Api.Services;
 
 namespace SRConstruction.Api.Controllers;
 
 [Authorize]
 [ApiController]
 [Route("api/warehouses")]
-public sealed class WarehousesController(ConstructionDbContext db) : ControllerBase
+public sealed class WarehousesController(ConstructionDbContext db, StockPostingService stock) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<PagedResult<WarehouseResponse>>> List(
@@ -73,12 +75,18 @@ public sealed class WarehousesController(ConstructionDbContext db) : ControllerB
     [HttpPatch("{id:int}/status")]
     public async Task<IActionResult> ChangeStatus(int id, StatusRequest request, CancellationToken cancellationToken)
     {
-        // This foundation cannot post warehouse inventory. Before enabling posting,
-        // add the same serializable balance + in-transit closure check as for sites.
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var item = await db.Warehouses.FindAsync([id], cancellationToken);
         if (item is null) return NotFound();
+        if (!request.IsActive && item.IsActive)
+        {
+            var balances = await stock.ReadBalancesAsync([], null, cancellationToken, [id]);
+            if (balances.Values.Any(x => x.Quantity != 0))
+                return Conflict("Warehouse has remaining material stock.");
+        }
         item.IsActive = request.IsActive;
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return NoContent();
     }
 

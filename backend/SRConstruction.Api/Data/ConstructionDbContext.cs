@@ -153,6 +153,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
         {
             entity.ToTable("OpeningStockEntries", table =>
             {
+                table.HasCheckConstraint("CK_OpeningStock_Location", "([SiteId] IS NOT NULL AND [WarehouseId] IS NULL) OR ([SiteId] IS NULL AND [WarehouseId] IS NOT NULL)");
                 table.HasCheckConstraint("CK_OpeningStock_Quantity",
                     "CAST([Quantity] AS decimal(18,3)) > 0 AND CAST([Quantity] AS decimal(18,3)) <= 1000000");
                 table.HasCheckConstraint("CK_OpeningStock_UnitCost",
@@ -160,12 +161,15 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).ValueGeneratedOnAdd();
-            entity.HasIndex(x => new { x.SiteId, x.MaterialId }).IsUnique();
+            entity.HasIndex(x => new { x.SiteId, x.MaterialId }).IsUnique().HasFilter("[SiteId] IS NOT NULL");
+            entity.HasIndex(x => new { x.WarehouseId, x.MaterialId }).IsUnique().HasFilter("[WarehouseId] IS NOT NULL");
             entity.Property(x => x.Quantity).HasPrecision(18, 3);
             entity.Property(x => x.UnitCost).HasPrecision(18, 2);
             entity.Property(x => x.PostedUtc).HasColumnType("datetime2");
             entity.HasOne(x => x.Site).WithMany()
                 .HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Warehouse).WithMany()
+                .HasForeignKey(x => x.WarehouseId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.Material).WithMany()
                 .HasForeignKey(x => x.MaterialId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<AppUser>().WithMany()

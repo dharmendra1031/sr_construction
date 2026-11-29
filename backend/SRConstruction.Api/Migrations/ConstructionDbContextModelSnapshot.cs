@@ -199,15 +199,18 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
             entity.Property<decimal>("Quantity").HasPrecision(18, 3)
                 .HasColumnType("decimal(18,3)");
-            entity.Property<int>("SiteId").HasColumnType("int");
+            entity.Property<int?>("SiteId").HasColumnType("int");
+            entity.Property<int?>("WarehouseId").HasColumnType("int");
             entity.Property<decimal>("UnitCost").HasPrecision(18, 2)
                 .HasColumnType("decimal(18,2)");
             entity.HasKey("Id");
             entity.HasIndex("MaterialId");
             entity.HasIndex("PostedByUserId");
-            entity.HasIndex("SiteId", "MaterialId").IsUnique();
+            entity.HasIndex("SiteId", "MaterialId").IsUnique().HasFilter("[SiteId] IS NOT NULL");
+            entity.HasIndex("WarehouseId", "MaterialId").IsUnique().HasFilter("[WarehouseId] IS NOT NULL");
             entity.ToTable("OpeningStockEntries", table =>
             {
+                table.HasCheckConstraint("CK_OpeningStock_Location", "([SiteId] IS NOT NULL AND [WarehouseId] IS NULL) OR ([SiteId] IS NULL AND [WarehouseId] IS NOT NULL)");
                 table.HasCheckConstraint("CK_OpeningStock_Quantity",
                     "CAST([Quantity] AS decimal(18,3)) > 0 AND CAST([Quantity] AS decimal(18,3)) <= 1000000");
                 table.HasCheckConstraint("CK_OpeningStock_UnitCost",
@@ -943,7 +946,10 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.HasOne("SRConstruction.Api.Entities.Site", "Site")
                 .WithMany().HasForeignKey("SiteId")
-                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne("SRConstruction.Api.Entities.Warehouse", "Warehouse")
+                .WithMany().HasForeignKey("WarehouseId").OnDelete(DeleteBehavior.Restrict);
+            entity.Navigation("Warehouse");
             entity.Navigation("Material");
             entity.Navigation("Site");
         });

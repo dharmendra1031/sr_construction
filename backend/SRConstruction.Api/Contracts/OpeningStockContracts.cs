@@ -5,7 +5,10 @@ namespace SRConstruction.Api.Contracts;
 public sealed class OpeningStockRequest
 {
     [Range(1, int.MaxValue)]
-    public int SiteId { get; set; }
+    public int? SiteId { get; set; }
+
+    [Range(1, int.MaxValue)]
+    public int? WarehouseId { get; set; }
 
     [Range(1, int.MaxValue)]
     public int MaterialId { get; set; }
@@ -18,11 +21,13 @@ public sealed class OpeningStockRequest
 }
 
 public sealed record OpeningStockResponse(
-    int Id, int SiteId, string SiteName, int ProjectId, string ProjectName,
+    int Id, int? SiteId, string? SiteName, int? ProjectId, string? ProjectName,
     int MaterialId, string MaterialName, string Unit,
-    decimal Quantity, decimal UnitCost, decimal Value, DateTime PostedUtc);
+    decimal Quantity, decimal UnitCost, decimal Value, DateTime PostedUtc,
+    int? WarehouseId = null, string? WarehouseName = null);
 
 public sealed record SiteStockBalanceResponse(
-    int Id, int SiteId, string SiteName, int ProjectId, string ProjectName,
+    int Id, int? SiteId, string? SiteName, int? ProjectId, string? ProjectName,
     int MaterialId, string MaterialCode, string MaterialName, string Unit,
-    decimal Quantity, decimal AverageCost, decimal Value, decimal ReorderLevel);
+    decimal Quantity, decimal AverageCost, decimal Value, decimal ReorderLevel,
+    int? WarehouseId = null, string? WarehouseName = null);

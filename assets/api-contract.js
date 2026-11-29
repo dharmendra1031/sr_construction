@@ -6,6 +6,7 @@
     projects: "/api/projects",
     sites: "/api/sites",
     warehouses: "/api/warehouses",
+    stockLocations: "/api/stock/locations",
     items: "/api/materials",
     classifications: "/api/material-catalog/classifications",
     units: "/api/material-catalog/units",
@@ -105,7 +106,7 @@
       id: item.id,
       number: "OS-" + String(item.id).padStart(6, "0"),
       date: new Date(item.postedUtc).toLocaleDateString("en-IN"),
-      project: item.projectName + " / " + item.siteName,
+      project: item.warehouseId ? "Warehouse / " + item.warehouseName : item.projectName + " / " + item.siteName,
       material: item.materialName,
       qty: item.quantity,
       unit: item.unit,
@@ -348,7 +349,7 @@
       materialId: item.materialId,
       code: item.materialCode,
       name: item.materialName,
-      project: item.projectName + " / " + item.siteName,
+      project: item.warehouseId ? "Warehouse / " + item.warehouseName : item.projectName + " / " + item.siteName,
       qty: item.quantity,
       unit: item.unit,
       minimum: item.reorderLevel ?? 0,
@@ -512,7 +513,7 @@
       issuedTo: fields.issuedTo.trim()
     }),
     opening: fields => ({
-      siteId: Number(fields.siteId),
+      ...(String(fields.siteId).startsWith("warehouse:") ? { warehouseId: Number(fields.siteId.split(":")[1]) } : { siteId: Number(fields.siteId) }),
       materialId: Number(fields.materialId),
       quantity: Number(fields.quantity),
       unitCost: Number(fields.unitCost)
