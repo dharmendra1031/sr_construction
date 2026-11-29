@@ -482,7 +482,7 @@ function details(r,s) {
       window.SR_INVOICE_TAX.openDocument(type,r.id,r.number);
     });
   }
-  if(["projects","sites","items","suppliers","customers"].includes(state.page) && canEdit(state.page)){
+  if(["projects","sites","warehouses","items","suppliers","customers"].includes(state.page) && canEdit(state.page)){
     footer.insertAdjacentHTML("beforeend",`<button type="button" class="btn btn-outline-primary master-action" id="editRecord">Edit</button><button type="button" class="btn btn-outline-secondary master-action" id="statusRecord">${r.status==="Active"?"Deactivate":"Activate"}</button>`);
     footer.querySelector("#editRecord").addEventListener("click",()=>{afterDetailsClose(()=>showForm(s,r));});
     footer.querySelector("#statusRecord").addEventListener("click",async()=>{
@@ -666,7 +666,7 @@ function setSaveLabel(label){
   document.querySelector('#recordForm button[type="submit"]').textContent=label;
 }
 function showForm(s,row=null) {
-  if(!s || !["projects","sites","items","suppliers","customers"].includes(state.page) || !canEdit(state.page))return;
+  if(!s || !["projects","sites","warehouses","items","suppliers","customers"].includes(state.page) || !canEdit(state.page))return;
   state.editId=row?.id||null;
   setSaveLabel(row?"Save changes":s.action.replace(/^Add /,"Save ").replace(/^New /,"Save "));
   document.querySelector(".form-preview-message").textContent="Check the details before saving.";
@@ -674,6 +674,7 @@ function showForm(s,row=null) {
   const fields={
     projects:["code","name","client","location","manager","budget","progress"],
     sites:["projectId","code","site","location","supervisor","stage"],
+    warehouses:["code","name","location","supervisor"],
     items:["code","name","group","subgroup","categoryId","unitId","rate","min"],
     suppliers:["code","name","contact","phone","city"],
     customers:["code","name","contact","phone","city"]
@@ -691,8 +692,8 @@ function showForm(s,row=null) {
     }
     const column=s.columns.find(c=>c.key===name);
     const numeric=["budget","progress","rate","min"].includes(name);
-    const required=!["contact","city"].includes(name) && !(key==="items" && name==="name");
-    const max=name==="code"?30:name==="location"?200:name==="contact"?120:name==="city"?100:150;
+    const required=!["contact","city"].includes(name) && !(key==="items" && name==="name") && !(key==="warehouses" && name==="supervisor");
+    const max=name==="code"?30:name==="location"?200:(name==="contact"||(key==="warehouses"&&name==="supervisor"))?120:name==="city"?100:150;
     return `<div class="${numeric?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"></div>`;
   }).join("");
   const form=document.getElementById("recordForm");form.reset();
@@ -886,6 +887,7 @@ function canEdit(page) {
   const roles={
     projects:["Admin","ProjectManager"],
     sites:["Admin","ProjectManager"],
+    warehouses:["Admin"],
     items:["Admin","ProjectManager","StoreKeeper"],
     suppliers:["Admin","Accountant"],
     customers:["Admin","Accountant"],
@@ -910,7 +912,7 @@ function showFieldErrors(form,errors) {
   const aliases={ContractValue:"budget",ProgressPercentage:"progress",
     ClientName:"client",ManagerName:"manager",ReorderLevel:"min",
     StandardRate:"rate",ClassificationId:"categoryId",UnitId:"unitId",
-    Category:"categoryId",Unit:"unitId"};
+    Category:"categoryId",Unit:"unitId",SupervisorName:"supervisor"};
   for(const [key,messages] of Object.entries(errors)){
     const raw=key.split(".").pop();
     if(!raw)continue;

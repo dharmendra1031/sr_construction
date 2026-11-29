@@ -9,6 +9,8 @@
       columns:columns(["code","Project code"],["name","Project name"],["client","Client"],["location","Location"],["manager","Project manager"],["progress","Progress","percent"],["budget","Contract value","money"],["status","Status","status"]),rows:[]},
     sites:{title:"Construction Sites",subtitle:"Site registers, project allocation and on-site supervision.",action:"Add site",
       columns:columns(["code","Site code"],["site","Site / block"],["project","Project"],["location","Address"],["supervisor","Site in-charge"],["stage","Current stage"],["status","Status","status"]),rows:[]},
+    warehouses:{title:"Warehouse Master",subtitle:"Manage independent storage locations.",action:"Add warehouse",
+      columns:columns(["code","Warehouse code"],["name","Warehouse name"],["location","Location"],["supervisor","Store in-charge"],["status","Status","status"]),rows:[]},
     items:{title:"Material / Item Master",subtitle:"Material records, units and standard rates.",action:"Add material",
       columns:columns(["code","Material code"],["name","Description"],["category","Category"],["unit","Unit"],["rate","Standard rate","money"],["min","Minimum stock","number"],["status","Status","status"]),rows:[]},
     materialGroups:{title:"Material Groups",subtitle:"Define the top level of the material classification.",action:"Add group",catalogType:"Group",rows:[]},
@@ -66,7 +68,7 @@
   };
   const groups=[
     {label:"Projects",items:[["overview","Dashboard","bi-grid-1x2"],["projects","Projects","bi-buildings"],["sites","Construction Sites","bi-geo-alt"]]},
-    {label:"Inventory",items:[["items","Material / Item Master","bi-box-seam"],
+    {label:"Inventory",items:[["items","Material / Item Master","bi-box-seam"],["warehouses","Warehouse Master","bi-house-door"],
       ["opening","Opening Stock","bi-box-arrow-in-down"],["adjustment","Stock Adjustment","bi-sliders"],["valuation","Site Stock","bi-bar-chart-line"],["siteIssues","Material Issue","bi-box-arrow-right"],["materialGroups","Material Settings","bi-gear"]]},
     {label:"Purchase",items:[["suppliers","Supplier Management","bi-truck"],["purchase","Purchase Invoices","bi-receipt"],["purchaseReturns","Purchase Returns","bi-arrow-return-left"],["purchasePayments","Purchase Payments","bi-wallet2"]]},
     {label:"Sales & Billing",items:[["customers","Customer Management","bi-people"],["sales","Sales Invoices / RA Bills","bi-file-earmark-text"],["salesReturns","Credit Notes","bi-arrow-counterclockwise"],["customerReceipts","Customer Receipts","bi-cash-coin"]]},

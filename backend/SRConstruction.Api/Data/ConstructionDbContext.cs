@@ -10,6 +10,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
 {
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<Site> Sites => Set<Site>();
+    public DbSet<Warehouse> Warehouses => Set<Warehouse>();
     public DbSet<Material> Materials => Set<Material>();
     public DbSet<MaterialClassification> MaterialClassifications => Set<MaterialClassification>();
     public DbSet<MaterialUnit> MaterialUnits => Set<MaterialUnit>();
@@ -103,6 +104,19 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .WithMany(x => x.Sites)
                 .HasForeignKey(x => x.ProjectId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Warehouse>(entity =>
+        {
+            entity.ToTable("Warehouses");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => x.Code).IsUnique();
+            entity.Property(x => x.Code).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.Location).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.SupervisorName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
         });
 
         modelBuilder.Entity<Customer>(entity =>

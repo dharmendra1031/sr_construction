@@ -727,6 +727,19 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 table.HasCheckConstraint("CK_SalesCreditNotes_Amount", "[Amount] > 0"));
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.Warehouse", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
+            entity.Property<string>("Code").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+            entity.Property<string>("Name").IsRequired().HasMaxLength(150).HasColumnType("nvarchar(150)");
+            entity.Property<string>("Location").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+            entity.Property<string>("SupervisorName").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
+            entity.Property<bool>("IsActive").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(true);
+            entity.HasKey("Id");
+            entity.HasIndex("Code").IsUnique();
+            entity.ToTable("Warehouses");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.Site", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")

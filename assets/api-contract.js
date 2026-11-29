@@ -5,6 +5,7 @@
   const routes = Object.freeze({
     projects: "/api/projects",
     sites: "/api/sites",
+    warehouses: "/api/warehouses",
     items: "/api/materials",
     classifications: "/api/material-catalog/classifications",
     units: "/api/material-catalog/units",
@@ -48,6 +49,10 @@
       progress: item.progressPercentage,
       budget: item.contractValue,
       status: status(item.isActive)
+    }),
+    warehouses: item => ({
+      id: item.id, code: item.code, name: item.name, location: item.location,
+      supervisor: item.supervisorName, status: status(item.isActive)
     }),
     sites: item => ({
       id: item.id,
@@ -382,6 +387,10 @@
       managerName: fields.manager,
       contractValue: Number(fields.budget),
       progressPercentage: Number(fields.progress)
+    }),
+    warehouses: fields => ({
+      code: fields.code, name: fields.name, location: fields.location,
+      supervisorName: fields.supervisor || ""
     }),
     sites: fields => ({
       projectId: Number(fields.projectId),
