@@ -50,3 +50,13 @@ test("multi-material voucher sends one shared request and distinct material line
   assert.equal(row.number,"MV-000004");
   assert.equal(row.id,10);
 });
+
+test("voucher receipt is a single request with stable material-line request IDs",()=>{
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  const client=fs.readFileSync(path.join(root,"assets/api-client.js"),"utf8");
+  assert.match(app,/showVoucherReceipt/);
+  assert.match(app,/requestId:x.dataset.requestId/);
+  assert.match(app,/api.receiveMaterialVoucher\(Number\(fields.voucherId\),\{lines\}\)/);
+  assert.match(client,/routes.materialTransfers \+ "\/vouchers\/" \+ id \+ "\/receive"/);
+  assert.doesNotThrow(()=>new vm.Script(app));
+});

@@ -173,6 +173,12 @@
     dispatchMaterialVoucher(body) {
       return request(routes.materialTransfers + "/vouchers", { method: "POST", body });
     },
+    getMaterialVoucher(id) {
+      return request(routes.materialTransfers + "/vouchers/" + id);
+    },
+    receiveMaterialVoucher(id, body) {
+      return request(routes.materialTransfers + "/vouchers/" + id + "/receive", { method: "POST", body });
+    },
     receiveMaterialTransfer(id, body) {
       return request(routes.materialTransfers + "/" + id + "/receive", { method: "POST", body });
     },

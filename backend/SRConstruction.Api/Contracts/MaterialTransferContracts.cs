@@ -41,6 +41,20 @@ public sealed class MaterialTransferReceiptRequest
     [MaxLength(200)] public string? Remarks { get; set; }
 }
 
+public sealed class MaterialTransferVoucherReceiptRequest
+{
+    [Required, MinLength(1), MaxLength(100)]
+    public List<MaterialTransferVoucherReceiptLine> Lines { get; set; } = [];
+}
+
+public sealed class MaterialTransferVoucherReceiptLine
+{
+    [Range(1, int.MaxValue)] public int TransferId { get; set; }
+    public Guid RequestId { get; set; }
+    [Range(typeof(decimal), "0.001", "1000000")] public decimal Quantity { get; set; }
+    [MaxLength(200)] public string? Remarks { get; set; }
+}
+
 public sealed class MaterialTransferLossRequest
 {
     public Guid RequestId { get; set; }

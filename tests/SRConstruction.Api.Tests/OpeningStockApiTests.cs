@@ -418,6 +418,27 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         voucher = (await client.GetFromJsonAsync<MaterialTransferVoucherResponse>($"/api/material-transfers/vouchers/{voucher.Id}"))!;
         Assert.Equal(2m, voucher.Lines.Single(x => x.MaterialId == cementId).RemainingQuantity);
         Assert.Equal(10m, voucher.Lines.Single(x => x.MaterialId == steelId).RemainingQuantity);
+        var steel = voucher.Lines.Single(x => x.MaterialId == steelId);
+        var batch = new MaterialTransferVoucherReceiptRequest
+        {
+            Lines = [
+                new() { TransferId = line.Id, RequestId = Guid.NewGuid(), Quantity = 2 },
+                new() { TransferId = steel.Id, RequestId = Guid.NewGuid(), Quantity = 11 }
+            ]
+        };
+        var url = $"/api/material-transfers/vouchers/{voucher.Id}/receive";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, batch)).StatusCode);
+        voucher = (await client.GetFromJsonAsync<MaterialTransferVoucherResponse>($"/api/material-transfers/vouchers/{voucher.Id}"))!;
+        Assert.Equal(2m, voucher.Lines.Single(x => x.Id == line.Id).RemainingQuantity);
+        Assert.Equal(10m, voucher.Lines.Single(x => x.Id == steel.Id).RemainingQuantity);
+        batch.Lines[1].Quantity = 10;
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(url, batch)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(url, batch)).StatusCode);
+        voucher = (await client.GetFromJsonAsync<MaterialTransferVoucherResponse>($"/api/material-transfers/vouchers/{voucher.Id}"))!;
+        Assert.All(voucher.Lines, x => Assert.Equal(0m, x.RemainingQuantity));
+        Assert.Equal(1500m, voucher.Lines.SelectMany(x => x.Events).Sum(x => x.Value));
+        batch.Lines[0].Quantity = 1;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, batch)).StatusCode);
     }
 
     private static async Task<(int SiteId, int MaterialId)> CreateMasters(HttpClient client)

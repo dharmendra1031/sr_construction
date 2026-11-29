@@ -160,50 +160,107 @@ public sealed class MaterialTransfersController(ConstructionDbContext db, StockP
         return PostEvent(id, request.RequestId, request.Quantity, request.Kind, request.Remarks.Trim(), cancellationToken);
     }
 
+    [Authorize(Roles = UserRoles.StockEditors)]
+    [HttpPost("vouchers/{id:int}/receive")]
+    public async Task<ActionResult<MaterialTransferVoucherResponse>> ReceiveVoucher(
+        int id, MaterialTransferVoucherReceiptRequest request, CancellationToken cancellationToken)
+    {
+        if (id <= 0 || request.Lines is null || request.Lines.Any(x => x is null))
+            return BadRequest("Valid voucher and receipt lines are required.");
+        var result = await PostEvents(request.Lines.Select(x =>
+            new EventCommand(x.TransferId, x.RequestId, x.Quantity, "Received", x.Remarks?.Trim() ?? "")).ToList(),
+            id, cancellationToken);
+        if (result.Error is not null) return result.Error;
+        return await GetVoucher(id, cancellationToken);
+    }
+
+    private sealed record EventCommand(int TransferId, Guid RequestId, decimal Quantity, string Kind, string Remarks);
+
     private async Task<ActionResult<MaterialTransferResponse>> PostEvent(int id, Guid requestId, decimal quantity,
         string kind, string remarks, CancellationToken cancellationToken)
     {
-        if (requestId == Guid.Empty || !ValidQuantity(quantity)) return BadRequest("Unique request ID and valid quantity are required.");
+        var result = await PostEvents([new EventCommand(id, requestId, quantity, kind, remarks)], null, cancellationToken);
+        if (result.Error is not null) return result.Error;
+        return Ok(Map(result.Rows!.Single()));
+    }
+
+    private async Task<(ActionResult? Error, List<MaterialTransfer>? Rows)> PostEvents(
+        List<EventCommand> commands, int? voucherId, CancellationToken cancellationToken)
+    {
+        if (commands.Count is < 1 or > 100 ||
+            commands.Any(x => x.TransferId <= 0 || x.RequestId == Guid.Empty || !ValidQuantity(x.Quantity)) ||
+            commands.Select(x => x.TransferId).Distinct().Count() != commands.Count ||
+            commands.Select(x => x.RequestId).Distinct().Count() != commands.Count)
+            return (BadRequest("Unique receipt lines, request IDs and valid quantities are required."), null);
         var userId = StockPostingService.GetUserId(User);
-        if (userId is null) return Unauthorized();
+        if (userId is null) return (Unauthorized(), null);
+
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        await stock.LockAsync($"SRTransferEventRequest:{requestId}", cancellationToken);
-        await stock.LockAsync($"SRTransfer:{id}", cancellationToken);
-        var item = await Details(db.MaterialTransfers).FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
-        if (item is null) return NotFound();
-        var prior = await db.MaterialTransferEvents.AsNoTracking().FirstOrDefaultAsync(x => x.RequestId == requestId, cancellationToken);
-        if (prior is not null)
+        foreach (var requestId in commands.Select(x => x.RequestId).OrderBy(x => x))
+            await stock.LockAsync($"SRTransferEventRequest:{requestId}", cancellationToken);
+        var ids = commands.Select(x => x.TransferId).OrderBy(x => x).ToArray();
+        foreach (var id in ids)
+            await stock.LockAsync($"SRTransfer:{id}", cancellationToken);
+
+        var rows = await Details(db.MaterialTransfers.Where(x => ids.Contains(x.Id)))
+            .OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        if (rows.Count != ids.Length) return (NotFound(), null);
+        if (voucherId.HasValue && rows.Any(x => x.VoucherId != voucherId.Value))
+            return (Conflict("All receipt lines must belong to the selected voucher."), null);
+
+        var requestIds = commands.Select(x => x.RequestId).ToArray();
+        var prior = await db.MaterialTransferEvents.AsNoTracking()
+            .Where(x => requestIds.Contains(x.RequestId)).ToDictionaryAsync(x => x.RequestId, cancellationToken);
+        if (prior.Count > 0)
         {
-            if (prior.TransferId != id || prior.Kind != kind || prior.Quantity != quantity || prior.Remarks != remarks)
-                return Conflict("Request ID already belongs to a different transfer event.");
-            return Ok(Map(item));
-        }
-        if (quantity > item.RemainingQuantity) return Conflict("Quantity exceeds in-transit stock.");
-        if (kind == "Received")
-        {
-            await stock.LockLocationAsync(item.ToSiteId, item.ToWarehouseId, item.MaterialId, cancellationToken);
-            if (!await IsActive(item.ToSiteId, item.ToWarehouseId, cancellationToken))
-                return Conflict("Destination must be active.");
-            if (item.Material.Unit != item.Unit) return Conflict("Material unit has changed.");
+            if (prior.Count != commands.Count || commands.Any(x =>
+                !prior.TryGetValue(x.RequestId, out var entry) || entry.TransferId != x.TransferId ||
+                entry.Kind != x.Kind || entry.Quantity != x.Quantity || entry.Remarks != x.Remarks))
+                return (Conflict("Receipt request IDs already belong to different or partially posted operations."), null);
+            return (null, rows);
         }
 
-        // Allocate against the original amount. The final event receives the exact residual,
-        // so arbitrary partial quantities cannot create or destroy inventory cents.
-        var cumulative = item.Quantity - item.RemainingQuantity + quantity;
-        var assigned = item.Value - item.RemainingValue;
-        var value = quantity == item.RemainingQuantity ? item.RemainingValue :
-            StockPostingService.Money(item.Value * cumulative / item.Quantity) - assigned;
-        var entry = new MaterialTransferEvent
+        var byId = commands.ToDictionary(x => x.TransferId);
+        foreach (var item in rows.Where(x => byId[x.Id].Kind == "Received")
+            .OrderBy(x => x.MaterialId).ThenBy(x => x.ToSiteId.HasValue ? 0 : 1)
+            .ThenBy(x => x.ToSiteId ?? x.ToWarehouseId))
+            await stock.LockLocationAsync(item.ToSiteId, item.ToWarehouseId, item.MaterialId, cancellationToken);
+
+        // Validate every line before changing any tracked balance.
+        foreach (var item in rows)
         {
-            TransferId = item.Id, RequestId = requestId, Kind = kind, Quantity = quantity, Value = value,
-            Remarks = remarks, PostedUtc = DateTime.UtcNow, PostedByUserId = userId.Value
-        };
-        item.RemainingQuantity -= quantity;
-        item.RemainingValue -= value;
-        item.Events.Add(entry);
+            var command = byId[item.Id];
+            if (command.Quantity > item.RemainingQuantity)
+                return (Conflict($"Quantity exceeds in-transit stock for {item.Material.Name}."), null);
+            if (command.Kind == "Received")
+            {
+                if (!await IsActive(item.ToSiteId, item.ToWarehouseId, cancellationToken))
+                    return (Conflict("Destination must be active."), null);
+                if (item.Material.Unit != item.Unit)
+                    return (Conflict($"Material unit has changed for {item.Material.Name}."), null);
+            }
+        }
+
+        var postedUtc = DateTime.UtcNow;
+        foreach (var item in rows)
+        {
+            var command = byId[item.Id];
+            var cumulative = item.Quantity - item.RemainingQuantity + command.Quantity;
+            var assigned = item.Value - item.RemainingValue;
+            var value = command.Quantity == item.RemainingQuantity ? item.RemainingValue :
+                StockPostingService.Money(item.Value * cumulative / item.Quantity) - assigned;
+            item.RemainingQuantity -= command.Quantity;
+            item.RemainingValue -= value;
+            item.Events.Add(new MaterialTransferEvent
+            {
+                TransferId = item.Id, RequestId = command.RequestId, Kind = command.Kind,
+                Quantity = command.Quantity, Value = value, Remarks = command.Remarks,
+                PostedUtc = postedUtc, PostedByUserId = userId.Value
+            });
+        }
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return Ok(Map(item));
+        return (null, rows);
     }
 
     private static bool ValidLocation(int? siteId, int? warehouseId) =>

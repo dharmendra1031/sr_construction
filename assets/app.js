@@ -435,6 +435,10 @@ function details(r,s) {
       (r.events.length?'<div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Posted</th><th>Action</th><th>Quantity</th><th>Value</th><th>Remarks</th></tr></thead><tbody>'+
         r.events.map(x=>'<tr><td>'+e(new Date(x.postedUtc).toLocaleString("en-IN"))+'</td><td>'+e(x.kind)+'</td><td>'+number.format(x.quantity)+'</td><td>'+money.format(x.value)+'</td><td>'+e(x.remarks)+'</td></tr>').join("")+
         '</tbody></table></div>':'<p class="small text-secondary">No receipts or discrepancy resolutions posted.</p>'));
+    if(r.voucherId&&canEdit("materialTransfers")){
+      footer.insertAdjacentHTML("beforeend",'<button type="button" class="btn btn-outline-primary master-action" id="receiveVoucher">View / receive voucher</button>');
+      footer.querySelector("#receiveVoucher").addEventListener("click",()=>afterDetailsClose(()=>showVoucherReceipt(r.voucherId)));
+    }
     if(r.remaining>0&&canEdit("materialTransfers")){
       footer.insertAdjacentHTML("beforeend",'<button type="button" class="btn btn-primary master-action" id="receiveTransfer">Receive material</button>');
       footer.querySelector("#receiveTransfer").addEventListener("click",()=>afterDetailsClose(()=>showMaterialTransferForm(r,"receive")));
@@ -1115,6 +1119,41 @@ function newTransferRequestId(){
   bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
   const hex=Array.from(bytes,x=>x.toString(16).padStart(2,"0")).join("");
   return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
+}
+
+async function showVoucherReceipt(voucherId){
+  if(state.page!=="materialTransfers"||!canEdit("materialTransfers"))return;
+  state.editId=null;
+  setSaveLabel("Post receipt");
+  document.getElementById("recordDrawerGroup").textContent="Inventory";
+  document.getElementById("recordDrawerTitle").textContent="Material voucher receipt";
+  document.querySelector(".form-preview-message").textContent="Enter quantities actually received. Unreceived quantities remain in transit.";
+  const form=document.getElementById("recordForm"),fields=document.getElementById("recordFormFields");
+  const submit=form.querySelector('[type="submit"]');
+  fields.innerHTML='<p class="small text-secondary">Loading voucher…</p>';
+  submit.disabled=true;
+  drawer.show();
+  const version=formRequestVersion,user=state.user;
+  const stillCurrent=()=>state.page==="materialTransfers"&&state.user===user&&formRequestVersion===version;
+  try{
+    const voucher=await api.getMaterialVoucher(voucherId);
+    if(!stillCurrent())return;
+    const rows=voucher.lines||[];
+    if(!rows.length)throw new Error("Voucher has no material lines.");
+    fields.innerHTML='<input type="hidden" name="transferMode" value="receiveVoucher"><input type="hidden" name="voucherId" value="'+e(voucher.id)+'">'+
+      '<div class="col-12"><strong>MV-'+e(String(voucher.id).padStart(6,"0"))+'</strong><p class="small text-secondary">'+e(rows[0].fromLocation)+' → '+e(rows[0].toLocation)+'</p></div>'+
+      '<div class="col-12 table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Material</th><th>Sent</th><th>Received</th><th>In transit</th><th>Receive now</th></tr></thead><tbody>'+
+      rows.map(x=>'<tr><td>'+e(x.materialName)+' ('+e(x.unit)+')</td><td>'+number.format(x.quantity)+'</td><td>'+number.format(x.receivedQuantity)+'</td><td>'+number.format(x.remainingQuantity)+'</td><td>'+
+        (x.remainingQuantity>0?'<input class="form-control form-control-sm voucher-receipt-qty" type="number" min="0" max="'+e(x.remainingQuantity)+'" step="0.001" value="0" aria-label="Receive '+e(x.materialName)+'" data-transfer-id="'+e(x.id)+'" data-request-id="'+e(newTransferRequestId())+'" required>':'—')+'</td></tr>').join("")+
+      '</tbody></table></div><div class="col-12"><label class="form-label" for="voucherReceiptRemarks">Remarks</label><input class="form-control" id="voucherReceiptRemarks" name="remarks" maxlength="200"></div>';
+    form.reset();
+    const quantities=[...fields.querySelectorAll(".voucher-receipt-qty")];
+    const validate=()=>{submit.disabled=!(quantities.some(x=>Number(x.value)>0)&&quantities.every(x=>x.checkValidity()));};
+    quantities.forEach(x=>x.addEventListener("input",validate));
+    validate();
+  }catch(error){
+    if(stillCurrent())fields.innerHTML='<p class="small text-danger" role="alert">'+e(error.message)+'</p>';
+  }
 }
 
 async function showMaterialTransferForm(row=null,mode="dispatch"){
@@ -2091,6 +2130,11 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
         }));
         await api.dispatchMaterialVoucher(contract.createRequest("materialTransfers",fields));
         state.current=1;
+      }else if(fields.transferMode==="receiveVoucher"){
+        const lines=[...form.querySelectorAll(".voucher-receipt-qty")].filter(x=>Number(x.value)>0).map(x=>({
+          transferId:Number(x.dataset.transferId),requestId:x.dataset.requestId,quantity:Number(x.value),remarks:fields.remarks.trim()
+        }));
+        await api.receiveMaterialVoucher(Number(fields.voucherId),{lines});
       }else if(fields.transferMode==="receive"){
         await api.receiveMaterialTransfer(Number(fields.transferId),{requestId:fields.requestId,quantity:Number(fields.quantity),remarks:fields.remarks.trim()});
       }else if(fields.transferMode==="loss"){
