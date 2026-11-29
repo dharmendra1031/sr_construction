@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -5,13 +6,14 @@ using Microsoft.EntityFrameworkCore;
 using SRConstruction.Api.Contracts;
 using SRConstruction.Api.Data;
 using SRConstruction.Api.Entities;
+using SRConstruction.Api.Services;
 
 namespace SRConstruction.Api.Controllers;
 
 [Authorize]
 [ApiController]
 [Route("api/sites")]
-public sealed class SitesController(ConstructionDbContext db) : ControllerBase
+public sealed class SitesController(ConstructionDbContext db, StockPostingService stock) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<PagedResult<SiteResponse>>> List(
@@ -149,9 +151,15 @@ public sealed class SitesController(ConstructionDbContext db) : ControllerBase
     public async Task<IActionResult> ChangeStatus(
         int id, StatusRequest request, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
         var site = await db.Sites.FindAsync([id], cancellationToken);
         if (site is null)
             return NotFound();
+
+        if (!request.IsActive && site.IsActive &&
+            await stock.HasOutstandingStockAsync(id, cancellationToken))
+            return Conflict("Site has remaining material stock. Resolve all material balances before deactivating the site.");
 
         if (request.IsActive && !await db.Projects
                 .AnyAsync(x => x.Id == site.ProjectId && x.IsActive, cancellationToken))
@@ -159,6 +167,7 @@ public sealed class SitesController(ConstructionDbContext db) : ControllerBase
 
         site.IsActive = request.IsActive;
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return NoContent();
     }
 

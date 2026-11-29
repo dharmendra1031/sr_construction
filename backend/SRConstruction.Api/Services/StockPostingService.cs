@@ -67,6 +67,35 @@ public sealed class StockPostingService(ConstructionDbContext db)
         return (site, material, (opening ?? 0) + receipts.Sum() - returned.Sum() + movements.Sum());
     }
 
+    // Use the same posted sources as ReadBalanceForUpdateAsync. Check every
+    // material separately; positive and negative quantities must not cancel.
+    // The caller holds a serializable transaction while closing the site.
+    public async Task<bool> HasOutstandingStockAsync(int siteId,
+        CancellationToken cancellationToken)
+    {
+        var openings = await db.OpeningStockEntries.AsNoTracking()
+            .Where(x => x.SiteId == siteId)
+            .Select(x => new { x.MaterialId, Quantity = x.Quantity })
+            .ToListAsync(cancellationToken);
+        var receipts = await db.PurchaseInvoiceLines.AsNoTracking()
+            .Where(x => x.PurchaseInvoice.SiteId == siteId &&
+                        x.PurchaseInvoice.Receipt != null)
+            .Select(x => new { x.MaterialId, Quantity = x.Quantity })
+            .ToListAsync(cancellationToken);
+        var returns = await db.PurchaseReturns.AsNoTracking()
+            .Where(x => x.Line.PurchaseInvoice.SiteId == siteId)
+            .Select(x => new { x.Line.MaterialId, Quantity = -x.Quantity })
+            .ToListAsync(cancellationToken);
+        var movements = await db.StockMovements.AsNoTracking()
+            .Where(x => x.SiteId == siteId)
+            .Select(x => new { x.MaterialId, Quantity = x.QuantityChange })
+            .ToListAsync(cancellationToken);
+
+        return openings.Concat(receipts).Concat(returns).Concat(movements)
+            .GroupBy(x => x.MaterialId)
+            .Any(group => group.Sum(x => x.Quantity) != 0m);
+    }
+
     public static int? GetUserId(ClaimsPrincipal user)
     {
         var claim = user.FindFirstValue(ClaimTypes.NameIdentifier);

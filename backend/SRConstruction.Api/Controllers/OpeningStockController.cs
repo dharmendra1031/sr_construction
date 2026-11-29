@@ -62,6 +62,10 @@ public sealed class OpeningStockController(
     public async Task<ActionResult<OpeningStockResponse>> Create(
         OpeningStockRequest request, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
+        await stock.LockStockAsync(request.SiteId, request.MaterialId, cancellationToken);
+
         var site = await db.Sites.AsNoTracking().Include(x => x.Project)
             .FirstOrDefaultAsync(x => x.Id == request.SiteId, cancellationToken);
         if (site is null)
@@ -75,10 +79,6 @@ public sealed class OpeningStockController(
             return BadRequest("Material does not exist.");
         if (!material.IsActive)
             return Conflict("Material must be active.");
-
-        await using var transaction = await db.Database.BeginTransactionAsync(
-            IsolationLevel.Serializable, cancellationToken);
-        await stock.LockStockAsync(request.SiteId, request.MaterialId, cancellationToken);
 
         if (await db.OpeningStockEntries.AnyAsync(
                 x => x.SiteId == request.SiteId &&

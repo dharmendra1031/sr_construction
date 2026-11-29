@@ -221,10 +221,46 @@ public sealed class StockMovementsApiTests : IClassFixture<ConstructionApiFactor
 
         await client.PatchAsJsonAsync($"/api/materials/{materialId}/status",
             new StatusRequest { IsActive = true });
-        await client.PatchAsJsonAsync($"/api/sites/{siteId}/status",
-            new StatusRequest { IsActive = false });
+        var issue = new SiteMaterialIssueRequest
+        {
+            SiteId = siteId, MaterialId = materialId, Quantity = 10,
+            WorkFront = "Completed work", IssuedTo = "Foreman"
+        };
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/site-material-issues", issue)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.PatchAsJsonAsync($"/api/sites/{siteId}/status",
+                new StatusRequest { IsActive = false })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,
             (await client.PostAsJsonAsync("/api/stock-adjustments", request)).StatusCode);
+    }
+
+    [Fact]
+    public async Task SiteCannotDeactivateUntilRemainingStockIsResolved()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(client);
+        await PostOpening(client, siteId, materialId, 80);
+        var status = new StatusRequest { IsActive = false };
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PatchAsJsonAsync($"/api/sites/{siteId}/status", status)).StatusCode);
+
+        var site = await client.GetFromJsonAsync<SiteResponse>($"/api/sites/{siteId}");
+        Assert.NotNull(site);
+        Assert.True(site.IsActive);
+
+        var issue = new SiteMaterialIssueRequest
+        {
+            SiteId = siteId, MaterialId = materialId, Quantity = 80,
+            WorkFront = "Completed work", IssuedTo = "Foreman"
+        };
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/site-material-issues", issue)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.PatchAsJsonAsync($"/api/sites/{siteId}/status", status)).StatusCode);
+        site = await client.GetFromJsonAsync<SiteResponse>($"/api/sites/{siteId}");
+        Assert.NotNull(site);
+        Assert.False(site.IsActive);
     }
 
     private static async Task<(int SiteId, int MaterialId)> CreateMasters(HttpClient client)
