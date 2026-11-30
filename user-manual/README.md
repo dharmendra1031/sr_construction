@@ -926,3 +926,7 @@ Purchase Invoice aur RA Bill mein desktop par ek material/work line ek compact r
 ## Material Issue — multiple materials in one voucher
 
 Inventory → Material Issue → New material issue. Select the site, Work / location and Issued to once. Select each material, check available stock and enter its issue quantity. Use Add material to include more items (up to 50 distinct materials), or remove an unwanted line. Confirm material issue posts every line together; insufficient stock in any line rejects the whole voucher. The register shows one issue voucher; View opens all issued material lines and posted costs. Old single-material issues remain visible. Quantities with different units are never added together.
+
+### Keyboard navigation
+
+Enter moves to the next editable field after validation. Arrow Up returns to the previous editable field without validating the current value, and does not increase a numeric quantity or change a closed single-select value. Use Alt+Down to open a native dropdown, then choose an option. Multiline notes, date/time fields and native selection controls such as radio buttons retain their usual arrow-key behaviour. Tab and Shift+Tab remain available as standard browser navigation.

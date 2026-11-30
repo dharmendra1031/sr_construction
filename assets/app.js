@@ -2391,7 +2391,7 @@ document.addEventListener("submit",event=>{
   }
 },true);
 document.addEventListener("keydown",event=>{
-  if(event.key!=="Enter" || event.defaultPrevented || event.isComposing ||
+  if(!["Enter","ArrowUp"].includes(event.key) || event.defaultPrevented || event.isComposing ||
       event.shiftKey || event.ctrlKey || event.altKey || event.metaKey)return;
   const field=event.target;
   const form=field.form;
@@ -2405,7 +2405,16 @@ document.addEventListener("keydown",event=>{
     control.tabIndex>=0 && control.getClientRects().length>0 &&
     getComputedStyle(control).visibility==="visible");
   const index=fields.indexOf(field);
-  if(index<0 || (field.type==="file" && !field.files.length))return;
+  if(index<0)return;
+  // Up moves backwards without requiring a valid current field. Preserve native
+  // cursor/date/radio navigation; Alt+Down can open a single-select dropdown.
+  if(event.key==="ArrowUp"){
+    if(field.matches("textarea, select[multiple], select[size]:not([size=\"1\"]), input[type=date], input[type=time], input[type=datetime-local], input[type=month], input[type=week], input[type=radio], input[type=checkbox], input[type=range], input[type=color], input[type=file]"))return;
+    event.preventDefault();
+    if(index>0)fields[index-1].focus();
+    return;
+  }
+  if(field.type==="file" && !field.files.length)return;
   event.preventDefault();
   if(event.repeat || !validateRequiredText(field) || !field.reportValidity())return;
   if(index+1<fields.length)fields[index+1].focus();

@@ -21,6 +21,38 @@ async function run() {
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(url, { waitUntil: "load" });
     await page.locator("#loginForm").waitFor({ state: "visible" });
+    // Verify the common keyboard handler before authentication (including invalid
+    // fields, dynamically added controls and quantity inputs).
+    const email = page.locator("#loginEmail");
+    const password = page.locator("#loginPassword");
+    await email.fill("keyboard@example.test");
+    await email.press("Enter");
+    assert.equal(await password.evaluate(node => node === document.activeElement), true);
+    await password.press("ArrowUp");
+    assert.equal(await email.evaluate(node => node === document.activeElement), true,
+      "Arrow Up must move back even from an empty required field");
+    await email.press("ArrowUp");
+    assert.equal(await email.evaluate(node => node === document.activeElement), true);
+    await page.evaluate(() => {
+      const form = document.createElement("form");
+      form.id = "keyboardFixture";
+      form.innerHTML = '<input id="kbPrevious"><input type="hidden"><input disabled><input readonly><input hidden><select id="kbMaterial"><option value="1">Cement</option><option value="2">Steel</option></select><input id="kbQty" type="number" value="5"><textarea id="kbNotes">Line one\nLine two</textarea><button type="submit">Save</button>'.replace("Line one\nLine two","Line one&#10;Line two");
+      document.body.appendChild(form);
+    });
+    const qty = page.locator("#kbQty"), material = page.locator("#kbMaterial");
+    await material.selectOption("2");
+    await qty.press("ArrowUp");
+    assert.equal(await material.evaluate(node => node === document.activeElement), true);
+    assert.equal(await qty.inputValue(), "5", "Arrow Up must not increment issue quantity");
+    await material.press("ArrowUp");
+    assert.equal(await page.locator("#kbPrevious").evaluate(node => node === document.activeElement), true,
+      "Hidden, readonly and disabled fields must be skipped");
+    assert.equal(await material.inputValue(), "2", "Arrow Up must not change selected material");
+    await page.locator("#kbNotes").press("ArrowUp");
+    assert.equal(await page.locator("#kbNotes").evaluate(node => node === document.activeElement), true,
+      "Multiline text retains native cursor navigation");
+    await page.locator("#keyboardFixture").evaluate(node => node.remove());
+    await email.fill("");
     const assets = await page.evaluate(async () => {
       await document.fonts.load("16px bootstrap-icons");
       return {
