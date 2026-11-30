@@ -80,6 +80,8 @@ jobs:
           done
           cat /tmp/sr-browser-api.log
           exit 1
+      - name: Offline UI assets (external network blocked)
+        run: node tests/browser/offline-assets.cjs
       - name: Browser workflow against SQL Server
         run: |
           node tests/browser/smoke.cjs

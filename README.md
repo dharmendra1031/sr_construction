@@ -20,7 +20,7 @@ There are 24 navigable screens including Overview, with 20 features from the ini
 
 ## Usage
 
-Serve the frontend through an HTTP server at `http://localhost:5500` and run the ASP.NET Core API at `http://localhost:5055`. Bootstrap and Bootstrap Icons load from public CDNs. For local Wi-Fi testing, follow the explicit development-only configuration below.
+Serve the frontend through an HTTP server at `http://localhost:5500` and run the ASP.NET Core API at `http://localhost:5055`. Bootstrap 5.3.8 (including Popper) and Bootstrap Icons 1.13.1 are vendored under `assets/vendor/` with their font files and upstream MIT notices. The deployed UI needs no internet or npm install; its local API and SQL Server must remain reachable. For local Wi-Fi testing, follow the explicit development-only configuration below.
 
 `assets/data.js` contains screen definitions only, with no sample business records. Live screens cover construction masters, site inventory, supplier purchasing/returns/payments and RA measurement drafts. Unimplemented customer accounting and ledger modules show an unavailable state.
 

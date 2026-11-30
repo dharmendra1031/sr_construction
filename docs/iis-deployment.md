@@ -12,6 +12,8 @@ dotnet publish backend/SRConstruction.Api/SRConstruction.Api.csproj -c Release -
 ```
 
 Check that the publish folder contains `SRConstruction.Api.dll`, `appsettings.json`, `wwwroot/index.html`, `wwwroot/assets/app.js`, and the generated IIS `web.config`.
+Verify `wwwroot/assets/vendor/` contains the versioned Bootstrap CSS/JS and Bootstrap Icons CSS/WOFF/WOFF2 files. Test the login page and modal with external internet requests blocked while the local application stays reachable.
+
 Deploy the **publish output**, not the source repository. Never publish a local credentials file into the public `wwwroot` folder.
 
 ## Windows IIS host
