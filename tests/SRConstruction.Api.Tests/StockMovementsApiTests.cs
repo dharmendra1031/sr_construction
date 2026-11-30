@@ -264,6 +264,63 @@ public sealed class StockMovementsApiTests : IClassFixture<ConstructionApiFactor
         Assert.False(site.IsActive);
     }
 
+    [Fact]
+    public async Task IssueVoucherPostsAllLinesOnceAndPreservesLegacyHistory()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, first) = await CreateMasters(client);
+        var (_, second) = await CreateMasters(client);
+        await PostOpening(client, siteId, first, 10);
+        await PostOpening(client, siteId, second, 20);
+        var legacy = await client.PostAsJsonAsync("/api/site-material-issues", new SiteMaterialIssueRequest
+        {
+            SiteId = siteId, MaterialId = first, Quantity = 1, WorkFront = "Old work", IssuedTo = "Foreman"
+        });
+        legacy.EnsureSuccessStatusCode();
+
+        var request = new SiteMaterialIssueVoucherRequest
+        {
+            SiteId = siteId, WorkFront = "Floor 1", IssuedTo = "Foreman", RequestId = Guid.NewGuid(),
+            Lines = [new() { MaterialId = first, Quantity = 2 }, new() { MaterialId = second, Quantity = 21 }]
+        };
+        var url = "/api/site-material-issues/vouchers";
+        using var viewer = _factory.CreateAuthenticatedClient(UserRoles.Viewer);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync(url, request)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, request)).StatusCode);
+        var before = await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>($"/api/stock/balances?siteId={siteId}");
+        Assert.NotNull(before);
+        Assert.Equal(9m, before.Items.Single(x => x.MaterialId == first).Quantity);
+        Assert.Equal(20m, before.Items.Single(x => x.MaterialId == second).Quantity);
+        request.Lines[1].MaterialId = first;
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(url, request)).StatusCode);
+        request.Lines[1].MaterialId = second;
+        request.Lines[1].Quantity = 3;
+
+        var response = await client.PostAsJsonAsync(url, request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var voucher = await response.Content.ReadFromJsonAsync<SiteMaterialIssueVoucherResponse>();
+        Assert.NotNull(voucher);
+        Assert.Equal(2, voucher.Lines.Count);
+        Assert.Equal(500m, voucher.IssueCost);
+        var retry = await client.PostAsJsonAsync(url, request);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Equal(voucher.Id, (await retry.Content.ReadFromJsonAsync<SiteMaterialIssueVoucherResponse>())!.Id);
+        request.Lines[0].Quantity = 3;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, request)).StatusCode);
+        var after = await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>($"/api/stock/balances?siteId={siteId}");
+        Assert.NotNull(after);
+        Assert.Equal(7m, after.Items.Single(x => x.MaterialId == first).Quantity);
+        Assert.Equal(17m, after.Items.Single(x => x.MaterialId == second).Quantity);
+        var history = await client.GetFromJsonAsync<PagedResult<SiteMaterialIssueVoucherResponse>>($"{url}?siteId={siteId}");
+        Assert.NotNull(history);
+        Assert.Equal(2, history.Total);
+        Assert.Single(history.Items.Single(x => x.Id != voucher.Id).Lines);
+        Assert.Equal(2, history.Items.Single(x => x.Id == voucher.Id).Lines.Count);
+        var detail = await client.GetFromJsonAsync<SiteMaterialIssueVoucherResponse>($"{url}/{voucher.Id}");
+        Assert.NotNull(detail);
+        Assert.Equal(2, detail.Lines.Count);
+    }
+
     private static async Task<(int SiteId, int MaterialId)> CreateMasters(HttpClient client)
     {
         var id = Interlocked.Increment(ref _sequence);

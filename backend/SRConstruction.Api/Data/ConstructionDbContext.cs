@@ -184,6 +184,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             entity.ToTable("StockMovements", table =>
             {
                 table.HasCheckConstraint("CK_StockMovements_Kind", "[Kind] IN (1,2)");
+                table.HasCheckConstraint("CK_StockMovements_IssueVoucher", "([IssueVoucherId] IS NULL OR ([Kind] = 2 AND [IssueVoucherId] <> [Id] AND [IssueRequestId] IS NULL)) AND ([IssueRequestId] IS NULL OR [Kind] = 2)");
                 table.HasCheckConstraint("CK_StockMovements_IssueCost", "[IssueCost] IS NULL OR ([Kind] = 2 AND CAST([IssueCost] AS decimal(18,2)) >= 0)");
                 table.HasCheckConstraint("CK_StockMovements_Change",
                     "CAST([QuantityChange] AS decimal(18,3)) <> 0 AND " +
@@ -201,6 +202,9 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             entity.Property(x => x.PostedUtc).HasColumnType("datetime2");
             entity.HasIndex(x => new { x.SiteId, x.MaterialId, x.Id });
             entity.HasIndex(x => new { x.Kind, x.Id });
+            entity.HasIndex(x => new { x.IssueVoucherId, x.MaterialId }).IsUnique().HasFilter("[IssueVoucherId] IS NOT NULL");
+            entity.HasIndex(x => x.IssueRequestId).IsUnique().HasFilter("[IssueRequestId] IS NOT NULL");
+            entity.HasOne<StockMovement>().WithMany().HasForeignKey(x => x.IssueVoucherId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.Site).WithMany()
                 .HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.Material).WithMany()

@@ -134,3 +134,11 @@ test("company stock total includes transit and issue totals disclose missing cos
   assert.match(app,/summary.unvaluedIssueCount/);
   assert.doesNotThrow(()=>new vm.Script(app));
 });
+
+test("multi-material issue voucher keeps mixed units separate and posts only numeric IDs and quantities",()=>{
+  const lines=[{materialId:5,materialName:"Cement",unit:"Bag",quantity:2},{materialId:8,materialName:"Steel",unit:"Kg",quantity:20}];
+  const row=contract.mapList("siteIssues",{items:[{id:9,postedUtc:"2026-11-30T00:00:00Z",lines,issueCost:500}],total:1,page:1,pageSize:20}).items[0];
+  assert.equal(row.lineCount,2);assert.equal(row.qty,null);assert.equal(row.unit,null);assert.equal(row.lines.length,2);
+  const request=contract.createRequest("siteIssues",{siteId:"3",requestId:"request",workFront:" Floor ",issuedTo:" Foreman ",lines});
+  assert.equal(request.siteId,3);assert.equal(request.lines[0].materialId,5);assert.equal(request.lines[1].quantity,20);assert.equal(request.lines[0].unit,undefined);
+});

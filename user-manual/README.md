@@ -922,3 +922,7 @@ Repository: https://github.com/dharmendra1031/sr_construction/tree/development
 ## Fast invoice entry
 
 Purchase Invoice aur RA Bill mein desktop par ek material/work line ek compact row mein hai. Mobile par wahi fields aasani se fill karne ke liye wrap hoti hain. Amount auto-calculate hota hai; Add material/Add work line se aur entries jodein. Ek purchase invoice mein same material dobara select nahi kar sakte. Save purchase draft / Save RA draft se sirf draft save hota hai. Receive all materials / Issue RA bill se final posting hoti hai.
+
+## Material Issue — multiple materials in one voucher
+
+Inventory → Material Issue → New material issue. Select the site, Work / location and Issued to once. Select each material, check available stock and enter its issue quantity. Use Add material to include more items (up to 50 distinct materials), or remove an unwanted line. Confirm material issue posts every line together; insufficient stock in any line rejects the whole voucher. The register shows one issue voucher; View opens all issued material lines and posted costs. Old single-material issues remain visible. Quantities with different units are never added together.

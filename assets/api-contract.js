@@ -142,9 +142,11 @@
       date: new Date(item.postedUtc).toLocaleDateString("en-IN"),
       project: item.projectName + " / " + item.siteName,
       workFront: item.workFront,
-      material: item.materialName,
-      qty: item.quantity,
-      unit: item.unit,
+      material: item.lines?.length > 1 ? item.lines.map(x=>x.materialName).join(", ") : (item.lines?.[0]?.materialName ?? item.materialName),
+      qty: item.lines?.length > 1 ? null : (item.lines?.[0]?.quantity ?? item.quantity),
+      unit: item.lines?.length > 1 ? null : (item.lines?.[0]?.unit ?? item.unit),
+      lineCount: item.lines?.length ?? 1,
+      lines: item.lines ?? [],
       issuedTo: item.issuedTo,
       issueCost: item.issueCost ?? null,
       status: "Issued"
@@ -523,7 +525,11 @@
       physicalQuantity: Number(fields.physicalQuantity),
       reason: fields.reason.trim()
     }),
-    siteIssues: fields => ({
+    siteIssues: fields => fields.lines ? ({
+      siteId: Number(fields.siteId), requestId: fields.requestId,
+      workFront: fields.workFront.trim(), issuedTo: fields.issuedTo.trim(),
+      lines: fields.lines.map(x=>({materialId:Number(x.materialId),quantity:Number(x.quantity)}))
+    }) : ({
       siteId: Number(fields.siteId),
       materialId: Number(fields.materialId),
       quantity: Number(fields.quantity),

@@ -318,6 +318,11 @@ async function main() {
     await page.locator("#stockAvailable").getByText(/Remaining: 7\.875/).waitFor();
     await page.locator('#recordForm [name="quantity"]').fill("99");
     await page.locator("#stockAvailable").getByText(/Insufficient site stock/).waitFor();
+    await page.locator("#addIssueLine").click();
+    const secondIssue = page.locator(".issue-line").nth(1);
+    await secondIssue.locator(".issue-material").selectOption(String(material.id));
+    await page.locator("#issueLineMessage").getByText("Each material may appear only once.").waitFor();
+    await secondIssue.locator(".issue-remove").click();
     assert.equal(await page.locator('#recordForm button[type="submit"]').isDisabled(),true);
     page.once("dialog", dialog => dialog.accept());
     await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();

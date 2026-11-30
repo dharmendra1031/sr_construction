@@ -66,7 +66,7 @@
       const url = new URLSearchParams();
       for (const [key, value] of Object.entries(params))
         if (value !== "" && value != null) url.set(key, String(value));
-      return request(routes[screen] + "?" + url.toString());
+      return request(routes[screen] + (screen === "siteIssues" ? "/vouchers" : "") + "?" + url.toString());
     },
     save(screen, body, id) {
       return request(routes[screen] + (id ? "/" + id : ""), {
@@ -166,6 +166,9 @@
     },
     companyInventoryValue(materialId) {
       return request(routes.valuation + "/company-value" + (materialId ? "?materialId=" + encodeURIComponent(materialId) : ""));
+    },
+    postSiteIssueVoucher(body) {
+      return request(routes.siteIssues + "/vouchers", { method: "POST", body });
     },
     siteIssueCostSummary(projectId) {
       return request(routes.siteIssues + "/summary" + (projectId ? "?projectId=" + encodeURIComponent(projectId) : ""));

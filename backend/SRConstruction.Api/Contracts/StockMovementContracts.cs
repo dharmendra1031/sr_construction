@@ -48,3 +48,24 @@ public sealed record SiteMaterialIssueResponse(
     string IssuedTo, DateTime PostedUtc, decimal? IssueCost = null);
 
 public sealed record SiteIssueCostSummary(decimal PostedIssueCost, int ValuedIssueCount, int UnvaluedIssueCount);
+
+public sealed class SiteMaterialIssueVoucherRequest
+{
+    [Range(1, int.MaxValue)] public int SiteId { get; set; }
+    [Required, MaxLength(150)] public string WorkFront { get; set; } = "";
+    [Required, MaxLength(120)] public string IssuedTo { get; set; } = "";
+    public Guid RequestId { get; set; }
+    [Required, MinLength(1), MaxLength(50)]
+    public List<SiteMaterialIssueLineRequest> Lines { get; set; } = [];
+}
+
+public sealed class SiteMaterialIssueLineRequest
+{
+    [Range(1, int.MaxValue)] public int MaterialId { get; set; }
+    [Range(typeof(decimal), "0.001", "1000000")] public decimal Quantity { get; set; }
+}
+
+public sealed record SiteMaterialIssueVoucherResponse(
+    int Id, int SiteId, int ProjectId, string ProjectName, string SiteName,
+    string WorkFront, string IssuedTo, DateTime PostedUtc,
+    IReadOnlyList<SiteMaterialIssueResponse> Lines, decimal? IssueCost);

@@ -11,6 +11,8 @@ public sealed class StockMovement
     public int Id { get; set; }
     public int SiteId { get; set; }
     public int MaterialId { get; set; }
+    public int? IssueVoucherId { get; set; }
+    public Guid? IssueRequestId { get; set; }
     public StockMovementKind Kind { get; set; }
     public decimal BookQuantity { get; set; }
     public decimal QuantityChange { get; set; }

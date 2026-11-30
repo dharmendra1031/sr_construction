@@ -315,6 +315,8 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .HasColumnType("decimal(18,3)");
             entity.Property<string>("IssuedTo").IsRequired().HasMaxLength(120)
                 .HasColumnType("nvarchar(120)");
+            entity.Property<int?>("IssueVoucherId").HasColumnType("int");
+            entity.Property<Guid?>("IssueRequestId").HasColumnType("uniqueidentifier");
             entity.Property<int>("Kind").HasColumnType("int");
             entity.Property<int>("MaterialId").HasColumnType("int");
             entity.Property<int>("PostedByUserId").HasColumnType("int");
@@ -329,12 +331,15 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .HasColumnType("nvarchar(150)");
             entity.HasKey("Id");
             entity.HasIndex("Kind", "Id");
+            entity.HasIndex("IssueVoucherId", "MaterialId").IsUnique().HasFilter("[IssueVoucherId] IS NOT NULL");
+            entity.HasIndex("IssueRequestId").IsUnique().HasFilter("[IssueRequestId] IS NOT NULL");
             entity.HasIndex("MaterialId");
             entity.HasIndex("PostedByUserId");
             entity.HasIndex("SiteId", "MaterialId", "Id");
             entity.ToTable("StockMovements", table =>
             {
                 table.HasCheckConstraint("CK_StockMovements_Kind", "[Kind] IN (1,2)");
+                table.HasCheckConstraint("CK_StockMovements_IssueVoucher", "([IssueVoucherId] IS NULL OR ([Kind] = 2 AND [IssueVoucherId] <> [Id] AND [IssueRequestId] IS NULL)) AND ([IssueRequestId] IS NULL OR [Kind] = 2)");
                 table.HasCheckConstraint("CK_StockMovements_IssueCost", "[IssueCost] IS NULL OR ([Kind] = 2 AND CAST([IssueCost] AS decimal(18,2)) >= 0)");
                 table.HasCheckConstraint("CK_StockMovements_Change",
                     "CAST([QuantityChange] AS decimal(18,3)) <> 0 AND " +
@@ -1187,6 +1192,8 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.HasOne("SRConstruction.Api.Entities.Site", "Site")
                 .WithMany().HasForeignKey("SiteId")
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.StockMovement", null)
+                .WithMany().HasForeignKey("IssueVoucherId").OnDelete(DeleteBehavior.Restrict);
             entity.Navigation("Material");
             entity.Navigation("Site");
         });

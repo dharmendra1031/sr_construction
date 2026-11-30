@@ -126,48 +126,148 @@ public sealed class StockMovementsController(
         return entry is null ? NotFound() : Ok(MapIssue(entry));
     }
 
+    [HttpGet("site-material-issues/vouchers")]
+    public async Task<ActionResult<PagedResult<SiteMaterialIssueVoucherResponse>>> ListIssueVouchers(
+        [FromQuery] int? projectId, [FromQuery] int? siteId, [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
+    {
+        if (!ValidPaging(projectId, siteId, page, pageSize))
+            return BadRequest("Invalid filter or pagination.");
+        var roots = FilterMovements(StockMovementKind.SiteIssue, projectId, siteId)
+            .Where(x => x.IssueVoucherId == null);
+        var total = await roots.CountAsync(cancellationToken);
+        var ids = await roots.OrderByDescending(x => x.Id).Skip((page - 1) * pageSize)
+            .Take(pageSize).Select(x => x.Id).ToListAsync(cancellationToken);
+        var rows = await IncludeDetails(db.StockMovements.AsNoTracking())
+            .Where(x => x.Kind == StockMovementKind.SiteIssue &&
+                (ids.Contains(x.Id) || (x.IssueVoucherId.HasValue && ids.Contains(x.IssueVoucherId.Value))))
+            .ToListAsync(cancellationToken);
+        var groups = rows.ToLookup(x => x.IssueVoucherId ?? x.Id);
+        return Ok(new PagedResult<SiteMaterialIssueVoucherResponse>(
+            ids.Select(id => MapVoucher(groups[id].OrderBy(x => x.Id).ToList())).ToList(), total, page, pageSize));
+    }
+
+    [HttpGet("site-material-issues/vouchers/{id:int}")]
+    public async Task<ActionResult<SiteMaterialIssueVoucherResponse>> GetIssueVoucher(int id, CancellationToken cancellationToken)
+    {
+        var rows = await ReadVoucher(id, cancellationToken);
+        return rows.Count == 0 || rows[0].Id != id || rows[0].IssueVoucherId != null
+            ? NotFound() : Ok(MapVoucher(rows));
+    }
+
     [Authorize(Roles = UserRoles.StockEditors)]
     [HttpPost("site-material-issues")]
     public async Task<ActionResult<SiteMaterialIssueResponse>> PostIssue(
         SiteMaterialIssueRequest request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.WorkFront) ||
-            string.IsNullOrWhiteSpace(request.IssuedTo) || decimal.Round(request.Quantity, 3) != request.Quantity)
-            return BadRequest("Work front, recipient and up to three quantity decimals are required.");
+        var (error, rows, _) = await PostIssueCore(request.SiteId, request.WorkFront, request.IssuedTo,
+            [new SiteMaterialIssueLineRequest { MaterialId = request.MaterialId, Quantity = request.Quantity }],
+            null, cancellationToken);
+        if (error is not null) return error;
+        var row = rows![0];
+        return CreatedAtAction(nameof(GetIssue), new { id = row.Id }, MapIssue(row));
+    }
+
+    [Authorize(Roles = UserRoles.StockEditors)]
+    [HttpPost("site-material-issues/vouchers")]
+    public async Task<ActionResult<SiteMaterialIssueVoucherResponse>> PostIssueVoucher(
+        SiteMaterialIssueVoucherRequest request, CancellationToken cancellationToken)
+    {
+        if (request.RequestId == Guid.Empty)
+            return BadRequest("Request ID is required.");
+        var (error, rows, replay) = await PostIssueCore(request.SiteId, request.WorkFront, request.IssuedTo,
+            request.Lines, request.RequestId, cancellationToken);
+        if (error is not null) return error;
+        var voucher = MapVoucher(rows!);
+        return replay ? Ok(voucher) : CreatedAtAction(nameof(GetIssueVoucher), new { id = voucher.Id }, voucher);
+    }
+
+    private async Task<(ActionResult? Error, List<StockMovement>? Rows, bool Replay)> PostIssueCore(
+        int siteId, string workFront, string issuedTo, List<SiteMaterialIssueLineRequest> lines,
+        Guid? requestId, CancellationToken cancellationToken)
+    {
+        if (siteId <= 0 || string.IsNullOrWhiteSpace(workFront) || workFront.Length > 150 ||
+            string.IsNullOrWhiteSpace(issuedTo) || issuedTo.Length > 120 || lines is null ||
+            lines.Count is < 1 or > 50 || lines.Any(x => x is null || x.MaterialId <= 0 ||
+                x.Quantity is < 0.001m or > 1000000m || decimal.Round(x.Quantity, 3) != x.Quantity) ||
+            lines.Select(x => x.MaterialId).Distinct().Count() != lines.Count)
+            return (BadRequest("Select a site, work front, recipient and 1–50 unique materials with valid quantities."), null, false);
 
         var userId = StockPostingService.GetUserId(User);
-        if (userId is null)
-            return Unauthorized();
+        if (userId is null) return (Unauthorized(), null, false);
+        workFront = workFront.Trim();
+        issuedTo = issuedTo.Trim();
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        if (requestId.HasValue)
+        {
+            await stock.LockAsync($"SRIssueRequest:{requestId}", cancellationToken);
+            var existing = await db.StockMovements.AsNoTracking().SingleOrDefaultAsync(
+                x => x.IssueRequestId == requestId, cancellationToken);
+            if (existing is not null)
+            {
+                var previous = await ReadVoucher(existing.Id, cancellationToken);
+                if (existing.PostedByUserId != userId || existing.SiteId != siteId ||
+                    existing.WorkFront != workFront || existing.IssuedTo != issuedTo ||
+                    previous.Count != lines.Count || lines.Any(line => !previous.Any(
+                        x => x.MaterialId == line.MaterialId && x.QuantityChange == -line.Quantity)))
+                    return (Conflict("Issue request already belongs to a different voucher."), null, false);
+                await transaction.CommitAsync(cancellationToken);
+                return (null, previous, true);
+            }
+        }
 
-        await using var transaction = await db.Database.BeginTransactionAsync(
-            IsolationLevel.Serializable, cancellationToken);
-        var position = await stock.ReadBalanceForUpdateAsync(
-            request.SiteId, request.MaterialId, cancellationToken);
-        if (position is null)
-            return Conflict("No opening stock or posted receipt exists for this site and material.");
+        // Lock every material in a consistent order before reading any balance.
+        foreach (var line in lines.OrderBy(x => x.MaterialId))
+            await stock.LockStockAsync(siteId, line.MaterialId, cancellationToken);
 
-        var (site, material, balance) = position.Value;
-        var available = balance.Quantity;
-        if (!Active(site, material))
-            return Conflict("Project, site and material must be active.");
-        if (request.Quantity > available)
-            return Conflict("Insufficient site stock.");
-        if (balance.Value < 0) return Conflict("Invalid inventory valuation.");
+        var rows = new List<StockMovement>();
+        var postedUtc = DateTime.UtcNow;
+        foreach (var line in lines)
+        {
+            var position = await stock.ReadBalanceForUpdateAsync(siteId, line.MaterialId, cancellationToken);
+            if (position is null)
+                return (Conflict($"No stock record for material {line.MaterialId} at this site."), null, false);
+            var (site, material, balance) = position.Value;
+            if (!Active(site, material))
+                return (Conflict("Project, site and material must be active."), null, false);
+            if (line.Quantity > balance.Quantity)
+                return (Conflict($"Insufficient site stock for {material.Name}."), null, false);
+            if (balance.Value < 0) return (Conflict("Invalid inventory valuation."), null, false);
+            var row = NewMovement(siteId, line.MaterialId, StockMovementKind.SiteIssue,
+                balance.Quantity, -line.Quantity, userId.Value);
+            row.IssueCost = balance.CostOf(line.Quantity);
+            row.WorkFront = workFront;
+            row.IssuedTo = issuedTo;
+            row.PostedUtc = postedUtc;
+            rows.Add(row);
+        }
 
-        var movement = NewMovement(request.SiteId, request.MaterialId,
-            StockMovementKind.SiteIssue, available, -request.Quantity, userId.Value);
-        movement.IssueCost = balance.CostOf(request.Quantity);
-        movement.WorkFront = request.WorkFront.Trim();
-        movement.IssuedTo = request.IssuedTo.Trim();
-
-        db.StockMovements.Add(movement);
+        // The first existing numeric stock-movement ID is the voucher number.
+        // Legacy single issues remain unchanged; no parallel inventory ledger.
+        rows[0].IssueRequestId = requestId;
+        db.StockMovements.Add(rows[0]);
         await db.SaveChangesAsync(cancellationToken);
+        foreach (var row in rows.Skip(1))
+        {
+            row.IssueVoucherId = rows[0].Id;
+            db.StockMovements.Add(row);
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        var result = await ReadVoucher(rows[0].Id, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        return (null, result, false);
+    }
 
-        movement.Site = site;
-        movement.Material = material;
-        return CreatedAtAction(nameof(GetIssue),
-            new { id = movement.Id }, MapIssue(movement));
+    private Task<List<StockMovement>> ReadVoucher(int id, CancellationToken cancellationToken) =>
+        IncludeDetails(db.StockMovements.AsNoTracking()).Where(x => x.Kind == StockMovementKind.SiteIssue &&
+            (x.Id == id || x.IssueVoucherId == id)).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+
+    private static SiteMaterialIssueVoucherResponse MapVoucher(List<StockMovement> rows)
+    {
+        var root = rows[0];
+        return new(root.Id, root.SiteId, root.Site.ProjectId, root.Site.Project.Name, root.Site.Name,
+            root.WorkFront, root.IssuedTo, root.PostedUtc, rows.Select(MapIssue).ToList(),
+            rows.All(x => x.IssueCost.HasValue) ? rows.Sum(x => x.IssueCost) : null);
     }
 
     private IQueryable<StockMovement> FilterMovements(
@@ -187,7 +287,7 @@ public sealed class StockMovementsController(
             .Include(x => x.Material);
 
     private static bool ValidPaging(int? projectId, int? siteId, int page, int pageSize) =>
-        page > 0 && pageSize is >= 1 and <= 100 &&
+        page > 0 && pageSize is >= 1 and <= 100 && (long)(page - 1) * pageSize <= int.MaxValue &&
         projectId is not <= 0 && siteId is not <= 0;
 
     private static bool Active(Site site, Material material) =>
