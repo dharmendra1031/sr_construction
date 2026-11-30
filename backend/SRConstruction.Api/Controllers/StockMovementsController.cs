@@ -111,9 +111,12 @@ public sealed class StockMovementsController(
     {
         if (projectId is <= 0 || siteId is <= 0) return BadRequest("Invalid filter.");
         var values = await FilterMovements(StockMovementKind.SiteIssue, projectId, siteId)
-            .Select(x => x.IssueCost).ToListAsync(cancellationToken);
-        return Ok(new SiteIssueCostSummary(values.Sum(x => x ?? 0),
-            values.Count(x => x.HasValue), values.Count(x => !x.HasValue)));
+            .Select(x => new { VoucherId = x.IssueVoucherId ?? x.Id, x.IssueCost }).ToListAsync(cancellationToken);
+        var vouchers = values.GroupBy(x => x.VoucherId).ToList();
+        var complete = vouchers.Count(x => x.All(y => y.IssueCost.HasValue));
+        return Ok(new SiteIssueCostSummary(values.Sum(x => x.IssueCost ?? 0),
+            values.Count(x => x.IssueCost.HasValue), values.Count(x => !x.IssueCost.HasValue),
+            vouchers.Count, complete, vouchers.Count - complete));
     }
 
     [HttpGet("site-material-issues/{id:int}")]

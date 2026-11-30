@@ -72,3 +72,17 @@ public sealed record MaterialTransferResponse(int Id, int? FromSiteId, int? From
     decimal ReceivedQuantity, decimal LostQuantity, decimal RemainingQuantity,
     decimal RemainingValue, string Status, string Remarks, DateTime DispatchedUtc,
     int DispatchedByUserId, IReadOnlyList<MaterialTransferEventResponse> Events, int? VoucherId = null);
+
+ // A register row represents one complete voucher, or one pre-voucher legacy transfer.
+public sealed record MaterialTransferRegisterResponse(int Id, int? VoucherId, IReadOnlyList<MaterialTransferResponse> Lines)
+{
+    public int LineCount => Lines.Count;
+    public int PendingLineCount => Lines.Count(x => x.RemainingQuantity > 0);
+    public decimal Value => Lines.Sum(x => x.Value);
+    public decimal RemainingValue => Lines.Sum(x => x.RemainingValue);
+    public decimal ReceivedValue => Lines.SelectMany(x => x.Events).Where(x => x.Kind == "Received").Sum(x => x.Value);
+    public decimal LossValue => Lines.SelectMany(x => x.Events).Where(x => x.Kind != "Received").Sum(x => x.Value);
+    public string Status => PendingLineCount == 0
+        ? (Lines.Any(x => x.LostQuantity > 0) ? "Resolved" : "Received")
+        : (Lines.Any(x => x.ReceivedQuantity > 0 || x.LostQuantity > 0) ? "PartiallyReceived" : "InTransit");
+}

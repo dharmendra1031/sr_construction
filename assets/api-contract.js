@@ -40,16 +40,31 @@
 
   const status = active => active ? "Active" : "Inactive";
 
-  const display = {
-    materialTransfers: item => ({
+  function transferLine(item){
+    return {
       id: item.id, voucherId: item.voucherId ?? null, number: item.voucherId ? "MV-" + String(item.voucherId).padStart(6,"0") : "MT-" + String(item.id).padStart(6,"0"),
       date: new Date(item.dispatchedUtc).toLocaleDateString("en-IN"),
       from: item.fromLocation, to: item.toLocation,
       material: item.materialName + " (" + item.unit + ")", unit: item.unit,
       qty: item.quantity, received: item.receivedQuantity, lost: item.lostQuantity,
       remaining: item.remainingQuantity, remainingValue: item.remainingValue,
-      value: item.value, status: item.status, remarks: item.remarks, events: item.events || []
-    }),
+      value: item.value, status: item.status, remarks: item.remarks, events: item.events || [],
+      lineCount:1, pendingLineCount:item.remainingQuantity>0?1:0
+    };
+  }
+  const display = {
+    materialTransfers: item => {
+      if(!item.lines?.length)return transferLine(item);
+      const lines=item.lines.map(transferLine), first=lines[0];
+      return {...first,id:item.id,voucherId:item.voucherId??null,
+        number:(item.voucherId?"MV-":"MT-")+String(item.id).padStart(6,"0"),
+        lines, lineCount:item.lineCount,pendingLineCount:item.pendingLineCount,
+        value:item.value,remainingValue:item.remainingValue,receivedValue:item.receivedValue,lossValue:item.lossValue,
+        status:item.status,material:lines.length===1?first.material:lines.length+" materials",
+        qty:lines.length===1?first.qty:null,received:lines.length===1?first.received:null,
+        lost:lines.length===1?first.lost:null,remaining:lines.length===1?first.remaining:null,
+        unit:lines.length===1?first.unit:null};
+    },
     projects: item => ({
       id: item.id,
       code: item.code,

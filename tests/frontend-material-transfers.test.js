@@ -60,3 +60,13 @@ test("voucher receipt is a single request with stable material-line request IDs"
   assert.match(client,/routes.materialTransfers \+ "\/vouchers\/" \+ id \+ "\/receive"/);
   assert.doesNotThrow(()=>new vm.Script(app));
 });
+
+test("register displays one grouped voucher without summing mixed units",()=>{
+  const lines=[
+    {id:11,voucherId:3,materialName:"Cement",unit:"Bag",quantity:10,receivedQuantity:10,lostQuantity:0,remainingQuantity:0,value:4500,remainingValue:0,events:[],status:"Received"},
+    {id:12,voucherId:3,materialName:"Steel",unit:"Kg",quantity:20,receivedQuantity:0,lostQuantity:0,remainingQuantity:20,value:1000,remainingValue:1000,events:[],status:"InTransit"}
+  ];
+  const row=contract.mapList("materialTransfers",{items:[{id:3,voucherId:3,lines,lineCount:2,pendingLineCount:1,value:5500,remainingValue:1000,receivedValue:4500,lossValue:0,status:"PartiallyReceived"}],total:1,page:1,pageSize:20}).items[0];
+  assert.equal(row.number,"MV-000003");assert.equal(row.lineCount,2);assert.equal(row.pendingLineCount,1);
+  assert.equal(row.qty,null);assert.equal(row.value,5500);assert.equal(row.status,"PartiallyReceived");assert.equal(row.lines[1].id,12);
+});

@@ -930,3 +930,7 @@ Inventory → Material Issue → New material issue. Select the site, Work / loc
 ### Keyboard navigation
 
 Enter moves to the next editable field after validation. Arrow Up returns to the previous editable field without validating the current value, and does not increase a numeric quantity or change a closed single-select value. Use Alt+Down to open a native dropdown, then choose an option. Multiline notes, date/time fields and native selection controls such as radio buttons retain their usual arrow-key behaviour. Tab and Shift+Tab remain available as standard browser navigation.
+
+### Material Transfer Register
+
+Each voucher occupies one row, including all of its materials. Pending and closed filters apply to the entire voucher, not individual lines. View shows material quantities, loss, transit value, and receipt/discrepancy history. Receive pending materials appears only while some material remains in transit. Older single transfers keep their MT number. Never add unlike material quantities together.

@@ -435,22 +435,27 @@ function details(r,s) {
   const footer=document.querySelector("#detailModal .modal-footer");
   footer.querySelectorAll(".master-action").forEach(x=>x.remove());
   if(state.page==="materialTransfers"){
-    document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
+    const lines=r.lines?.length?r.lines:[r],pending=lines.filter(x=>x.remaining>0);
+    const canReceive=canEdit("materialTransfers"),canResolve=canReceive&&state.user?.role==="Admin";
+    const body=document.getElementById("detailModalBody");
+    body.insertAdjacentHTML("beforeend",
       '<p class="small text-secondary mt-3">Dispatch remarks: '+e(r.remarks||"—")+'</p>'+
+      '<div class="small mb-2">Received value: '+money.format(r.receivedValue??0)+' · Resolved loss: '+money.format(r.lossValue??0)+'</div>'+
+      '<h3 class="h6 mt-3">Voucher materials</h3><div class="table-responsive"><table class="table table-sm small align-middle"><thead><tr><th>Material</th><th>Sent</th><th>Received</th><th>Loss</th><th>Pending</th><th>Transit value</th><th>Value</th><th>Status</th>'+(canResolve?'<th>Action</th>':'')+'</tr></thead><tbody>'+
+      lines.map((x,i)=>'<tr><td>'+e(x.material)+'</td><td>'+number.format(x.qty)+'</td><td>'+number.format(x.received)+'</td><td>'+number.format(x.lost)+'</td><td>'+number.format(x.remaining)+'</td><td>'+money.format(x.remainingValue)+'</td><td>'+money.format(x.value)+'</td><td>'+format(x.status,{type:"status"})+'</td>'+
+        (canResolve?'<td>'+(x.remaining>0?'<button type="button" class="btn btn-sm btn-outline-danger" data-transfer-loss="'+i+'">Resolve loss</button>':'—')+'</td>':'')+'</tr>').join("")+'</tbody></table></div>'+
       '<h3 class="h6 mt-3">Receipt and discrepancy history</h3>'+
-      (r.events.length?'<div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Posted</th><th>Action</th><th>Quantity</th><th>Value</th><th>Remarks</th></tr></thead><tbody>'+
-        r.events.map(x=>'<tr><td>'+e(new Date(x.postedUtc).toLocaleString("en-IN"))+'</td><td>'+e(x.kind)+'</td><td>'+number.format(x.quantity)+'</td><td>'+money.format(x.value)+'</td><td>'+e(x.remarks)+'</td></tr>').join("")+
+      (lines.some(x=>x.events.length)?'<div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Posted</th><th>Material</th><th>Action</th><th>Quantity</th><th>Value</th><th>Remarks</th></tr></thead><tbody>'+
+        lines.flatMap(x=>x.events.map(event=>({...event,material:x.material}))).sort((a,b)=>a.postedUtc.localeCompare(b.postedUtc)||a.id-b.id).map(x=>'<tr><td>'+e(new Date(x.postedUtc).toLocaleString("en-IN"))+'</td><td>'+e(x.material)+'</td><td>'+e(x.kind)+'</td><td>'+number.format(x.quantity)+'</td><td>'+money.format(x.value)+'</td><td>'+e(x.remarks)+'</td></tr>').join("")+
         '</tbody></table></div>':'<p class="small text-secondary">No receipts or discrepancy resolutions posted.</p>'));
-    if(r.voucherId&&canEdit("materialTransfers")){
-      footer.insertAdjacentHTML("beforeend",'<button type="button" class="btn btn-outline-primary master-action" id="receiveVoucher">View / receive voucher</button>');
-      footer.querySelector("#receiveVoucher").addEventListener("click",()=>afterDetailsClose(()=>showVoucherReceipt(r.voucherId)));
-    }
-    if(r.remaining>0&&canEdit("materialTransfers")){
-      footer.insertAdjacentHTML("beforeend",'<button type="button" class="btn btn-primary master-action" id="receiveTransfer">Receive material</button>');
-      footer.querySelector("#receiveTransfer").addEventListener("click",()=>afterDetailsClose(()=>showMaterialTransferForm(r,"receive")));
-      if(state.user?.role==="Admin"){
-        footer.insertAdjacentHTML("beforeend",'<button type="button" class="btn btn-outline-danger master-action" id="resolveTransfer">Resolve shortage / damage</button>');
-        footer.querySelector("#resolveTransfer").addEventListener("click",()=>afterDetailsClose(()=>showMaterialTransferForm(r,"loss")));
+    body.querySelectorAll("[data-transfer-loss]").forEach(button=>button.addEventListener("click",()=>afterDetailsClose(()=>showMaterialTransferForm(lines[Number(button.dataset.transferLoss)],"loss"))));
+    if(pending.length&&canReceive){
+      if(r.voucherId){
+        footer.insertAdjacentHTML("beforeend",'<button type="button" class="btn btn-primary master-action" id="receiveVoucher">Receive pending materials</button>');
+        footer.querySelector("#receiveVoucher").addEventListener("click",()=>afterDetailsClose(()=>showVoucherReceipt(r.voucherId)));
+      }else{
+        footer.insertAdjacentHTML("beforeend",'<button type="button" class="btn btn-primary master-action" id="receiveTransfer">Receive material</button>');
+        footer.querySelector("#receiveTransfer").addEventListener("click",()=>afterDetailsClose(()=>showMaterialTransferForm(pending[0],"receive")));
       }
     }
   }
@@ -845,8 +850,9 @@ async function calculateIssueCostTotal(){
     const summary=await api.siteIssueCostSummary(params.projectId);
     if(!stillCurrent()||!target.isConnected)return;
     target.textContent="Posted issue cost: "+money.format(summary.postedIssueCost)+
-      " · "+summary.valuedIssueCount+" valued issues · "+summary.unvaluedIssueCount+
-      " historical issues without recorded cost. "+(summary.unvaluedIssueCount?"Total is incomplete.":"");
+      " · "+summary.voucherCount+" vouchers ("+summary.fullyValuedVoucherCount+" fully valued, "+summary.incompleteVoucherCount+" incomplete) · "+
+      summary.valuedIssueCount+" valued material lines · "+summary.unvaluedIssueCount+
+      " historical material lines without recorded cost. "+(summary.unvaluedIssueCount?"Total is incomplete.":"");
   }catch(error){
     if(stillCurrent()&&target.isConnected)target.textContent=error.message;
   }finally{if(button.isConnected)button.disabled=false;}
@@ -1141,8 +1147,8 @@ async function showVoucherReceipt(voucherId){
     if(!rows.length)throw new Error("Voucher has no material lines.");
     fields.innerHTML='<input type="hidden" name="transferMode" value="receiveVoucher"><input type="hidden" name="voucherId" value="'+e(voucher.id)+'">'+
       '<div class="col-12"><strong>MV-'+e(String(voucher.id).padStart(6,"0"))+'</strong><p class="small text-secondary">'+e(rows[0].fromLocation)+' → '+e(rows[0].toLocation)+'</p></div>'+
-      '<div class="col-12 table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Material</th><th>Sent</th><th>Received</th><th>In transit</th><th>Receive now</th></tr></thead><tbody>'+
-      rows.map(x=>'<tr><td>'+e(x.materialName)+' ('+e(x.unit)+')</td><td>'+number.format(x.quantity)+'</td><td>'+number.format(x.receivedQuantity)+'</td><td>'+number.format(x.remainingQuantity)+'</td><td>'+
+      '<div class="col-12 table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Material</th><th>Sent</th><th>Received</th><th>Loss</th><th>In transit</th><th>Receive now</th></tr></thead><tbody>'+
+      rows.map(x=>'<tr><td>'+e(x.materialName)+' ('+e(x.unit)+')</td><td>'+number.format(x.quantity)+'</td><td>'+number.format(x.receivedQuantity)+'</td><td>'+number.format(x.lostQuantity)+'</td><td>'+number.format(x.remainingQuantity)+'</td><td>'+
         (x.remainingQuantity>0?'<input class="form-control form-control-sm voucher-receipt-qty" type="number" min="0" max="'+e(x.remainingQuantity)+'" step="0.001" value="0" aria-label="Receive '+e(x.materialName)+'" data-transfer-id="'+e(x.id)+'" data-request-id="'+e(newTransferRequestId())+'" required>':'—')+'</td></tr>').join("")+
       '</tbody></table></div><div class="col-12"><label class="form-label" for="voucherReceiptRemarks">Remarks</label><input class="form-control" id="voucherReceiptRemarks" name="remarks" maxlength="200"></div>';
     form.reset();

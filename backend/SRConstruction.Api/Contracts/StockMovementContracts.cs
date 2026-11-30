@@ -47,7 +47,8 @@ public sealed record SiteMaterialIssueResponse(
     decimal Quantity, decimal BalanceAfter, string WorkFront,
     string IssuedTo, DateTime PostedUtc, decimal? IssueCost = null);
 
-public sealed record SiteIssueCostSummary(decimal PostedIssueCost, int ValuedIssueCount, int UnvaluedIssueCount);
+public sealed record SiteIssueCostSummary(decimal PostedIssueCost, int ValuedIssueCount, int UnvaluedIssueCount,
+    int VoucherCount = 0, int FullyValuedVoucherCount = 0, int IncompleteVoucherCount = 0);
 
 public sealed class SiteMaterialIssueVoucherRequest
 {

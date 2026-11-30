@@ -319,6 +319,54 @@ public sealed class StockMovementsApiTests : IClassFixture<ConstructionApiFactor
         var detail = await client.GetFromJsonAsync<SiteMaterialIssueVoucherResponse>($"{url}/{voucher.Id}");
         Assert.NotNull(detail);
         Assert.Equal(2, detail.Lines.Count);
+        var summary = await client.GetFromJsonAsync<SiteIssueCostSummary>($"/api/site-material-issues/summary?siteId={siteId}");
+        Assert.NotNull(summary);
+        Assert.Equal(2, summary.VoucherCount);
+        Assert.Equal(3, summary.ValuedIssueCount);
+        Assert.Equal(600m, summary.PostedIssueCost);
+    }
+
+    [Fact]
+    public async Task TransferRegisterGroupsBeforePagingAndFiltering()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (source, first) = await CreateMasters(client);
+        var (destination, second) = await CreateMasters(client);
+        await PostOpening(client, source, first, 10);
+        await PostOpening(client, source, second, 20);
+        var request = new MaterialTransferVoucherRequest
+        {
+            FromSiteId = source, ToSiteId = destination, RequestId = Guid.NewGuid(),
+            Lines = [new() { MaterialId = first, Quantity = 2 }, new() { MaterialId = second, Quantity = 3 }]
+        };
+        var response = await client.PostAsJsonAsync("/api/material-transfers/vouchers", request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var voucher = (await response.Content.ReadFromJsonAsync<MaterialTransferVoucherResponse>())!;
+        var line = voucher.Lines.Single(x => x.MaterialId == first);
+        var received = await client.PostAsJsonAsync($"/api/material-transfers/{line.Id}/receive",
+            new MaterialTransferReceiptRequest { RequestId = Guid.NewGuid(), Quantity = 2 });
+        received.EnsureSuccessStatusCode();
+
+        var url = $"/api/material-transfers/register?materialId={first}";
+        var pending = (await client.GetFromJsonAsync<PagedResult<MaterialTransferRegisterResponse>>(url + "&pending=true&pageSize=1"))!;
+        var row = Assert.Single(pending.Items);
+        Assert.Equal(1, pending.Total);
+        Assert.Equal(voucher.Id, row.VoucherId);
+        Assert.Equal(2, row.LineCount);
+        Assert.Equal(1, row.PendingLineCount);
+        Assert.Equal("PartiallyReceived", row.Status);
+        Assert.Equal(500m, row.Value);
+        Assert.Equal(300m, row.RemainingValue);
+        Assert.Equal(200m, row.ReceivedValue);
+        var closed = (await client.GetFromJsonAsync<PagedResult<MaterialTransferRegisterResponse>>(url + "&pending=false"))!;
+        Assert.Empty(closed.Items);
+        line = voucher.Lines.Single(x => x.MaterialId == second);
+        received = await client.PostAsJsonAsync($"/api/material-transfers/{line.Id}/receive",
+            new MaterialTransferReceiptRequest { RequestId = Guid.NewGuid(), Quantity = 3 });
+        received.EnsureSuccessStatusCode();
+        closed = (await client.GetFromJsonAsync<PagedResult<MaterialTransferRegisterResponse>>(url + "&pending=false"))!;
+        Assert.Equal("Received", Assert.Single(closed.Items).Status);
+        Assert.Equal(0m, closed.Items[0].RemainingValue);
     }
 
     private static async Task<(int SiteId, int MaterialId)> CreateMasters(HttpClient client)

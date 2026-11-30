@@ -31,6 +31,38 @@ public sealed class MaterialTransfersController(ConstructionDbContext db, StockP
         return Ok(new PagedResult<MaterialTransferResponse>(rows.Select(Map).ToList(), total, page, pageSize));
     }
 
+    [HttpGet("register")]
+    public async Task<ActionResult<PagedResult<MaterialTransferRegisterResponse>>> Register(
+        [FromQuery] bool? pending, [FromQuery] int? materialId, [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
+    {
+        if (page < 1 || pageSize is < 1 or > 100 || materialId is <= 0 ||
+            (long)(page - 1) * pageSize > int.MaxValue)
+            return BadRequest("Invalid filter or pagination.");
+        // Page representative lines, not individual materials. Legacy IDs and
+        // voucher IDs belong to different namespaces and must never be merged.
+        var all = db.MaterialTransfers.AsNoTracking();
+        var roots = all.Where(x => x.VoucherId == null ||
+            !all.Any(y => y.VoucherId == x.VoucherId && y.Id < x.Id));
+        if (pending.HasValue)
+            roots = roots.Where(x => (x.VoucherId == null ? x.RemainingQuantity > 0 :
+                all.Any(y => y.VoucherId == x.VoucherId && y.RemainingQuantity > 0)) == pending.Value);
+        if (materialId.HasValue)
+            roots = roots.Where(x => x.VoucherId == null ? x.MaterialId == materialId :
+                all.Any(y => y.VoucherId == x.VoucherId && y.MaterialId == materialId));
+        var total = await roots.CountAsync(cancellationToken);
+        var selected = await roots.OrderByDescending(x => x.Id).Skip((page - 1) * pageSize)
+            .Take(pageSize).Select(x => new { x.Id, x.VoucherId }).ToListAsync(cancellationToken);
+        var vouchers = selected.Where(x => x.VoucherId.HasValue).Select(x => x.VoucherId!.Value).ToArray();
+        var legacy = selected.Where(x => !x.VoucherId.HasValue).Select(x => x.Id).ToArray();
+        var rows = await Details(all.Where(x => (x.VoucherId.HasValue && vouchers.Contains(x.VoucherId.Value)) ||
+            (!x.VoucherId.HasValue && legacy.Contains(x.Id)))).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        var grouped = rows.ToLookup(x => (Id: x.VoucherId ?? x.Id, Grouped: x.VoucherId.HasValue));
+        var records = selected.Select(x => new MaterialTransferRegisterResponse(x.VoucherId ?? x.Id, x.VoucherId,
+            grouped[(x.VoucherId ?? x.Id, x.VoucherId.HasValue)].Select(Map).ToList())).ToList();
+        return Ok(new PagedResult<MaterialTransferRegisterResponse>(records, total, page, pageSize));
+    }
+
     [HttpGet("{id:int}")]
     public async Task<ActionResult<MaterialTransferResponse>> Get(int id, CancellationToken cancellationToken)
     {
