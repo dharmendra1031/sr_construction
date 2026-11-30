@@ -879,6 +879,32 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
         Assert.Equal(500m, Assert.Single(ledger.Items.Where(x => x.Type == "Purchase Return")).Debit);
     }
 
+    [Fact]
+    public async Task PurchaseHistoryInvoiceModePagesWholeInvoicesAndPreservesMaterialView()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (supplierId, siteId, materials) = await CreateMasters(client);
+        var draft = await client.PostAsJsonAsync("/api/purchase-invoices", NewInvoice(supplierId, siteId, materials));
+        draft.EnsureSuccessStatusCode();
+        var invoice = (await draft.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>())!;
+        (await client.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null)).EnsureSuccessStatusCode();
+        var line = invoice.Lines.Single(x => x.MaterialId == materials[0]);
+        (await client.PostAsJsonAsync("/api/purchase-returns", new PurchaseReturnRequest
+        { PurchaseInvoiceLineId = line.Id, Quantity = 3, Reason = "Return" })).EnsureSuccessStatusCode();
+        var filter = $"?siteId={siteId}&materialId={materials[0]}&pageSize=1";
+        var grouped = (await client.GetFromJsonAsync<PagedResult<PurchaseHistoryInvoiceResponse>>("/api/purchase-history/invoices"+filter))!;
+        Assert.Equal(1, grouped.Total);
+        var row = Assert.Single(grouped.Items);
+        Assert.Equal(invoice.Id, row.Id);
+        Assert.Equal(2, row.LineCount);
+        Assert.Equal(1400m, row.GrossAmount);
+        Assert.Equal(300m, row.ReturnedAmount);
+        Assert.Equal(1100m, row.NetAmount);
+        var details = (await client.GetFromJsonAsync<PagedResult<PurchaseHistoryResponse>>("/api/purchase-history"+filter))!;
+        Assert.Equal(1, details.Total);
+        Assert.Equal(700m, Assert.Single(details.Items).NetAmount);
+    }
+
     private static PurchaseInvoiceDraftRequest NewInvoice(
         int supplierId, int siteId, int[] materials) => new()
     {

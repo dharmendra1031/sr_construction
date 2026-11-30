@@ -156,6 +156,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
         {
             entity.ToTable("OpeningStockEntries", table =>
             {
+                table.HasCheckConstraint("CK_OpeningStock_Voucher", "[VoucherId] IS NULL OR ([VoucherId] <> [Id] AND [RequestId] IS NULL)");
                 table.HasCheckConstraint("CK_OpeningStock_Location", "([SiteId] IS NOT NULL AND [WarehouseId] IS NULL) OR ([SiteId] IS NULL AND [WarehouseId] IS NOT NULL)");
                 table.HasCheckConstraint("CK_OpeningStock_Quantity",
                     "CAST([Quantity] AS decimal(18,3)) > 0 AND CAST([Quantity] AS decimal(18,3)) <= 1000000");
@@ -164,6 +165,9 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => x.VoucherId);
+            entity.HasIndex(x => x.RequestId).IsUnique().HasFilter("[RequestId] IS NOT NULL");
+            entity.HasOne<OpeningStockEntry>().WithMany().HasForeignKey(x => x.VoucherId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(x => new { x.SiteId, x.MaterialId }).IsUnique().HasFilter("[SiteId] IS NOT NULL");
             entity.HasIndex(x => new { x.WarehouseId, x.MaterialId }).IsUnique().HasFilter("[WarehouseId] IS NOT NULL");
             entity.Property(x => x.Quantity).HasPrecision(18, 3);

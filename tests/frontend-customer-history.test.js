@@ -68,3 +68,10 @@ test("customer CRUD and purchase-history filters are connected to live screens",
   assert.match(app, /params\.fromDate=state\.historyFrom/);
   assert.match(app, /params\.toDate=state\.historyTo/);
 });
+
+test("invoice-wise history keeps complete invoice amounts and individual quantities",()=>{
+  const lines=[{purchaseInvoiceId:5,invoiceNumber:"INV-42",materialName:"Cement",unit:"Bag",netQuantity:7},{purchaseInvoiceId:5,invoiceNumber:"INV-42",materialName:"Steel",unit:"Kg",netQuantity:3}];
+  const row=contract.mapList("purchaseHistory",{items:[{id:5,lines,lineCount:2,grossAmount:1500,returnedAmount:300,netAmount:1200}],total:1,page:1,pageSize:20}).items[0];
+  assert.equal(row.invoiceId,5);assert.equal(row.lineCount,2);assert.equal(row.qty,null);assert.equal(row.amount,1200);
+  for(const column of screens.purchaseHistory.invoiceColumns)assert.ok(Object.hasOwn(row,column.key),column.key);
+});

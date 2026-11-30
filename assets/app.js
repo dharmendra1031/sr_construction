@@ -9,7 +9,7 @@ const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",minim
 const number=new Intl.NumberFormat("en-IN",{maximumFractionDigits:3});
 const api=window.SR_API, contract=window.SR_API_CONTRACT;
 const liveScreens=new Set(Object.keys(contract.routes));
-const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",dayBookAccountId:"",outstandingType:"All",reverseReceiptId:null,reverseSupplierPaymentId:null,site:"",material:"",historySupplier:""};
+const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",dayBookAccountId:"",outstandingType:"All",reverseReceiptId:null,reverseSupplierPaymentId:null,site:"",material:"",historySupplier:"",historyMode:"invoice"};
 let requestVersion=0, searchTimer, formRequestVersion=0, formDirty=false, formSaving=false, allowDrawerClose=false;
 let relatedSearch=null, pendingStockSite=null, pendingDayBookAccount=null, pendingFundingPayment=null, pendingDashboardFilter=null;
 Object.values(screens).forEach(screen=>{screen.rows=[]});
@@ -122,11 +122,15 @@ function clearListFilters(){
   if(!["customerLedger","supplierLedger"].includes(state.page)||(state.page==="customerLedger"?state.ledgerCustomerId:state.ledgerSupplierId))loadMaster();
 }
 function list() {
+  if(state.page==="purchaseHistory"){
+    const history=screens.purchaseHistory;
+    history.columns=state.historyMode==="invoice"?history.invoiceColumns:history.materialColumns;
+  }
   const s=screens[state.page], report=["materialTransfers","opening","valuation","adjustment","siteIssues","purchaseReturns","purchasePayments","supplierOutstanding","customerLedger","customerReceipts","moneyTransfers","supplierLedger","dayBook"].includes(state.page);
   const filters=["purchase","supplierOutstanding","sales","salesHistory","purchaseHistory","salesReturns","outstanding","purchasePayments","customerReceipts"].includes(state.page)
-    ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="purchase"?"Invoice no. or supplier":["sales","salesHistory"].includes(state.page)?"RA bill no. or project or customer":state.page==="purchaseHistory"?"Invoice, supplier or material":state.page==="salesReturns"?"Credit or RA bill":state.page==="outstanding"?"Party name or code":state.page==="purchasePayments"?"Supplier, invoice or payment reference":state.page==="customerReceipts"?"Customer, bill or receipt reference":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="purchase"?"Draft and received invoices":state.page==="sales"?"Draft and issued RA bills":state.page==="salesHistory"?"Issued RA bills; credits and receipts adjust outstanding":state.page==="purchaseHistory"?"Received material lines only · returns netted":state.page==="salesReturns"?"Credits reduce the bill amount due":state.page==="outstanding"?"Amounts to receive and pay":state.page==="purchasePayments"?"Account pending = Cash/Bank balance not yet updated":state.page==="customerReceipts"?"Recorded customer receipts":"Received invoices less recorded payments"}</span>`
+    ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="purchase"?"Invoice no. or supplier":["sales","salesHistory"].includes(state.page)?"RA bill no. or project or customer":state.page==="purchaseHistory"?"Invoice, supplier or material":state.page==="salesReturns"?"Credit or RA bill":state.page==="outstanding"?"Party name or code":state.page==="purchasePayments"?"Supplier, invoice or payment reference":state.page==="customerReceipts"?"Customer, bill or receipt reference":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="purchase"?"Draft and received invoices":state.page==="sales"?"Draft and issued RA bills":state.page==="salesHistory"?"Issued RA bills; credits and receipts adjust outstanding":state.page==="purchaseHistory"?(state.historyMode==="invoice"?"Matching invoices · full invoice values":"Received material lines · returns netted"):state.page==="salesReturns"?"Credits reduce the bill amount due":state.page==="outstanding"?"Amounts to receive and pay":state.page==="purchasePayments"?"Account pending = Cash/Bank balance not yet updated":state.page==="customerReceipts"?"Recorded customer receipts":"Received invoices less recorded payments"}</span>`
     : report
-    ? `<span class="text-secondary small">${({materialTransfers:"Dispatch and receipt register · transit is not available stock",opening:"Posted opening entries — one per location and material",valuation:"Current stock after movements; weighted-average cost includes opening stock, purchases and returns",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",customerLedger:"Customer: "+state.ledgerCustomerName+" · bills less credits and collected receipts",supplierLedger:"Supplier: "+state.ledgerSupplierName+" · received purchases, returns and recorded payments",dayBook:"Recorded Cash/Bank movements only",purchasePayments:"Account pending = Cash/Bank balance not yet updated",moneyTransfers:"Transfers between your own accounts",customerReceipts:"Receipts and audited reversals · no bank refund is initiated",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
+    ? `<span class="text-secondary small">${({materialTransfers:"Dispatch and receipt register · transit is not available stock",opening:"Posted opening vouchers · one opening per location and material",valuation:"Current stock after movements; weighted-average cost includes opening stock, purchases and returns",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",customerLedger:"Customer: "+state.ledgerCustomerName+" · bills less credits and collected receipts",supplierLedger:"Supplier: "+state.ledgerSupplierName+" · received purchases, returns and recorded payments",dayBook:"Recorded Cash/Bank movements only",purchasePayments:"Account pending = Cash/Bank balance not yet updated",moneyTransfers:"Transfers between your own accounts",customerReceipts:"Receipts and audited reversals · no bank refund is initiated",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
     : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="Inactive" ${state.status==="Inactive"?"selected":""}>Inactive</option></select>`;
   const transactionStatuses={materialTransfers:[["Pending","In transit / partial"],["Closed","Received / resolved"]],purchase:[["Draft","Awaiting materials"],["Received","Received"]],sales:[["Draft","Draft"],["Issued","Issued"]],purchasePayments:[["Unallocated","Account pending"],["Funded","Account updated"],["Reversed","Reversed"]]};
   const transactionStatus=transactionStatuses[state.page]
@@ -138,6 +142,7 @@ function list() {
     ? '<label class="small text-secondary">Location <select id="stockSite" class="form-select form-select-sm" aria-label="Filter by construction site"><option value="">Loading sites…</option></select></label>' +
       '<label class="small text-secondary">Material <select id="stockMaterial" class="form-select form-select-sm" aria-label="Filter by material"><option value="">Loading materials…</option></select></label>' +
       (state.page==="purchaseHistory"?'<label class="small text-secondary">Supplier <select id="historySupplier" class="form-select form-select-sm" aria-label="Filter by supplier"><option value="">Loading suppliers…</option></select></label>':"") : "";
+  const historyView=state.page==="purchaseHistory"?'<label class="small text-secondary">View <select class="form-select form-select-sm" id="purchaseHistoryView"><option value="invoice"'+(state.historyMode==="invoice"?' selected':'')+'>Invoice wise</option><option value="material"'+(state.historyMode==="material"?' selected':'')+'>Material wise</option></select></label>':"";
   const ledgerFilter=["customerLedger","supplierLedger"].includes(state.page)
     ? '<label class="small text-secondary">Party <select id="ledgerParty" class="form-select form-select-sm" aria-label="Select party for ledger"><option value="">Loading parties…</option></select></label>' : "";
   const accountFilter=state.page==="dayBook"
@@ -145,9 +150,13 @@ function list() {
   const dateFilters=["purchaseHistory","salesHistory","dayBook"].includes(state.page)
     ? `<label class="small text-secondary">From <input type="date" class="form-control form-control-sm" id="historyFrom" value="${e(state.historyFrom)}"></label><label class="small text-secondary">To <input type="date" class="form-control form-control-sm" id="historyTo" value="${e(state.historyTo)}"></label>`
     : "";
-  content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar">${filters}${transactionStatus}${outstandingFilter}${stockFilters}${ledgerFilter}${accountFilter}${dateFilters}<div class="toolbar-spacer"></div><button type="button" class="btn btn-sm btn-outline-secondary" id="resetFilters">Clear filters</button></div><div id="results"></div></section>`;
+  content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar">${filters}${transactionStatus}${outstandingFilter}${stockFilters}${historyView}${ledgerFilter}${accountFilter}${dateFilters}<div class="toolbar-spacer"></div><button type="button" class="btn btn-sm btn-outline-secondary" id="resetFilters">Clear filters</button></div><div id="results"></div></section>`;
   renderSectionTabs();
   document.getElementById("resetFilters").addEventListener("click",clearListFilters);
+  document.getElementById("purchaseHistoryView")?.addEventListener("change",event=>{
+    state.historyMode=event.target.value;state.current=1;
+    list();loadMaster();
+  });
   document.getElementById("tableSearch")?.addEventListener("input",event=>{
     state.query=event.target.value;state.current=1;
     clearTimeout(searchTimer);searchTimer=setTimeout(loadMaster,300);
@@ -383,6 +392,11 @@ function details(r,s) {
     '<div class="detail-banner"><strong>'+e(r.name||r.site||r.number||r.code||r.reference||s.title)+
     '</strong><span>'+e(context)+'</span></div>'+
     section("Record details",identity)+section("Financial amounts",financial)+section("Status",status);
+  if(state.page==="opening" && r.lines?.length){
+    document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
+      '<h3 class="h6 mt-3">Opening materials</h3><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Material</th><th>Quantity</th><th>Unit</th><th>Unit cost</th><th>Value</th></tr></thead><tbody>'+
+      r.lines.map(x=>'<tr><td>'+e(x.materialName)+'</td><td>'+number.format(x.quantity)+'</td><td>'+e(x.unit)+'</td><td>'+money.format(x.unitCost)+'</td><td>'+money.format(x.value)+'</td></tr>').join("")+'</tbody></table></div>');
+  }
   if(state.page==="siteIssues" && r.lines?.length){
     document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
       '<h3 class="h6 mt-4">Issued materials</h3><div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Material</th><th>Issue qty</th><th>Unit</th><th>Balance after</th><th>Posted cost</th></tr></thead><tbody>'+
@@ -418,6 +432,9 @@ function details(r,s) {
       '<p class="small mb-0">'+e(stage)+'</p></section>');
   }
   if(state.page==="purchaseHistory"){
+    if(r.lines?.length)document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
+      '<h3 class="h6 mt-3">Invoice materials</h3><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Material</th><th>Purchased</th><th>Returned</th><th>Net qty</th><th>Net value</th></tr></thead><tbody>'+
+      r.lines.map(x=>'<tr><td>'+e(x.materialName+" ("+x.unit+")")+'</td><td>'+number.format(x.quantity)+'</td><td>'+number.format(x.returnedQuantity)+'</td><td>'+number.format(x.netQuantity)+'</td><td>'+money.format(x.netAmount)+'</td></tr>').join("")+'</tbody></table></div>');
     document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
       `<p class="small text-secondary mt-3">Gross material value: ${money.format(r.gross)}. Returned: ${money.format(r.returnedAmount)}. Net: ${money.format(r.amount)}. Amount is based on the supplier invoice rate, not a cash ledger.</p>`);
   }
@@ -1057,7 +1074,10 @@ function listParams(page, pageNumber=state.current, pageSize=20) {
     else params.siteId=Number(state.site);
   }
   if(["valuation","purchaseHistory"].includes(page)&&state.material)params.materialId=Number(state.material);
-  if(page==="purchaseHistory"&&state.historySupplier)params.supplierId=Number(state.historySupplier);
+  if(page==="purchaseHistory"){
+    params.view=state.historyMode;
+    if(state.historySupplier)params.supplierId=Number(state.historySupplier);
+  }
   if(page==="customerLedger")params.customerId=state.ledgerCustomerId;
   if(page==="supplierLedger")params.supplierId=state.ledgerSupplierId;
   if(page==="dayBook"&&state.dayBookAccountId)params.moneyAccountId=Number(state.dayBookAccountId);
@@ -1262,57 +1282,63 @@ async function showMaterialTransferForm(row=null,mode="dispatch"){
 
 async function showOpeningForm() {
   if(state.page!=="opening"||!canEdit("opening"))return;
-  state.editId=null;
-  setSaveLabel("Post opening stock");
+  state.editId=null;setSaveLabel("Post opening stock");
   document.getElementById("recordDrawerGroup").textContent="Inventory";
-  document.getElementById("recordDrawerTitle").textContent="Post opening stock";
-  document.querySelector(".form-preview-message").textContent=
-    "Once posted, opening stock cannot be edited or entered again for the same location and material.";
-  const fields=document.getElementById("recordFormFields");
-  const submit=document.querySelector("#recordForm button[type=submit]");
-  fields.innerHTML='<div class="text-secondary small">Loading stock locations and materials…</div>';
-  submit.disabled=true;
-  drawer.show();
-  const formVersion=formRequestVersion;
-  try {
-    const [sites, materials]=await Promise.all([
-      loadActiveOptions("stockLocations").then(items=>items.filter(x=>!state.project||x.projectId===Number(state.project))),
-      loadActiveOptions("items")
-    ]);
-    if(state.page!=="opening"||formRequestVersion!==formVersion)return;
-    fields.innerHTML=`<div class="col-12"><label class="form-label" for="field_siteId">Stock location</label><select class="form-select" name="siteId" id="field_siteId" required><option value="">Select site or warehouse</option>${sites.map(x=>`<option value="${x.locationType==="Warehouse"?"warehouse:":""}${x.id}">${e(x.locationType==="Warehouse"?"Warehouse":x.projectName)} / ${e(x.name)}</option>`).join("")}</select></div><div class="col-12"><label class="form-label" for="field_materialId">Material</label><select class="form-select" name="materialId" id="field_materialId" required><option value="">Select material</option>${materials.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)} (${e(x.unit)})</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="field_quantity">Opening quantity</label><input class="form-control" type="number" name="quantity" id="field_quantity" min="0.001" max="1000000" step="0.001" required></div><div class="col-sm-6"><label class="form-label" for="field_unitCost">Unit cost (₹)</label><input class="form-control" type="number" name="unitCost" id="field_unitCost" min="0" max="1000000" step="0.01" required></div>`;
-    const form=document.getElementById("recordForm");
-    form.reset();
-    fields.insertAdjacentHTML("beforeend",
-      '<p class="col-12 small fw-semibold mb-0" id="openingStockPreview" role="status" aria-live="polite">Enter quantity and unit cost to preview opening value.</p>');
+  document.getElementById("recordDrawerTitle").textContent="New opening stock voucher";
+  document.querySelector(".form-preview-message").textContent="All lines post together. Opening stock cannot be posted again for the same location and material.";
+  const fields=document.getElementById("recordFormFields"),form=document.getElementById("recordForm"),submit=form.querySelector('[type="submit"]');
+  fields.innerHTML='<p class="small text-secondary">Loading stock locations and materials…</p>';
+  submit.disabled=true;drawer.show();
+  const version=formRequestVersion,user=state.user;
+  const current=()=>state.page==="opening"&&state.user===user&&formRequestVersion===version;
+  try{
+    const [locations,materials]=await Promise.all([loadActiveOptions("stockLocations").then(items=>items.filter(x=>!state.project||x.projectId===Number(state.project))),loadActiveOptions("items")]);
+    if(!current())return;
+    const locOptions=locations.map(x=>'<option value="'+(x.locationType==="Warehouse"?"warehouse:":"")+e(x.id)+'">'+e((x.locationType==="Warehouse"?"Warehouse":x.projectName)+" / "+x.name)+'</option>').join("");
+    const materialOptions=materials.map(x=>'<option value="'+e(x.id)+'">'+e(x.code+" · "+x.name+" ("+x.unit+")")+'</option>').join("");
+    fields.innerHTML='<input type="hidden" name="requestId" value="'+e(newTransferRequestId())+'"><div class="col-12"><label for="field_siteId" class="form-label">Stock location</label><select class="form-select" id="field_siteId" name="siteId" required><option value="">Select site or warehouse</option>'+locOptions+'</select></div>'+
+      '<div class="col-12" id="openingLines"></div><div class="col-12"><button type="button" class="btn btn-outline-primary btn-sm" id="addOpeningLine">Add material</button></div><p class="col-12 small fw-semibold mb-0" id="openingStockPreview" role="status" aria-live="polite">Enter material quantities and costs.</p>';
+    const container=fields.querySelector("#openingLines"),add=fields.querySelector("#addOpeningLine"),preview=fields.querySelector("#openingStockPreview");
+    const rows=()=>[...container.querySelectorAll(".opening-line")];
     function previewOpening(){
-      const qty=Number(form.elements.namedItem("quantity").value);
-      const cost=Number(form.elements.namedItem("unitCost").value);
-      const material=materials.find(item=>
-        item.id===Number(form.elements.namedItem("materialId").value));
-      const label=fields.querySelector("#openingStockPreview");
-      if(!form.elements.namedItem("quantity").value||
-         !form.elements.namedItem("unitCost").value||
-         !form.elements.namedItem("quantity").checkValidity()||
-         !form.elements.namedItem("unitCost").checkValidity()){
-        label.textContent="Enter valid quantity and unit cost to preview opening value.";
-        return;
+      if(!current()||formSaving)return;
+      const lines=rows(),ids=lines.map(row=>row.querySelector(".opening-material").value).filter(Boolean);
+      const duplicate=new Set(ids).size!==ids.length;
+      let cents=0;
+      const valid=Boolean(fields.querySelector("#field_siteId").value)&&lines.length>0&&
+        lines.every(row=>[...row.querySelectorAll("select,input")].every(input=>input.value!==""&&input.checkValidity()));
+      for(const row of lines){
+        const qty=Number(row.querySelector(".opening-qty").value),cost=Number(row.querySelector(".opening-cost").value);
+        const amount=Math.round(qty*cost*100)/100;
+        row.querySelector("output").textContent=money.format(amount);
+        cents+=Math.round(amount*100);
+        row.querySelector(".invoice-line-remove").disabled=lines.length===1;
       }
-      label.textContent="Opening: "+number.format(qty)+" "+(material?.unit||"units")+
-        " × "+money.format(cost)+" = "+money.format(Math.round(qty*cost*100)/100);
+      preview.textContent=duplicate?"Each material may appear only once.":lines.length+" material line(s) · Opening value: "+money.format(cents/100);
+      submit.disabled=!valid||duplicate;add.disabled=lines.length>=100||!materials.length||!locations.length;
     }
-    for(const name of ["quantity","unitCost","materialId"])
-      form.elements.namedItem(name).addEventListener(
-        name==="materialId"?"change":"input",previewOpening);
-    if(!sites.length||!materials.length){
-      fields.insertAdjacentHTML("beforeend",'<p class="text-danger small">Create active locations and materials before posting.</p>');
+    let seq=0;
+    function addLine(){
+      if(rows().length>=100)return;
+      const row=document.createElement("div"),id=++seq;
+      row.className="opening-line invoice-line-grid purchase-grid border-bottom pb-2 mb-2";
+      row.innerHTML='<label><span class="form-label">Material</span><select class="form-select opening-material" name="materialId" '+(id===1?'id="field_materialId" ':'')+'required><option value="">Select material</option>'+materialOptions+'</select></label>'+
+        '<label><span class="form-label">Quantity</span><input class="form-control opening-qty" name="quantity" type="number" min="0.001" max="1000000" step="0.001" required></label>'+
+        '<label><span class="form-label">Unit cost (₹)</span><input class="form-control opening-cost" name="unitCost" type="number" min="0" max="1000000" step="0.01" required></label>'+
+        '<div class="invoice-line-amount"><span class="form-label">Value</span><output>—</output></div>'+
+        '<button type="button" class="btn btn-outline-danger invoice-line-remove" aria-label="Remove material">×</button>';
+      container.appendChild(row);
+      row.querySelector(".invoice-line-remove").addEventListener("click",()=>{if(rows().length>1){row.remove();previewOpening();}});
+      row.addEventListener("input",previewOpening);row.addEventListener("change",previewOpening);
+      previewOpening();
+      if(id>1)row.querySelector(".opening-material").focus();
     }
-    submit.disabled=!sites.length||!materials.length;
-  } catch(error) {
-    if(formRequestVersion!==formVersion)return;
-    fields.textContent=error.message;
-    submit.disabled=true;
-  }
+    fields.querySelector("#field_siteId").addEventListener("change",previewOpening);
+    add.addEventListener("click",addLine);
+    fields.onopeningvoucherrevalidate=previewOpening;
+    form.reset();addLine();
+    if(!locations.length||!materials.length){preview.textContent="Create active locations and materials before posting.";submit.disabled=true;}
+  }catch(error){if(current()){fields.textContent=error.message;submit.disabled=true;}}
 }
 
 async function showSiteIssueVoucherForm(){
@@ -2207,6 +2233,15 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
   try {
     const fields=Object.fromEntries(new FormData(form));
     controls.forEach(control=>{control.disabled=true;});
+    if(page==="opening"){
+      fields.lines=[...form.querySelectorAll(".opening-line")].map(row=>({
+        materialId:row.querySelector(".opening-material").value,quantity:row.querySelector(".opening-qty").value,
+        unitCost:row.querySelector(".opening-cost").value
+      }));
+      await api.postOpeningVoucher(contract.createRequest("opening",fields));
+      state.current=1;closeRecordDrawer();toast("Opening stock voucher posted.");
+      await refreshAfterSave(page);return;
+    }
     if(page==="siteIssues"){
       fields.lines=[...form.querySelectorAll(".issue-line")].map(row=>({materialId:row.querySelector(".issue-material").value,quantity:row.querySelector(".issue-quantity").value}));
       await api.postSiteIssueVoucher(contract.createRequest("siteIssues",fields));
@@ -2355,7 +2390,7 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
     showFieldErrors(form,error.validationErrors);
     errorBox.focus();
   }
-  finally{formSaving=false;controls.forEach(control=>{control.disabled=false;});button.disabled=false;if(page==="siteIssues")document.getElementById("recordFormFields").onissuevoucherrevalidate?.();if(state.returnInvoiceId)document.getElementById("recordFormFields").onreturnvoucherrevalidate?.();}
+  finally{formSaving=false;controls.forEach(control=>{control.disabled=false;});button.disabled=false;if(page==="opening")document.getElementById("recordFormFields").onopeningvoucherrevalidate?.();if(page==="siteIssues")document.getElementById("recordFormFields").onissuevoucherrevalidate?.();if(state.returnInvoiceId)document.getElementById("recordFormFields").onreturnvoucherrevalidate?.();}
 });
 document.getElementById("openMenu").addEventListener("click",()=>{
   document.getElementById("sidebar").classList.add("open");
@@ -2480,6 +2515,7 @@ recordDrawer.addEventListener("hide.bs.offcanvas",event=>{
 });
 recordDrawer.addEventListener("hidden.bs.offcanvas",()=>{
   resetFormContext();
+  document.getElementById("recordFormFields").onopeningvoucherrevalidate=null;
   document.getElementById("recordFormFields").onissuevoucherrevalidate=null;
   document.getElementById("recordFormFields").onreturnvoucherrevalidate=null;
   formDirty=false;

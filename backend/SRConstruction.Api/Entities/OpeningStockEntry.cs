@@ -6,6 +6,8 @@ public sealed class OpeningStockEntry
     public int? SiteId { get; set; }
     public int? WarehouseId { get; set; }
     public int MaterialId { get; set; }
+    public int? VoucherId { get; set; }
+    public Guid? RequestId { get; set; }
     public decimal Quantity { get; set; }
     public decimal UnitCost { get; set; }
     public DateTime PostedUtc { get; set; } = DateTime.UtcNow;

@@ -35,3 +35,22 @@ public sealed record SiteStockBalanceResponse(
 public sealed record CompanyInventoryValueResponse(decimal SiteStockValue, decimal WarehouseStockValue,
     decimal InTransitValue, decimal TotalInventoryValue, decimal ResolvedTransferLossValue,
     int PendingTransferCount, DateTime CalculatedUtc);
+
+public sealed class OpeningStockVoucherRequest
+{
+    [Range(1, int.MaxValue)] public int? SiteId { get; set; }
+    [Range(1, int.MaxValue)] public int? WarehouseId { get; set; }
+    public Guid RequestId { get; set; }
+    [Required, MinLength(1), MaxLength(100)] public List<OpeningStockLineRequest> Lines { get; set; } = [];
+}
+public sealed class OpeningStockLineRequest
+{
+    [Range(1, int.MaxValue)] public int MaterialId { get; set; }
+    [Range(typeof(decimal), "0.001", "1000000")] public decimal Quantity { get; set; }
+    [Range(typeof(decimal), "0", "1000000")] public decimal UnitCost { get; set; }
+}
+public sealed record OpeningStockVoucherResponse(int Id, IReadOnlyList<OpeningStockResponse> Lines)
+{
+    public decimal Value => Lines.Sum(x => x.Value);
+    public int LineCount => Lines.Count;
+}

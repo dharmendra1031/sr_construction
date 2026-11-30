@@ -142,3 +142,11 @@ test("multi-material issue voucher keeps mixed units separate and posts only num
   const request=contract.createRequest("siteIssues",{siteId:"3",requestId:"request",workFront:" Floor ",issuedTo:" Foreman ",lines});
   assert.equal(request.siteId,3);assert.equal(request.lines[0].materialId,5);assert.equal(request.lines[1].quantity,20);assert.equal(request.lines[0].unit,undefined);
 });
+
+test("opening stock voucher maps a single register row and sends no calculated total",()=>{
+  const lines=[{materialId:1,materialName:"Cement",quantity:2,unit:"Bag",unitCost:100,value:200},{materialId:2,materialName:"Steel",quantity:5,unit:"Kg",unitCost:50,value:250}];
+  const row=contract.mapList("opening",{items:[{id:8,lines,lineCount:2,value:450}],total:1,page:1,pageSize:20}).items[0];
+  assert.equal(row.number,"OS-000008");assert.equal(row.lineCount,2);assert.equal(row.qty,null);assert.equal(row.value,450);
+  const payload=contract.createRequest("opening",{siteId:"warehouse:4",requestId:"retry",lines});
+  assert.equal(payload.warehouseId,4);assert.equal(payload.lines.length,2);assert.equal(payload.lines[1].value,undefined);
+});

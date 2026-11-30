@@ -28,6 +28,57 @@ public sealed class PurchaseHistoryController(ConstructionDbContext db) : Contro
             (fromDate.HasValue && toDate.HasValue && fromDate > toDate))
             return BadRequest("Invalid history filter or pagination.");
 
+        var query = Filter(supplierId, projectId, siteId, materialId, warehouseId, fromDate, toDate, search);
+
+        var total = await query.CountAsync(cancellationToken);
+        var lines = await query
+            .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Receipt)
+            .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Supplier)
+            .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Site)
+                .ThenInclude(x => x!.Project)
+            .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Warehouse)
+            .Include(x => x.Material)
+            .Include(x => x.Returns)
+            .OrderByDescending(x => x.PurchaseInvoice.InvoiceDate)
+            .ThenByDescending(x => x.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return Ok(new PagedResult<PurchaseHistoryResponse>(
+            lines.Select(Map).ToList(), total, page, pageSize));
+    }
+
+    [HttpGet("invoices")]
+    public async Task<ActionResult<PagedResult<PurchaseHistoryInvoiceResponse>>> ListInvoices(
+        [FromQuery] int? supplierId, [FromQuery] int? projectId, [FromQuery] int? siteId,
+        [FromQuery] int? materialId, [FromQuery] int? warehouseId, [FromQuery] DateOnly? fromDate,
+        [FromQuery] DateOnly? toDate, [FromQuery] string? search,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
+    {
+        if (page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue ||
+            supplierId is <= 0 || projectId is <= 0 || siteId is <= 0 || materialId is <= 0 || warehouseId is <= 0 ||
+            (warehouseId.HasValue && (siteId.HasValue || projectId.HasValue)) ||
+            (fromDate.HasValue && toDate.HasValue && fromDate > toDate))
+            return BadRequest("Invalid history filter or pagination.");
+        var query = Filter(supplierId, projectId, siteId, materialId, warehouseId, fromDate, toDate, search);
+        var invoices = query.Select(x => new { Id = x.PurchaseInvoiceId, x.PurchaseInvoice.InvoiceDate }).Distinct();
+        var total = await invoices.CountAsync(cancellationToken);
+        var ids = await invoices.OrderByDescending(x => x.InvoiceDate).ThenByDescending(x => x.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).Select(x => x.Id).ToListAsync(cancellationToken);
+        // A material filter selects matching invoices; their complete invoice totals remain intact.
+        var rows = await db.PurchaseInvoiceLines.AsNoTracking().Where(x => ids.Contains(x.PurchaseInvoiceId))
+            .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Receipt)
+            .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Supplier)
+            .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Site).ThenInclude(x => x!.Project)
+            .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Warehouse)
+            .Include(x => x.Material).Include(x => x.Returns).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        var grouped = rows.ToLookup(x => x.PurchaseInvoiceId);
+        return Ok(new PagedResult<PurchaseHistoryInvoiceResponse>(ids.Select(id =>
+            new PurchaseHistoryInvoiceResponse(id, grouped[id].Select(Map).ToList())).ToList(), total, page, pageSize));
+    }
+
+    private IQueryable<PurchaseInvoiceLine> Filter(int? supplierId, int? projectId, int? siteId, int? materialId, int? warehouseId, DateOnly? fromDate, DateOnly? toDate, string? search)
+    {
         // A purchase enters history only when the goods receipt is posted.
         var query = db.PurchaseInvoiceLines.AsNoTracking()
             .Where(x => x.PurchaseInvoice.Receipt != null);
@@ -54,22 +105,7 @@ public sealed class PurchaseHistoryController(ConstructionDbContext db) : Contro
                 x.Material.Code.Contains(term) || x.Material.Name.Contains(term));
         }
 
-        var total = await query.CountAsync(cancellationToken);
-        var lines = await query
-            .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Receipt)
-            .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Supplier)
-            .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Site)
-                .ThenInclude(x => x!.Project)
-            .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Warehouse)
-            .Include(x => x.Material)
-            .Include(x => x.Returns)
-            .OrderByDescending(x => x.PurchaseInvoice.InvoiceDate)
-            .ThenByDescending(x => x.Id)
-            .Skip((page - 1) * pageSize).Take(pageSize)
-            .ToListAsync(cancellationToken);
-
-        return Ok(new PagedResult<PurchaseHistoryResponse>(
-            lines.Select(Map).ToList(), total, page, pageSize));
+        return query;
     }
 
     private static PurchaseHistoryResponse Map(PurchaseInvoiceLine line)

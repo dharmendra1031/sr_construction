@@ -1260,7 +1260,7 @@ async function main() {
 
     // Project selection must actually refresh both history registers.
     for (const [route, title, endpoint] of [
-      ["purchaseHistory", "Purchase History", "/api/purchase-history"],
+      ["purchaseHistory", "Purchase History", "/api/purchase-history/invoices"],
       ["salesHistory", "Sales History", "/api/sales-history"]
     ]) {
       await open(page, route, title);

@@ -938,3 +938,7 @@ Each voucher occupies one row, including all of its materials. Pending and close
 ### Multi-material Purchase Return
 
 Select a received purchase invoice. The return voucher displays every returnable material and its current stock at the original site or warehouse. Enter positive quantities only for materials being returned, enter a reason and confirm. Zero quantities are ignored. The entire voucher is validated together, including supplier outstanding. The return register shows one voucher and View shows all returned lines. Existing individual return records remain visible.
+
+### Opening stock vouchers and purchase history
+
+Post up to 100 distinct materials for a single site or warehouse in one Opening Stock voucher. All materials must be valid and have no earlier posted stock history at that location; any invalid line rejects the entire voucher. View opens all materials with their quantities, costs and amounts. Purchase History defaults to Invoice wise; Material wise is still available. In invoice mode, a material filter selects matching invoices and shows the complete invoice amounts. In material mode, only matching material quantities and values appear.

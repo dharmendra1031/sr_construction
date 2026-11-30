@@ -111,34 +111,42 @@
       balance: item.receivableBalance,
       status: status(item.isActive)
     }),
-    purchaseHistory: item => ({
+    purchaseHistory: item => {
+      const lines=item.lines??[], first=lines[0]??item;
+      return {
       id: item.id,
-      invoiceId: item.purchaseInvoiceId,
-      number: item.invoiceNumber,
-      date: item.invoiceDate,
-      supplier: item.supplierName,
-      material: item.materialName + " (" + item.unit + ")",
-      project: item.warehouseId ? "Warehouse / " + item.warehouseName : item.projectName + " / " + item.siteName,
-      qty: item.netQuantity,
-      returned: item.returnedQuantity,
-      rate: item.unitPrice,
+      invoiceId: first.purchaseInvoiceId,
+      number: first.invoiceNumber,
+      date: first.invoiceDate,
+      supplier: first.supplierName,
+      material: lines.length>1?lines.length+" materials":first.materialName+" ("+first.unit+")",
+      project: first.warehouseId ? "Warehouse / " + first.warehouseName : first.projectName + " / " + first.siteName,
+      qty: lines.length>1?null:first.netQuantity,
+      returned: lines.length>1?null:first.returnedQuantity,
+      rate: lines.length>1?null:first.unitPrice,
+      lineCount:item.lineCount??1, lines,
       gross: item.grossAmount,
       returnedAmount: item.returnedAmount,
       amount: item.netAmount,
       status: "Received"
-    }),
-    opening: item => ({
+      };
+    },
+    opening: item => {
+      const lines=item.lines??[],first=lines[0]??item;
+      return {
       id: item.id,
       number: "OS-" + String(item.id).padStart(6, "0"),
-      date: new Date(item.postedUtc).toLocaleDateString("en-IN"),
-      project: item.warehouseId ? "Warehouse / " + item.warehouseName : item.projectName + " / " + item.siteName,
-      material: item.materialName,
-      qty: item.quantity,
-      unit: item.unit,
-      rate: item.unitCost,
+      date: new Date(first.postedUtc).toLocaleDateString("en-IN"),
+      project: first.warehouseId ? "Warehouse / " + first.warehouseName : first.projectName + " / " + first.siteName,
+      material: lines.length>1?lines.length+" materials":first.materialName,
+      lineCount:item.lineCount??1,lines,
+      qty: lines.length>1?null:first.quantity,
+      unit: lines.length>1?null:first.unit,
+      rate: lines.length>1?null:first.unitCost,
       value: item.value,
       status: "Posted"
-    }),
+      };
+    },
     adjustment: item => ({
       id: item.id,
       number: "ADJ-" + String(item.id).padStart(6, "0"),
@@ -558,9 +566,9 @@
     }),
     opening: fields => ({
       ...(String(fields.siteId).startsWith("warehouse:") ? { warehouseId: Number(fields.siteId.split(":")[1]) } : { siteId: Number(fields.siteId) }),
-      materialId: Number(fields.materialId),
-      quantity: Number(fields.quantity),
-      unitCost: Number(fields.unitCost)
+      ...(fields.lines ? {requestId:fields.requestId,lines:fields.lines.map(x=>({
+        materialId:Number(x.materialId),quantity:Number(x.quantity),unitCost:Number(x.unitCost)
+      }))} : {materialId:Number(fields.materialId),quantity:Number(fields.quantity),unitCost:Number(fields.unitCost)})
     }),
     items: fields => ({
       code: fields.code,

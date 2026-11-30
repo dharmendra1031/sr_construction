@@ -195,6 +195,8 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
                 .UseIdentityColumn();
             entity.Property<int>("MaterialId").HasColumnType("int");
+            entity.Property<int?>("VoucherId").HasColumnType("int");
+            entity.Property<Guid?>("RequestId").HasColumnType("uniqueidentifier");
             entity.Property<int>("PostedByUserId").HasColumnType("int");
             entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
             entity.Property<decimal>("Quantity").HasPrecision(18, 3)
@@ -205,11 +207,14 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .HasColumnType("decimal(18,2)");
             entity.HasKey("Id");
             entity.HasIndex("MaterialId");
+            entity.HasIndex("VoucherId");
+            entity.HasIndex("RequestId").IsUnique().HasFilter("[RequestId] IS NOT NULL");
             entity.HasIndex("PostedByUserId");
             entity.HasIndex("SiteId", "MaterialId").IsUnique().HasFilter("[SiteId] IS NOT NULL");
             entity.HasIndex("WarehouseId", "MaterialId").IsUnique().HasFilter("[WarehouseId] IS NOT NULL");
             entity.ToTable("OpeningStockEntries", table =>
             {
+                table.HasCheckConstraint("CK_OpeningStock_Voucher", "[VoucherId] IS NULL OR ([VoucherId] <> [Id] AND [RequestId] IS NULL)");
                 table.HasCheckConstraint("CK_OpeningStock_Location", "([SiteId] IS NOT NULL AND [WarehouseId] IS NULL) OR ([SiteId] IS NULL AND [WarehouseId] IS NOT NULL)");
                 table.HasCheckConstraint("CK_OpeningStock_Quantity",
                     "CAST([Quantity] AS decimal(18,3)) > 0 AND CAST([Quantity] AS decimal(18,3)) <= 1000000");
@@ -1031,6 +1036,8 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasOne("SRConstruction.Api.Entities.Warehouse", "Warehouse")
                 .WithMany().HasForeignKey("WarehouseId").OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne("SRConstruction.Api.Entities.OpeningStockEntry", null)
+                .WithMany().HasForeignKey("VoucherId").OnDelete(DeleteBehavior.Restrict);
             entity.Navigation("Warehouse");
             entity.Navigation("Material");
             entity.Navigation("Site");
