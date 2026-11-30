@@ -444,10 +444,15 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
         modelBuilder.Entity<CustomerReceipt>(entity =>
         {
             entity.ToTable("CustomerReceipts", table =>
-                table.HasCheckConstraint("CK_CustomerReceipts_Amount", "[Amount] > 0"));
+            {
+                table.HasCheckConstraint("CK_CustomerReceipts_Amount", "[Amount] > 0");
+                table.HasCheckConstraint("CK_CustomerReceipts_Voucher", "[VoucherId] IS NULL OR [VoucherId] <> [Id]");
+            });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).ValueGeneratedOnAdd();
-            entity.HasIndex(x => x.Reference).IsUnique();
+            entity.HasIndex(x => x.Reference).IsUnique().HasFilter("[VoucherId] IS NULL");
+            entity.HasIndex(x => new { x.VoucherId, x.RaBillIssueId }).IsUnique().HasFilter("[VoucherId] IS NOT NULL");
+            entity.HasOne<CustomerReceipt>().WithMany().HasForeignKey(x => x.VoucherId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(x => x.RaBillIssueId);
             entity.HasIndex(x => x.MoneyAccountId);
             entity.Property(x => x.Reference).HasMaxLength(100).IsRequired();

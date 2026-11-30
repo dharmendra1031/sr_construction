@@ -52,7 +52,7 @@
     moneyTransfers:{title:"Internal Transfers",subtitle:"Record money moved between your own Cash and Bank accounts.",action:"New transfer",
       columns:columns(["reference","Transfer reference"],["date","Date"],["from","From account"],["to","To account"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
     customerReceipts:{title:"Customer Receipts",subtitle:"Recorded payments and one-time audited corrections.",action:"Record receipt",
-      columns:columns(["reference","Receipt reference"],["date","Receipt date"],["customer","Customer"],["number","RA bill"],["account","Cash / bank"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
+      columns:columns(["reference","Receipt reference"],["date","Receipt date"],["customer","Customer"],["number","RA bill(s)"],["account","Cash / bank"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
     customerLedger:{title:"Customer Billing Statement",subtitle:"Issued RA bills, credit notes and collected customer receipts.",action:null,
       columns:columns(["date","Date"],["number","Document"],["customer","Client"],["project","Project"],["description","Transaction"],["debit","Debit","money"],["credit","Credit","money"],["balance","Balance","money"]),rows:[]},
     supplierLedger:{title:"Supplier Ledger",subtitle:"Received invoices, returns and recorded supplier payments; funding tracked separately.",action:null,

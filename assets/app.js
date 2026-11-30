@@ -574,6 +574,11 @@ function details(r,s) {
       });
     }
   }
+  if(state.page==="customerReceipts" && r.lines?.length){
+    document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
+      '<h3 class="h6 mt-3">Bill allocations</h3><div class="table-responsive"><table class="table table-sm"><thead><tr><th>RA bill</th><th>Amount received</th></tr></thead><tbody>'+
+      r.lines.map(x=>'<tr><td>'+e(x.raBillNumber)+'</td><td>'+money.format(x.amount)+'</td></tr>').join("")+'</tbody></table></div>');
+  }
   if(state.page==="customerReceipts" && r.status==="Recorded" &&
      state.user?.role==="Admin"){
     footer.insertAdjacentHTML("beforeend",
@@ -1994,7 +1999,7 @@ async function showCustomerReceiptForm(bill) {
   document.getElementById("recordDrawerGroup").textContent="Customer Receipt";
   document.getElementById("recordDrawerTitle").textContent="Record customer payment";
   document.querySelector(".form-preview-message").textContent=
-    "Record money already received. The selected Cash/Bank balance will increase.";
+    "Allocate money already received to one or more bills of the same customer. Cash/Bank increases by the total.";
   const fields=document.getElementById("recordFormFields");
   const form=document.getElementById("recordForm");
   const submit=form.querySelector('[type="submit"]');
@@ -2008,7 +2013,7 @@ async function showCustomerReceiptForm(bill) {
     ]);
     if(state.page!==page||state.collectRaId!==bill.id||formRequestVersion!==formVersion)return;
     const accounts=[...cash,...bank];
-    fields.innerHTML=`<div class="col-12"><p class="fw-semibold mb-1">${e(bill.number)} · ${e(bill.customer)}</p><p class="small text-secondary">Amount still due: ${money.format(bill.balance)}</p><input name="raBillId" type="hidden" value="${bill.id}"></div><div class="col-12"><label class="form-label">Received into</label><select class="form-select" name="moneyAccountId" required><option value="">Select Cash/Bank</option>${accounts.map(a=>`<option value="${a.id}">${e(a.code)} · ${e(a.name)} (${e(a.type)})</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label">Receipt reference</label><input class="form-control" name="reference" maxlength="100" required></div><div class="col-sm-6"><label class="form-label">Receipt date</label><input class="form-control" name="receiptDate" type="date" min="${e(bill.date)}" required></div><div class="col-sm-6"><label class="form-label">Received amount</label><input class="form-control" name="amount" type="number" min="0.01" max="${bill.balance}" step="0.01" required></div><div class="col-12"><label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2" maxlength="300"></textarea></div><p class="col-12 small fw-semibold mb-0" id="receiptImpact" role="status" aria-live="polite">Select the receiving account and amount to preview balances.</p>`;
+    fields.innerHTML=`<div class="col-12"><p class="fw-semibold mb-1">${e(bill.number)} · ${e(bill.customer)}</p><p class="small text-secondary">Amount still due: ${money.format(bill.balance)}</p><input name="raBillId" type="hidden" value="${bill.id}"></div><div class="col-12"><label class="form-label">Received into</label><select class="form-select" name="moneyAccountId" required><option value="">Select Cash/Bank</option>${accounts.map(a=>`<option value="${a.id}">${e(a.code)} · ${e(a.name)} (${e(a.type)})</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label">Receipt reference</label><input class="form-control" name="reference" maxlength="100" required></div><div class="col-sm-6"><label class="form-label">Receipt date</label><input class="form-control" name="receiptDate" type="date" min="${e(bill.date)}" required></div><div class="col-sm-6"><label class="form-label">Received amount</label><input class="form-control" name="amount" type="number" min="0.01" max="${bill.balance}" step="0.01" required></div><div class="col-12"><label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2" maxlength="300"></textarea></div><div class="col-12" id="receiptExtraBills"><button type="button" class="btn btn-outline-primary btn-sm" id="addReceiptBill">Add another RA bill</button><div id="receiptExtraLines" class="mt-2"></div><p class="small text-secondary mb-0" id="receiptExtraStatus"></p></div><p class="col-12 small fw-semibold mb-0" id="receiptImpact" role="status" aria-live="polite">Select the receiving account and amount to preview balances.</p>`;
     form.reset();
     const today=new Date();
     form.elements.namedItem("receiptDate").value=
@@ -2017,24 +2022,78 @@ async function showCustomerReceiptForm(bill) {
     const targetAccount=form.elements.namedItem("moneyAccountId");
     const amountField=form.elements.namedItem("amount");
     const impact=fields.querySelector("#receiptImpact");
+    const extra=fields.querySelector("#receiptExtraLines"),add=fields.querySelector("#addReceiptBill"),notice=fields.querySelector("#receiptExtraStatus");
+    const current=()=>state.page===page&&state.collectRaId===bill.id&&formRequestVersion===formVersion;
+    const allRows=()=>[...extra.querySelectorAll(".receipt-allocation")];
+    const candidates=new Map();
+    let loadedPage=0,more=true,loading=false;
+    const moreButton=document.createElement("button");moreButton.type="button";moreButton.className="btn btn-link btn-sm";
+    moreButton.textContent="Load more bills";moreButton.addEventListener("click",loadBills);add.after(moreButton);
     const updateImpact=()=>{
+      if(!current()||formSaving)return;
       const selected=accounts.find(x=>x.id===Number(targetAccount.value));
       const amount=Number(amountField.value);
-      if(!selected||!amountField.value||!amountField.checkValidity()||
-          !Number.isFinite(amount)||amount<=0){
-        impact.textContent="Select the receiving account and a valid amount to preview balances.";
-        return;
+      let valid=Boolean(selected&&amountField.value&&amountField.checkValidity()&&Number.isFinite(amount)&&amount>0);
+      let cents=Math.round(amount*100),due=Math.max(0,Math.round(Number(bill.balance)*100)-cents);
+      const ids=new Set([bill.id]);
+      for(const row of allRows()){
+        const id=Number(row.querySelector("select").value),input=row.querySelector("input"),other=candidates.get(id);
+        if(!other||ids.has(id)||!input.value||!input.checkValidity()||Number(input.value)<=0)valid=false;
+        ids.add(id);
+        if(other){const value=Math.round(Number(input.value)*100);cents+=value;due+=Math.round(Number(other.balance)*100)-value;}
       }
-      const after=Math.round(Number(selected.balance)*100)+Math.round(amount*100);
-      const due=Math.max(0,Math.round(Number(bill.balance)*100)-Math.round(amount*100));
-      impact.textContent="Cash/Bank before: "+money.format(selected.balance)+
-        " → after: "+money.format(after/100)+
-        " · Bill due after receipt: "+money.format(due/100)+
+      submit.disabled=!valid;
+      add.disabled=loading||allRows().length>=49;
+      moreButton.disabled=loading||!more;
+      if(!valid){
+        impact.textContent="Select a receiving account, distinct bills and valid amounts.";return;
+      }
+      const after=Math.round(Number(selected.balance)*100)+cents;
+      impact.textContent="Cash/Bank before: "+money.format(selected.balance)+" → after: "+money.format(after/100)+
+        " · Total received: "+money.format(cents/100)+" · Selected bills due after receipt: "+money.format(due/100)+
         " · Server validates current balances before posting.";
     };
+    function updateOptions(){
+      for(const row of allRows()){
+        const select=row.querySelector("select"),value=select.value;
+        select.innerHTML='<option value="">Select RA bill</option>'+[...candidates.values()].map(x=>'<option value="'+e(x.id)+'">'+e(x.number+" · Due "+money.format(x.balance))+'</option>').join("");
+        select.value=value;
+      }
+    }
+    async function loadBills(){
+      if(loading||!more)return;
+      loading=true;add.disabled=true;notice.textContent="Loading customer bills…";
+      try{
+        // Fetch by numeric customer ID, never by a potentially duplicate customer name.
+        const result=await api.list("salesHistory",{customerId:bill.customerId,page:loadedPage+1,pageSize:100});
+        if(!current())return;
+        loadedPage++;
+        more=loadedPage*100<result.total;
+        for(const x of contract.mapList("sales",result).items)
+          if(x.id!==bill.id&&x.customerId===bill.customerId&&x.status==="Issued"&&x.balance>0)candidates.set(x.id,x);
+        updateOptions();
+        notice.textContent=more?"More bills can be loaded.":"";
+      }catch(error){if(current())notice.textContent=error.message;}
+      finally{loading=false;if(current())updateImpact();}
+    }
+    add.addEventListener("click",async()=>{
+      if(!bill.customerId||allRows().length>=49)return;
+      if(!loadedPage)await loadBills();
+      if(!current())return;
+      if(!candidates.size){notice.textContent=more?"No eligible bill on this page. Load more.":"No other outstanding RA bills for this customer.";return;}
+      const row=document.createElement("div");row.className="receipt-allocation row g-2 mb-2 align-items-end";
+      row.innerHTML='<label class="col-7"><span class="form-label">RA bill</span><select class="form-select" required></select></label><label class="col-4"><span class="form-label">Amount</span><input class="form-control" type="number" min="0.01" max="0" step="0.01" required></label><div class="col-1"><button type="button" class="btn btn-outline-danger btn-sm" aria-label="Remove bill">×</button></div>';
+      extra.appendChild(row);updateOptions();
+      const select=row.querySelector("select"),input=row.querySelector("input");
+      select.addEventListener("change",()=>{input.value="";input.max=String(candidates.get(Number(select.value))?.balance??0);updateImpact();});
+      input.addEventListener("input",updateImpact);
+      row.querySelector("button").addEventListener("click",()=>{row.remove();updateImpact();});
+      select.focus();updateImpact();
+    });
     targetAccount.addEventListener("change",updateImpact);
     amountField.addEventListener("input",updateImpact);
-    submit.disabled=!accounts.length;
+    fields.onreceiptvoucherrevalidate=updateImpact;
+    updateImpact();
     if(!accounts.length)fields.insertAdjacentHTML("beforeend",
       '<p class="small text-danger">Create an active Cash/Bank account first.</p>');
   }catch(error){
@@ -2299,8 +2358,13 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
       return;
     }
     if(["sales","customerReceipts"].includes(page) && state.collectRaId){
+      const extra=[...form.querySelectorAll(".receipt-allocation")];
+      if(extra.length)fields.lines=[{raBillId:fields.raBillId,amount:fields.amount},...extra.map(row=>({
+        raBillId:row.querySelector("select").value,amount:row.querySelector("input").value
+      }))];
       const payload=contract.createRequest("customerReceipts",fields);
-      await api.save("customerReceipts",payload);
+      if(fields.lines)await api.postCustomerReceiptVoucher(payload);
+      else await api.save("customerReceipts",payload);
       state.collectRaId=null;
       closeRecordDrawer();toast("Customer receipt recorded and account balance updated.");
       await refreshAfterSave(page);
@@ -2397,7 +2461,7 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
     showFieldErrors(form,error.validationErrors);
     errorBox.focus();
   }
-  finally{formSaving=false;controls.forEach(control=>{control.disabled=false;});button.disabled=false;if(page==="adjustment")document.getElementById("recordFormFields").onadjustmentvoucherrevalidate?.();if(page==="opening")document.getElementById("recordFormFields").onopeningvoucherrevalidate?.();if(page==="siteIssues")document.getElementById("recordFormFields").onissuevoucherrevalidate?.();if(state.returnInvoiceId)document.getElementById("recordFormFields").onreturnvoucherrevalidate?.();}
+  finally{formSaving=false;controls.forEach(control=>{control.disabled=false;});button.disabled=false;if(page==="adjustment")document.getElementById("recordFormFields").onadjustmentvoucherrevalidate?.();if(page==="opening")document.getElementById("recordFormFields").onopeningvoucherrevalidate?.();if(page==="siteIssues")document.getElementById("recordFormFields").onissuevoucherrevalidate?.();if(state.returnInvoiceId)document.getElementById("recordFormFields").onreturnvoucherrevalidate?.();if(state.collectRaId)document.getElementById("recordFormFields").onreceiptvoucherrevalidate?.();}
 });
 document.getElementById("openMenu").addEventListener("click",()=>{
   document.getElementById("sidebar").classList.add("open");
@@ -2522,6 +2586,7 @@ recordDrawer.addEventListener("hide.bs.offcanvas",event=>{
 });
 recordDrawer.addEventListener("hidden.bs.offcanvas",()=>{
   resetFormContext();
+  document.getElementById("recordFormFields").onreceiptvoucherrevalidate=null;
   document.getElementById("recordFormFields").onadjustmentvoucherrevalidate=null;
   document.getElementById("recordFormFields").onopeningvoucherrevalidate=null;
   document.getElementById("recordFormFields").onissuevoucherrevalidate=null;

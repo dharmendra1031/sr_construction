@@ -298,18 +298,16 @@
       debit: item.debit,
       credit: item.credit
     }),
-    customerReceipts: item => ({
-      id: item.id,
-      reference: item.reference,
-      date: item.receiptDate,
-      customer: item.customerName,
-      number: item.raBillNumber,
-      account: item.moneyAccountName,
-      amount: item.amount,
-      reversalDate: item.reversalDate,
-      reversalReason: item.reversalReason,
-      status: item.isReversed ? "Reversed" : "Recorded"
-    }),
+    customerReceipts: item => {
+      const lines=item.lines??[],first=lines[0]??item;
+      return {
+        id:item.id,reference:first.reference,date:first.receiptDate,customer:first.customerName,
+        number:lines.length>1?lines.length+" RA bills":first.raBillNumber,
+        account:first.moneyAccountName,amount:item.amount,
+        lineCount:item.lineCount??1,lines,reversalDate:first.reversalDate,reversalReason:first.reversalReason,
+        status:first.isReversed?"Reversed":"Recorded"
+      };
+    },
     customerLedger: item => ({
       id: item.type + "-" + item.id,
       date: item.date,
@@ -483,12 +481,12 @@
       notes: (fields.notes || "").trim()
     }),
     customerReceipts: fields => ({
-      raBillId: Number(fields.raBillId),
       moneyAccountId: Number(fields.moneyAccountId),
       reference: fields.reference.trim(),
       receiptDate: fields.receiptDate,
-      amount: Number(fields.amount),
-      notes: (fields.notes || "").trim()
+      notes: (fields.notes || "").trim(),
+      ...(fields.lines?{lines:fields.lines.map(x=>({raBillId:Number(x.raBillId),amount:Number(x.amount)}))}:
+        {raBillId:Number(fields.raBillId),amount:Number(fields.amount)})
     }),
     supplierPaymentAllocations: fields => ({
       purchasePaymentId: Number(fields.purchasePaymentId),

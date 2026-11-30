@@ -107,15 +107,20 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
                     transfer.PostedUtc, transfer.FromAccount.Name, transfer.Notes,
                     transfer.Amount, 0m));
         }
-        foreach (var receipt in receipts)
+        foreach (var group in receipts.GroupBy(x => x.VoucherId ?? x.Id))
+        {
+            var receipt = group.OrderBy(x => x.Id).First();
             rows.Add(new DayBookEntryResponse(
                 $"CustomerReceipt-{receipt.Id}", receipt.MoneyAccountId,
                 receipt.Account.Name, receipt.Account.Type.ToString(),
                 "Customer Receipt", receipt.Reference, receipt.ReceiptDate,
                 receipt.PostedUtc, receipt.Issue.CustomerName, receipt.Notes,
-                receipt.Amount, 0m));
+                group.Sum(x => x.Amount), 0m));
+        }
 
-        foreach (var reversal in reversals)
+        foreach (var group in reversals.GroupBy(x => x.Receipt.VoucherId ?? x.Receipt.Id))
+        {
+            var reversal = group.OrderBy(x => x.Receipt.Id).First();
             rows.Add(new DayBookEntryResponse(
                 $"CustomerReceiptReversal-{reversal.Id}",
                 reversal.Receipt.MoneyAccountId,
@@ -124,7 +129,8 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
                 "Receipt Reversal", reversal.Receipt.Reference,
                 reversal.ReversalDate, reversal.PostedUtc,
                 reversal.Receipt.Issue.CustomerName, reversal.Reason,
-                0m, reversal.Receipt.Amount));
+                0m, group.Sum(x => x.Receipt.Amount)));
+        }
 
         foreach (var allocation in allocations)
             rows.Add(new DayBookEntryResponse(

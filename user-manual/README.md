@@ -946,3 +946,7 @@ Post up to 100 distinct materials for a single site or warehouse in one Opening 
 ### Stock adjustment vouchers
 
 Select one site or warehouse. Add up to 50 distinct materials, verify book stock, enter actual counted quantity and one reason. Remove unchanged material lines. The server rechecks the displayed book quantity under the stock lock and posts all changes together. If stock changed, refresh book stock and verify the count before retrying. View shows every material's book quantity, physical quantity and signed difference; unlike units are not added together.
+
+### Customer receipt voucher
+
+Select an issued RA bill with outstanding balance. Enter the amount, account, reference and date. Add another RA bill when the same customer pays multiple bills together; select each bill and its allocated amount. Load more bills if needed. The entire receipt posts in one transaction. The receipt register, Day Book and bank book show one voucher; the customer ledger retains each bill allocation. Reverse the full voucher from its View screen; individual child allocations cannot be reversed separately.

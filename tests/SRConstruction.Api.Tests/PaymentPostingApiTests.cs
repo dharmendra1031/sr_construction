@@ -578,8 +578,60 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
             (await client.PostAsJsonAsync(url, correction)).StatusCode);
     }
 
+    [Fact]
+    public async Task ReceiptVoucherAllocatesAndReversesAllBillsAtomically()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (first, customerId) = await IssueRaBill(client);
+        var (second, _) = await IssueRaBill(client, customerId);
+        var (foreign, _) = await IssueRaBill(client);
+        var account = await MoneyAccountApiTests.Create(client,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Cash, 100));
+        var request = new CustomerReceiptVoucherRequest
+        {
+            MoneyAccountId = account.Id, Reference = Reference("VOUCHER"), ReceiptDate = new DateOnly(2026, 11, 14),
+            Lines = [new() { RaBillId = first.Id, Amount = 300 }, new() { RaBillId = second.Id, Amount = 1001 }]
+        };
+        const string url = "/api/customer-receipts/vouchers";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, request)).StatusCode);
+        request.Lines[1].Amount = 500;
+        request.Lines[1].RaBillId = foreign.Id;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, request)).StatusCode);
+        request.Lines[1].RaBillId = second.Id;
+        Assert.Equal(100m, (await client.GetFromJsonAsync<MoneyAccountResponse>($"/api/money-accounts/{account.Id}"))!.Balance);
+        Assert.Equal(1000m, (await client.GetFromJsonAsync<RaBillResponse>($"/api/ra-bills/{first.Id}"))!.OpenAmount);
+        using var viewer = _factory.CreateAuthenticatedClient(UserRoles.Viewer);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync(url, request)).StatusCode);
+        var posted = await client.PostAsJsonAsync(url, request);
+        Assert.Equal(HttpStatusCode.Created, posted.StatusCode);
+        var voucher = (await posted.Content.ReadFromJsonAsync<CustomerReceiptVoucherResponse>())!;
+        Assert.Equal(800m, voucher.Amount);
+        Assert.Equal(2, voucher.LineCount);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, request)).StatusCode);
+        Assert.Equal(900m, (await client.GetFromJsonAsync<MoneyAccountResponse>($"/api/money-accounts/{account.Id}"))!.Balance);
+        Assert.Equal(700m, (await client.GetFromJsonAsync<RaBillResponse>($"/api/ra-bills/{first.Id}"))!.OpenAmount);
+        Assert.Equal(500m, (await client.GetFromJsonAsync<RaBillResponse>($"/api/ra-bills/{second.Id}"))!.OpenAmount);
+        var register = (await client.GetFromJsonAsync<PagedResult<CustomerReceiptVoucherResponse>>($"{url}?raBillId={second.Id}&pageSize=1"))!;
+        Assert.Equal(1, register.Total);
+        Assert.Equal(voucher.Id, Assert.Single(register.Items).Id);
+        var day = (await client.GetFromJsonAsync<PagedResult<DayBookEntryResponse>>($"/api/day-book?moneyAccountId={account.Id}"))!;
+        Assert.Equal(1, day.Total);
+        Assert.Equal(800m, Assert.Single(day.Items).Debit);
+        var correction = new CustomerReceiptReversalRequest { ReversalDate = request.ReceiptDate, Reason = "Incorrect receipt" };
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"/api/customer-receipt-reversals/receipt/{voucher.Lines[1].Id}", correction)).StatusCode);
+        var reverse = await client.PostAsJsonAsync($"/api/customer-receipt-reversals/receipt/{voucher.Id}", correction);
+        Assert.Equal(HttpStatusCode.Created, reverse.StatusCode);
+        Assert.Equal(100m, (await client.GetFromJsonAsync<MoneyAccountResponse>($"/api/money-accounts/{account.Id}"))!.Balance);
+        Assert.Equal(1000m, (await client.GetFromJsonAsync<RaBillResponse>($"/api/ra-bills/{first.Id}"))!.OpenAmount);
+        Assert.Equal(1000m, (await client.GetFromJsonAsync<RaBillResponse>($"/api/ra-bills/{second.Id}"))!.OpenAmount);
+        day = (await client.GetFromJsonAsync<PagedResult<DayBookEntryResponse>>($"/api/day-book?moneyAccountId={account.Id}"))!;
+        Assert.Equal(2, day.Total);
+        Assert.Equal(800m, day.Items.Sum(x => x.Debit));
+        Assert.Equal(800m, day.Items.Sum(x => x.Credit));
+    }
+
     private static async Task<(RaBillResponse Bill, int CustomerId)> IssueRaBill(
-        HttpClient client)
+        HttpClient client, int? existingCustomerId = null)
     {
         var n = Interlocked.Increment(ref _sequence);
         var projectResponse = await client.PostAsJsonAsync("/api/projects",
@@ -592,14 +644,18 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
         projectResponse.EnsureSuccessStatusCode();
         var project = (await projectResponse.Content.ReadFromJsonAsync<ProjectResponse>())!;
 
-        var customerResponse = await client.PostAsJsonAsync("/api/customers",
-            new CustomerRequest
-            {
-                Code = $"REC-CUS-{n}", Name = "Customer",
-                ContactName = "Accounts", City = "Kanpur"
-            });
-        customerResponse.EnsureSuccessStatusCode();
-        var customer = (await customerResponse.Content.ReadFromJsonAsync<CustomerResponse>())!;
+        var customerId = existingCustomerId ?? 0;
+        if (existingCustomerId is null)
+        {
+            var customerResponse = await client.PostAsJsonAsync("/api/customers",
+                new CustomerRequest
+                {
+                    Code = $"REC-CUS-{n}", Name = "Customer",
+                    ContactName = "Accounts", City = "Kanpur"
+                });
+            customerResponse.EnsureSuccessStatusCode();
+            customerId = (await customerResponse.Content.ReadFromJsonAsync<CustomerResponse>())!.Id;
+        }
 
         var draftResponse = await client.PostAsJsonAsync("/api/ra-bills",
             new RaBillDraftRequest
@@ -617,9 +673,9 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
         var bill = (await draftResponse.Content.ReadFromJsonAsync<RaBillResponse>())!;
         var issueResponse = await client.PostAsJsonAsync(
             $"/api/ra-bills/{bill.Id}/issue",
-            new RaBillIssueRequest { CustomerId = customer.Id, MeasurementVerified = true });
+            new RaBillIssueRequest { CustomerId = customerId, MeasurementVerified = true });
         issueResponse.EnsureSuccessStatusCode();
-        return (bill, customer.Id);
+        return (bill, customerId);
     }
 
     private static async Task<PurchasePaymentResponse> RecordSupplierPayment(

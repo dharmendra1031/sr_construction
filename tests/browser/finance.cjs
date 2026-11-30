@@ -1280,6 +1280,45 @@ async function main() {
       assert.equal((await filteredRequest).status(), 200);
     }
 
+    // One real receipt against two bills, with a single cash movement and audited reversal.
+    const voucherBills=[];
+    for(const suffix of ["A","B"]){
+      const draft=await post("/api/ra-bills",{
+        projectId:project.id,billNumber:"GROUP-RCPT-"+suffix+"-"+runId,billDate:date,
+        periodStart:date,periodEnd:date,lines:[{description:"Voucher test",unit:"Nos",quantity:2,rate:500}]
+      });
+      assert.equal(draft.status(),201);
+      const newBill=await draft.json();
+      const issued=await post("/api/ra-bills/"+newBill.id+"/issue",{customerId:customer.id,measurementVerified:true});
+      assert.equal(issued.status(),201);voucherBills.push(newBill);
+    }
+    const balanceBeforeVoucher=(await request("/api/money-accounts/"+bank.id)).balance;
+    await open(page,"customerReceipts","Customer Receipts");
+    await page.locator("#createButton").click();
+    await page.locator("#returnSourceInvoice").selectOption(String(voucherBills[0].id));
+    await page.locator("#returnSourceNext").click();
+    await page.locator('#recordForm [name="raBillId"]').waitFor({state:"attached"});
+    await page.locator('#recordForm [name="moneyAccountId"]').selectOption(String(bank.id));
+    const groupReference=("GROUP-RCPT-"+runId).toUpperCase();
+    await fill(page,{reference:groupReference,receiptDate:date,amount:300});
+    await page.locator("#addReceiptBill").click();
+    const extraBill=page.locator(".receipt-allocation").first();
+    await extraBill.locator("select").selectOption(String(voucherBills[1].id));
+    await extraBill.locator("input").fill("500");
+    const groupedReceipt=await submit(page,"/api/customer-receipts/vouchers");
+    assert.equal(groupedReceipt.amount,800);
+    assert.equal(groupedReceipt.lines.length,2);
+    assert.equal((await request("/api/money-accounts/"+bank.id)).balance,balanceBeforeVoucher+800);
+    assert.equal((await request("/api/ra-bills/"+voucherBills[0].id)).openAmount,700);
+    assert.equal((await request("/api/ra-bills/"+voucherBills[1].id)).openAmount,500);
+    const groupRegister=await request("/api/customer-receipts/vouchers",{raBillId:voucherBills[1].id});
+    assert.equal(groupRegister.total,1);
+    assert.equal(groupRegister.items[0].id,groupedReceipt.id);
+    const reversedGroup=await post("/api/customer-receipt-reversals/receipt/"+groupedReceipt.id,{reversalDate:date,reason:"Group acceptance correction"});
+    assert.equal(reversedGroup.status(),201);
+    assert.equal((await request("/api/money-accounts/"+bank.id)).balance,balanceBeforeVoucher);
+    for(const b of voucherBills)assert.equal((await request("/api/ra-bills/"+b.id)).openAmount,1000);
+
     // Revoked session during an open draft must dismiss modal backdrops and explain the loss.
     await open(page, "projects", "Projects");
     await page.locator("#createButton").click();

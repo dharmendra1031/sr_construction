@@ -60,60 +60,43 @@ public sealed class CustomerReceiptReversalsController(
         if (userId is null)
             return Unauthorized();
 
-        var original = await db.CustomerReceipts.AsNoTracking()
-            .Where(x => x.Id == receiptId)
-            .Select(x => new
-            {
-                x.Issue.RaBillId,
-                x.MoneyAccountId
-            })
-            .FirstOrDefaultAsync(cancellationToken);
-        if (original is null)
-            return NotFound();
-
-        await using var transaction = await db.Database.BeginTransactionAsync(
-            IsolationLevel.Serializable, cancellationToken);
-        await posting.LockAsync($"SRRaBill:{original.RaBillId}", cancellationToken);
+        var original = await db.CustomerReceipts.AsNoTracking().Where(x => x.Id == receiptId)
+            .Select(x => new { x.VoucherId, x.MoneyAccountId }).FirstOrDefaultAsync(cancellationToken);
+        if (original is null) return NotFound();
+        if (original.VoucherId.HasValue) return Conflict("Reverse the complete receipt voucher from its register.");
+        // Posted allocations are immutable. Lock every affected bill before the money account.
+        var billIds = await db.CustomerReceipts.AsNoTracking().Where(x => x.Id == receiptId || x.VoucherId == receiptId)
+            .Select(x => x.Issue.RaBillId).Distinct().OrderBy(x => x).ToListAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        foreach (var id in billIds) await posting.LockAsync($"SRRaBill:{id}", cancellationToken);
         await posting.LockAsync($"SRMoney:{original.MoneyAccountId}", cancellationToken);
-
-        var receipt = await db.CustomerReceipts
-            .Include(x => x.Reversal).Include(x => x.Issue)
-            .FirstOrDefaultAsync(x => x.Id == receiptId, cancellationToken);
-        if (receipt is null)
-            return NotFound();
-        if (receipt.Reversal is not null)
-            return Conflict("Customer receipt is already reversed.");
-        if (request.ReversalDate < receipt.ReceiptDate)
-            return Conflict("Reversal date cannot precede the receipt date.");
-
-        var account = await db.MoneyAccounts.AsNoTracking()
-            .FirstAsync(x => x.Id == receipt.MoneyAccountId, cancellationToken);
-        var balances = await MoneyAccountBalance.ReadAsync(db, [account],
-            cancellationToken);
-        if (balances[account.Id] < receipt.Amount)
+        var receipts = await db.CustomerReceipts.Include(x => x.Reversal).Include(x => x.Issue)
+            .Where(x => x.Id == receiptId || x.VoucherId == receiptId).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        if (receipts.Count == 0) return NotFound();
+        if (receipts.Any(x => x.Reversal is not null)) return Conflict("Customer receipt is already reversed.");
+        if (receipts.Any(x => x.MoneyAccountId != original.MoneyAccountId || request.ReversalDate < x.ReceiptDate))
+            return Conflict("Invalid voucher account or reversal date.");
+        var account = await db.MoneyAccounts.AsNoTracking().FirstAsync(x => x.Id == original.MoneyAccountId, cancellationToken);
+        var balances = await MoneyAccountBalance.ReadAsync(db, [account], cancellationToken);
+        if (balances[account.Id] < receipts.Sum(x => x.Amount))
             return Conflict("Insufficient account balance to reverse this receipt.");
-
-        var reversal = new CustomerReceiptReversal
+        var now = DateTime.UtcNow;
+        var reversals = receipts.Select(receipt => new CustomerReceiptReversal
         {
-            CustomerReceiptId = receipt.Id,
-            ReversalDate = request.ReversalDate,
-            Reason = request.Reason.Trim(),
-            PostedUtc = DateTime.UtcNow,
-            PostedByUserId = userId.Value
-        };
-        db.CustomerReceiptReversals.Add(reversal);
+            CustomerReceiptId = receipt.Id, Receipt = receipt, ReversalDate = request.ReversalDate,
+            Reason = request.Reason.Trim(), PostedUtc = now, PostedByUserId = userId.Value
+        }).ToList();
+        db.CustomerReceiptReversals.AddRange(reversals);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
-        catch (DbUpdateException ex) when (
-            ex.InnerException is SqlException { Number: 2601 or 2627 })
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
         {
             return Conflict("Customer receipt is already reversed.");
         }
-
-        reversal.Receipt = receipt;
+        var reversal = reversals[0];
         return CreatedAtAction(nameof(Get), new { id = reversal.Id }, Map(reversal));
     }
 

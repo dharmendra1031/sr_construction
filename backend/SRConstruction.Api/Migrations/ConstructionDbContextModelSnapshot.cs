@@ -548,6 +548,7 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Property<int>("PostedByUserId").HasColumnType("int");
             entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
             entity.Property<int>("RaBillIssueId").HasColumnType("int");
+            entity.Property<int?>("VoucherId").HasColumnType("int");
             entity.Property<DateOnly>("ReceiptDate").HasColumnType("date");
             entity.Property<string>("Reference").IsRequired().HasMaxLength(100)
                 .HasColumnType("nvarchar(100)");
@@ -555,9 +556,13 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.HasIndex("MoneyAccountId");
             entity.HasIndex("PostedByUserId");
             entity.HasIndex("RaBillIssueId");
-            entity.HasIndex("Reference").IsUnique();
+            entity.HasIndex("Reference").IsUnique().HasFilter("[VoucherId] IS NULL");
+            entity.HasIndex("VoucherId", "RaBillIssueId").IsUnique().HasFilter("[VoucherId] IS NOT NULL");
             entity.ToTable("CustomerReceipts", table =>
-                table.HasCheckConstraint("CK_CustomerReceipts_Amount", "[Amount] > 0"));
+            {
+                table.HasCheckConstraint("CK_CustomerReceipts_Amount", "[Amount] > 0");
+                table.HasCheckConstraint("CK_CustomerReceipts_Voucher", "[VoucherId] IS NULL OR [VoucherId] <> [Id]");
+            });
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.SupplierPaymentReversal", entity =>
@@ -963,6 +968,8 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.HasOne("SRConstruction.Api.Entities.RaBillIssue", "Issue")
                 .WithMany("Receipts").HasForeignKey("RaBillIssueId")
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.CustomerReceipt", null)
+                .WithMany().HasForeignKey("VoucherId").OnDelete(DeleteBehavior.Restrict);
             entity.Navigation("Account");
             entity.Navigation("Issue");
         });
