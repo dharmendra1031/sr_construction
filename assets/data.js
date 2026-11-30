@@ -30,7 +30,7 @@
     purchaseReturns:{title:"Purchase Returns",subtitle:"Posted supplier returns linked to received purchase invoices.",action:"Return material",
       columns:columns(["number","Return no."],["date","Date"],["supplier","Supplier"],["site","Site"],["reference","Purchase invoice"],["lineCount","Materials","number"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
     purchasePayments:{title:"Purchase Payments",subtitle:"Record supplier payments and select the account used to pay.",action:"Record payment",
-      columns:columns(["number","Payment no."],["date","Payment date"],["supplier","Supplier"],["reference","Against invoice"],["mode","Mode"],["amount","Amount paid","money"],["status","Status","status"]),rows:[]},
+      columns:columns(["number","Payment no."],["date","Payment date"],["supplier","Supplier"],["reference","Against invoice(s)"],["mode","Mode"],["amount","Amount paid","money"],["status","Status","status"]),rows:[]},
     supplierOutstanding:{title:"Supplier Outstanding",subtitle:"Supplier bills, payments, returns and recorded deductions.",action:null,
       columns:columns(["code","Supplier code"],["name","Supplier"],["invoiced","Received value","money"],["paid","Paid","money"],["tds",taxEnabled?"TDS withheld":"Deductions","money"],["balance","Outstanding","money"]),rows:[]},
     purchaseHistory:{title:"Purchase History",subtitle:"Received invoices and material history with return-adjusted value.",action:null,

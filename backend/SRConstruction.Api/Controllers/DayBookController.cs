@@ -132,17 +132,21 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
                 0m, group.Sum(x => x.Receipt.Amount)));
         }
 
-        foreach (var allocation in allocations)
+        foreach (var group in allocations.GroupBy(x => x.Payment.VoucherId ?? x.Payment.Id))
+        {
+            var allocation = group.OrderBy(x => x.Payment.Id).First();
             rows.Add(new DayBookEntryResponse(
                 $"SupplierPayment-{allocation.Id}", allocation.MoneyAccountId,
                 allocation.Account.Name, allocation.Account.Type.ToString(),
                 "Supplier Payment", allocation.Payment.Reference,
                 allocation.Payment.PaymentDate, allocation.AllocatedUtc,
                 allocation.Payment.Invoice.Supplier.Name,
-                allocation.Payment.Notes, 0m, allocation.Payment.Amount));
+                allocation.Payment.Notes, 0m, group.Sum(x => x.Payment.Amount)));
+        }
 
-        foreach (var reversal in supplierReversals)
+        foreach (var group in supplierReversals.GroupBy(x => x.Payment.VoucherId ?? x.Payment.Id))
         {
+            var reversal = group.OrderBy(x => x.Payment.Id).First();
             var payment = reversal.Payment;
             var allocation = payment.Allocation!;
             rows.Add(new DayBookEntryResponse(
@@ -151,7 +155,7 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
                 "Supplier Payment Reversal", payment.Reference,
                 reversal.ReversalDate, reversal.PostedUtc,
                 payment.Invoice.Supplier.Name, reversal.Reason,
-                payment.Amount, 0m));
+                group.Sum(x => x.Payment.Amount), 0m));
         }
 
         var ordered = rows.OrderBy(x => x.PostedUtc).ThenBy(x => x.Id).ToList();

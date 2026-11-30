@@ -66,7 +66,7 @@
       const url = new URLSearchParams();
       for (const [key, value] of Object.entries(params))
         if (key !== "view" && value !== "" && value != null) url.set(key, String(value));
-      return request(routes[screen] + (["opening","adjustment","siteIssues","purchaseReturns","customerReceipts"].includes(screen) ? "/vouchers" : screen === "materialTransfers" ? "/register" : screen === "purchaseHistory" && params.view === "invoice" ? "/invoices" : "") + "?" + url.toString());
+      return request(routes[screen] + (["opening","adjustment","siteIssues","purchaseReturns","customerReceipts","purchasePayments"].includes(screen) ? "/vouchers" : screen === "materialTransfers" ? "/register" : screen === "purchaseHistory" && params.view === "invoice" ? "/invoices" : "") + "?" + url.toString());
     },
     save(screen, body, id) {
       return request(routes[screen] + (id ? "/" + id : ""), {
@@ -167,6 +167,9 @@
       return request("/api/supplier-payment-reversals/payment/" + paymentId, {
         method: "POST", body: { reversalDate, reason, fundsRestoredConfirmed }
       });
+    },
+    postSupplierPaymentVoucher(body) {
+      return request(routes.purchasePayments + "/vouchers", { method: "POST", body });
     },
     postCustomerReceiptVoucher(body) {
       return request(routes.customerReceipts + "/vouchers", { method: "POST", body });

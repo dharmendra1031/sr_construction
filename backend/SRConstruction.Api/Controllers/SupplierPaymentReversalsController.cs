@@ -60,57 +60,44 @@ public sealed class SupplierPaymentReversalsController(
         if (userId is null)
             return Unauthorized();
 
-        var invoiceId = await db.PurchasePayments.AsNoTracking()
-            .Where(x => x.Id == paymentId)
-            .Select(x => (int?)x.PurchaseInvoiceId)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (invoiceId is null)
-            return NotFound();
-
-        await using var transaction = await db.Database.BeginTransactionAsync(
-            IsolationLevel.Serializable, cancellationToken);
-        await posting.LockInvoiceAsync(invoiceId.Value, cancellationToken);
-        await posting.LockAsync($"SRPayment:{paymentId}", cancellationToken);
-
-        var payment = await db.PurchasePayments
-            .Include(x => x.Reversal).Include(x => x.Allocation)
-            .FirstOrDefaultAsync(x => x.Id == paymentId, cancellationToken);
-        if (payment is null)
-            return NotFound();
-        if (payment.Reversal is not null)
-            return Conflict("Supplier payment is already reversed.");
-        if (request.ReversalDate < payment.PaymentDate)
-            return Conflict("Reversal date cannot precede the payment date.");
-        if (payment.Allocation is not null)
+        var original = await db.PurchasePayments.AsNoTracking().Where(x => x.Id == paymentId)
+            .Select(x => new { x.VoucherId }).FirstOrDefaultAsync(cancellationToken);
+        if (original is null) return NotFound();
+        if (original.VoucherId.HasValue) return Conflict("Reverse the complete payment voucher from its register.");
+        var keys = await db.PurchasePayments.AsNoTracking().Where(x => x.Id == paymentId || x.VoucherId == paymentId)
+            .Select(x => new { x.Id, x.PurchaseInvoiceId }).ToListAsync(cancellationToken);
+        var ids = keys.Select(x => x.Id).OrderBy(x => x).ToArray();
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        foreach (var id in keys.Select(x => x.PurchaseInvoiceId).Distinct().OrderBy(x => x))
+            await posting.LockInvoiceAsync(id, cancellationToken);
+        foreach (var id in ids) await posting.LockAsync($"SRPayment:{id}", cancellationToken);
+        var payments = await db.PurchasePayments.Include(x => x.Reversal).Include(x => x.Allocation)
+            .Where(x => ids.Contains(x.Id)).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        if (payments.Count != ids.Length || payments.Count == 0) return NotFound();
+        if (payments.Any(x => x.Reversal != null)) return Conflict("Supplier payment is already reversed.");
+        if (payments.Any(x => request.ReversalDate < x.PaymentDate)) return Conflict("Reversal date cannot precede the payment date.");
+        var accounts = payments.Where(x => x.Allocation != null).Select(x => x.Allocation!.MoneyAccountId).Distinct().OrderBy(x => x).ToArray();
+        if (accounts.Length > 0 && !request.FundsRestoredConfirmed)
+            return Conflict("Confirm that funds were restored or funding was recorded in error.");
+        foreach (var id in accounts) await posting.LockAsync($"SRMoney:{id}", cancellationToken);
+        var now = DateTime.UtcNow;
+        var reversals = payments.Select(payment => new SupplierPaymentReversal
         {
-            await posting.LockAsync(
-                $"SRMoney:{payment.Allocation.MoneyAccountId}", cancellationToken);
-            if (!request.FundsRestoredConfirmed)
-                return Conflict("Confirm that funds were restored or funding was recorded in error.");
-        }
-
-        var reversal = new SupplierPaymentReversal
-        {
-            PurchasePaymentId = payment.Id,
-            ReversalDate = request.ReversalDate,
-            Reason = request.Reason.Trim(),
-            FundsRestoredConfirmed = payment.Allocation is not null,
-            PostedUtc = DateTime.UtcNow,
-            PostedByUserId = userId.Value
-        };
-        db.SupplierPaymentReversals.Add(reversal);
+            PurchasePaymentId = payment.Id, Payment = payment, ReversalDate = request.ReversalDate,
+            Reason = request.Reason.Trim(), FundsRestoredConfirmed = payment.Allocation != null,
+            PostedUtc = now, PostedByUserId = userId.Value
+        }).ToList();
+        db.SupplierPaymentReversals.AddRange(reversals);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
-        catch (DbUpdateException ex) when (
-            ex.InnerException is SqlException { Number: 2601 or 2627 })
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
         {
             return Conflict("Supplier payment is already reversed.");
         }
-
-        reversal.Payment = payment;
+        var reversal = reversals[0];
         return CreatedAtAction(nameof(Get), new { id = reversal.Id }, Map(reversal));
     }
 

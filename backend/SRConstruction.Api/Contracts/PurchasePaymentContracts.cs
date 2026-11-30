@@ -33,3 +33,22 @@ public sealed record SupplierOutstandingResponse(
     int SupplierId, string SupplierCode, string SupplierName,
     decimal Invoiced, decimal Paid, decimal Outstanding,
     decimal WithheldTds = 0m);
+
+public sealed class PurchasePaymentVoucherRequest
+{
+    public DateOnly PaymentDate { get; set; }
+    [Required, RegularExpression("Cash|BankTransfer")] public string Method { get; set; } = "";
+    [Required, MaxLength(100)] public string Reference { get; set; } = "";
+    [MaxLength(300)] public string Notes { get; set; } = "";
+    [Required, MinLength(1), MaxLength(50)] public List<PurchasePaymentLineRequest> Lines { get; set; } = [];
+}
+public sealed class PurchasePaymentLineRequest
+{
+    [Range(1, int.MaxValue)] public int PurchaseInvoiceId { get; set; }
+    [Range(typeof(decimal), "0.01", "1000000000000")] public decimal Amount { get; set; }
+}
+public sealed record PurchasePaymentVoucherResponse(int Id, IReadOnlyList<PurchasePaymentResponse> Lines)
+{
+    public decimal Amount => Lines.Sum(x => x.Amount);
+    public int LineCount => Lines.Count;
+}

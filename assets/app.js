@@ -657,6 +657,11 @@ function details(r,s) {
       afterDetailsClose(()=>showCustomerReceiptForm(r));
     });
   }
+  if(state.page==="purchasePayments" && r.lines?.length){
+    document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
+      '<h3 class="h6 mt-3">Invoice allocations</h3><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Purchase invoice</th><th>Payment allocated</th></tr></thead><tbody>'+
+      r.lines.map(x=>'<tr><td>'+e(x.invoiceNumber)+'</td><td>'+money.format(x.amount)+'</td></tr>').join("")+'</tbody></table></div>');
+  }
   if(state.page==="purchasePayments" && r.status!=="Reversed" &&
      state.user?.role==="Admin"){
     footer.insertAdjacentHTML("beforeend",
@@ -1989,6 +1994,69 @@ function showSalesCreditForm(bill) {
   drawer.show();
 }
 
+// Shared allocation editor: both receipt and payment choose documents by numeric party ID.
+function wireFinancialAllocations({fields,primary,partyId,partyKey,source,screen,filters,eligible,kind,documentName,addId,amountField,current,onPreview}){
+  const extra=fields.querySelector("#"+kind+"ExtraLines"),add=fields.querySelector("#"+addId),notice=fields.querySelector("#"+kind+"ExtraStatus");
+  const allRows=()=>[...extra.querySelectorAll("."+kind+"-allocation")];
+  const candidates=new Map();
+  let loadedPage=0,more=true,loading=false;
+  const moreButton=document.createElement("button");moreButton.type="button";moreButton.className="btn btn-link btn-sm";
+  moreButton.textContent="Load more "+documentName.toLowerCase()+"s";moreButton.addEventListener("click",loadDocuments);add.after(moreButton);
+  function update(){
+    if(!current()||formSaving)return;
+    const amount=Number(amountField.value);
+    let valid=Boolean(amountField.value&&amountField.checkValidity()&&Number.isFinite(amount)&&amount>0);
+    let cents=Math.round(amount*100),due=Math.max(0,Math.round(Number(primary.balance)*100)-cents);
+    const ids=new Set([primary.id]);
+    for(const row of allRows()){
+      const id=Number(row.querySelector("select").value),input=row.querySelector("input"),other=candidates.get(id);
+      if(!other||ids.has(id)||!input.value||!input.checkValidity()||Number(input.value)<=0)valid=false;
+      ids.add(id);
+      if(other){const value=Math.round(Number(input.value)*100);cents+=value;due+=Math.round(Number(other.balance)*100)-value;}
+    }
+    add.disabled=loading||!partyId||allRows().length>=49;
+    moreButton.disabled=loading||!partyId||!more;
+    onPreview({valid,cents,due});
+  }
+  function updateOptions(){
+    for(const row of allRows()){
+      const select=row.querySelector("select"),value=select.value;
+      select.innerHTML='<option value="">Select '+e(documentName)+'</option>'+[...candidates.values()].map(x=>'<option value="'+e(x.id)+'">'+e(x.number+" · Due "+money.format(x.balance))+'</option>').join("");
+      select.value=value;
+    }
+  }
+  async function loadDocuments(){
+    if(loading||!more||!partyId)return;
+    loading=true;update();notice.textContent="Loading outstanding documents…";
+    try{
+      const result=await api.list(source,{...filters,[partyKey]:partyId,page:loadedPage+1,pageSize:100});
+      if(!current())return;
+      loadedPage++;more=loadedPage*100<result.total;
+      for(const x of contract.mapList(screen,result).items)
+        if(x.id!==primary.id&&x[partyKey]===partyId&&x.status===eligible&&x.balance>0)candidates.set(x.id,x);
+      updateOptions();
+      notice.textContent=more?"More documents can be loaded.":"";
+    }catch(error){if(current())notice.textContent=error.message;}
+    finally{loading=false;if(current())update();}
+  }
+  add.addEventListener("click",async()=>{
+    if(!partyId||allRows().length>=49)return;
+    if(!loadedPage)await loadDocuments();
+    if(!current())return;
+    if(!candidates.size){notice.textContent=more?"No eligible document on this page. Load more.":"No other outstanding documents for this party.";return;}
+    const row=document.createElement("div");row.className=kind+"-allocation row g-2 mb-2 align-items-end";
+    row.innerHTML='<label class="col-7"><span class="form-label">'+e(documentName)+'</span><select class="form-select" required></select></label><label class="col-4"><span class="form-label">Amount</span><input class="form-control" type="number" min="0.01" max="0" step="0.01" required></label><div class="col-1"><button type="button" class="btn btn-outline-danger btn-sm" aria-label="Remove allocation">×</button></div>';
+    extra.appendChild(row);updateOptions();
+    const select=row.querySelector("select"),input=row.querySelector("input");
+    select.addEventListener("change",()=>{input.value="";input.max=String(candidates.get(Number(select.value))?.balance??0);update();});
+    input.addEventListener("input",update);
+    row.querySelector("button").addEventListener("click",()=>{row.remove();update();});
+    select.focus();update();
+  });
+  amountField.addEventListener("input",update);update();
+  return update;
+}
+
 async function showCustomerReceiptForm(bill) {
   const page=state.page;
   if(!["sales","customerReceipts"].includes(page) ||
@@ -2022,78 +2090,20 @@ async function showCustomerReceiptForm(bill) {
     const targetAccount=form.elements.namedItem("moneyAccountId");
     const amountField=form.elements.namedItem("amount");
     const impact=fields.querySelector("#receiptImpact");
-    const extra=fields.querySelector("#receiptExtraLines"),add=fields.querySelector("#addReceiptBill"),notice=fields.querySelector("#receiptExtraStatus");
     const current=()=>state.page===page&&state.collectRaId===bill.id&&formRequestVersion===formVersion;
-    const allRows=()=>[...extra.querySelectorAll(".receipt-allocation")];
-    const candidates=new Map();
-    let loadedPage=0,more=true,loading=false;
-    const moreButton=document.createElement("button");moreButton.type="button";moreButton.className="btn btn-link btn-sm";
-    moreButton.textContent="Load more bills";moreButton.addEventListener("click",loadBills);add.after(moreButton);
-    const updateImpact=()=>{
-      if(!current()||formSaving)return;
-      const selected=accounts.find(x=>x.id===Number(targetAccount.value));
-      const amount=Number(amountField.value);
-      let valid=Boolean(selected&&amountField.value&&amountField.checkValidity()&&Number.isFinite(amount)&&amount>0);
-      let cents=Math.round(amount*100),due=Math.max(0,Math.round(Number(bill.balance)*100)-cents);
-      const ids=new Set([bill.id]);
-      for(const row of allRows()){
-        const id=Number(row.querySelector("select").value),input=row.querySelector("input"),other=candidates.get(id);
-        if(!other||ids.has(id)||!input.value||!input.checkValidity()||Number(input.value)<=0)valid=false;
-        ids.add(id);
-        if(other){const value=Math.round(Number(input.value)*100);cents+=value;due+=Math.round(Number(other.balance)*100)-value;}
-      }
-      submit.disabled=!valid;
-      add.disabled=loading||allRows().length>=49;
-      moreButton.disabled=loading||!more;
-      if(!valid){
-        impact.textContent="Select a receiving account, distinct bills and valid amounts.";return;
-      }
-      const after=Math.round(Number(selected.balance)*100)+cents;
-      impact.textContent="Cash/Bank before: "+money.format(selected.balance)+" → after: "+money.format(after/100)+
-        " · Total received: "+money.format(cents/100)+" · Selected bills due after receipt: "+money.format(due/100)+
-        " · Server validates current balances before posting.";
-    };
-    function updateOptions(){
-      for(const row of allRows()){
-        const select=row.querySelector("select"),value=select.value;
-        select.innerHTML='<option value="">Select RA bill</option>'+[...candidates.values()].map(x=>'<option value="'+e(x.id)+'">'+e(x.number+" · Due "+money.format(x.balance))+'</option>').join("");
-        select.value=value;
-      }
-    }
-    async function loadBills(){
-      if(loading||!more)return;
-      loading=true;add.disabled=true;notice.textContent="Loading customer bills…";
-      try{
-        // Fetch by numeric customer ID, never by a potentially duplicate customer name.
-        const result=await api.list("salesHistory",{customerId:bill.customerId,page:loadedPage+1,pageSize:100});
-        if(!current())return;
-        loadedPage++;
-        more=loadedPage*100<result.total;
-        for(const x of contract.mapList("sales",result).items)
-          if(x.id!==bill.id&&x.customerId===bill.customerId&&x.status==="Issued"&&x.balance>0)candidates.set(x.id,x);
-        updateOptions();
-        notice.textContent=more?"More bills can be loaded.":"";
-      }catch(error){if(current())notice.textContent=error.message;}
-      finally{loading=false;if(current())updateImpact();}
-    }
-    add.addEventListener("click",async()=>{
-      if(!bill.customerId||allRows().length>=49)return;
-      if(!loadedPage)await loadBills();
-      if(!current())return;
-      if(!candidates.size){notice.textContent=more?"No eligible bill on this page. Load more.":"No other outstanding RA bills for this customer.";return;}
-      const row=document.createElement("div");row.className="receipt-allocation row g-2 mb-2 align-items-end";
-      row.innerHTML='<label class="col-7"><span class="form-label">RA bill</span><select class="form-select" required></select></label><label class="col-4"><span class="form-label">Amount</span><input class="form-control" type="number" min="0.01" max="0" step="0.01" required></label><div class="col-1"><button type="button" class="btn btn-outline-danger btn-sm" aria-label="Remove bill">×</button></div>';
-      extra.appendChild(row);updateOptions();
-      const select=row.querySelector("select"),input=row.querySelector("input");
-      select.addEventListener("change",()=>{input.value="";input.max=String(candidates.get(Number(select.value))?.balance??0);updateImpact();});
-      input.addEventListener("input",updateImpact);
-      row.querySelector("button").addEventListener("click",()=>{row.remove();updateImpact();});
-      select.focus();updateImpact();
-    });
+    const updateImpact=wireFinancialAllocations({fields,primary:bill,partyId:bill.customerId,partyKey:"customerId",
+      source:"salesHistory",screen:"sales",filters:{},eligible:"Issued",kind:"receipt",documentName:"RA bill",addId:"addReceiptBill",
+      amountField,current,onPreview:({valid,cents,due})=>{
+        const selected=accounts.find(x=>x.id===Number(targetAccount.value));
+        submit.disabled=!valid||!selected;
+        if(!valid||!selected){impact.textContent="Select a receiving account, distinct bills and valid amounts.";return;}
+        const after=Math.round(Number(selected.balance)*100)+cents;
+        impact.textContent="Cash/Bank before: "+money.format(selected.balance)+" → after: "+money.format(after/100)+
+          " · Total received: "+money.format(cents/100)+" · Selected bills due after receipt: "+money.format(due/100)+
+          " · Server validates current balances before posting.";
+      }});
     targetAccount.addEventListener("change",updateImpact);
-    amountField.addEventListener("input",updateImpact);
     fields.onreceiptvoucherrevalidate=updateImpact;
-    updateImpact();
     if(!accounts.length)fields.insertAdjacentHTML("beforeend",
       '<p class="small text-danger">Create an active Cash/Bank account first.</p>');
   }catch(error){
@@ -2261,16 +2271,25 @@ function showPurchasePaymentForm(invoice) {
   document.getElementById("recordDrawerGroup").textContent="Supplier Payment";
   document.getElementById("recordDrawerTitle").textContent="Record supplier payment";
   document.querySelector(".form-preview-message").textContent=
-    "Payment reduces supplier outstanding only. No cash/bank ledger is posted.";
-  document.getElementById("recordFormFields").innerHTML=`<div class="col-12"><p class="small text-secondary mb-1">${e(invoice.number)} — ${e(invoice.supplier)}</p><p class="fw-semibold">Outstanding: ${money.format(invoice.balance)}</p><input type="hidden" name="purchaseInvoiceId" value="${invoice.id}"></div><div class="col-sm-6"><label class="form-label" for="paymentAmount">Amount (₹)</label><input class="form-control" name="amount" id="paymentAmount" type="number" min="0.01" max="${invoice.balance}" step="0.01" required></div><div class="col-sm-6"><label class="form-label" for="paymentDate">Payment date</label><input class="form-control" name="paymentDate" id="paymentDate" type="date" required></div><div class="col-12"><label class="form-label" for="paymentMethod">Method</label><select class="form-select" name="method" id="paymentMethod" required><option value="Cash">Cash</option><option value="BankTransfer">Bank transfer</option></select></div><div class="col-12"><label class="form-label" for="paymentReference">Payment / voucher reference</label><input class="form-control" name="reference" id="paymentReference" maxlength="100" required></div><div class="col-12"><label class="form-label" for="paymentNotes">Notes</label><textarea class="form-control" name="notes" id="paymentNotes" maxlength="300" rows="2"></textarea></div>`;
+    "Allocate payment to one or more invoices of the same supplier. Cash/Bank funding is recorded separately.";
+  document.getElementById("recordFormFields").innerHTML=`<div class="col-12"><p class="small text-secondary mb-1">${e(invoice.number)} — ${e(invoice.supplier)}</p><p class="fw-semibold">Outstanding: ${money.format(invoice.balance)}</p><input type="hidden" name="purchaseInvoiceId" value="${invoice.id}"></div><div class="col-sm-6"><label class="form-label" for="paymentAmount">Amount (₹)</label><input class="form-control" name="amount" id="paymentAmount" type="number" min="0.01" max="${invoice.balance}" step="0.01" required></div><div class="col-sm-6"><label class="form-label" for="paymentDate">Payment date</label><input class="form-control" name="paymentDate" id="paymentDate" type="date" required></div><div class="col-12"><label class="form-label" for="paymentMethod">Method</label><select class="form-select" name="method" id="paymentMethod" required><option value="Cash">Cash</option><option value="BankTransfer">Bank transfer</option></select></div><div class="col-12"><label class="form-label" for="paymentReference">Payment / voucher reference</label><input class="form-control" name="reference" id="paymentReference" maxlength="100" required></div><div class="col-12"><label class="form-label" for="paymentNotes">Notes</label><textarea class="form-control" name="notes" id="paymentNotes" maxlength="300" rows="2"></textarea></div><div class="col-12" id="paymentExtraBills"><button type="button" class="btn btn-outline-primary btn-sm" id="addPaymentInvoice">Add another invoice</button><div id="paymentExtraLines" class="mt-2"></div><p id="paymentExtraStatus" class="small text-secondary mb-0"></p></div><p class="col-12 small fw-semibold mb-0" id="paymentVoucherImpact" role="status" aria-live="polite"></p>`;
   const form=document.getElementById("recordForm");
   form.reset();
   const today=new Date();
   form.elements.namedItem("paymentDate").value=
     [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),
       String(today.getDate()).padStart(2,"0")].join("-");
-  form.querySelector('[type="submit"]').disabled=false;
   drawer.show();
+  const fields=document.getElementById("recordFormFields"),submit=form.querySelector('[type="submit"]'),formVersion=formRequestVersion,page=state.page;
+  const current=()=>state.page===page&&state.paymentInvoiceId===invoice.id&&formRequestVersion===formVersion;
+  fields.onpaymentvoucherrevalidate=wireFinancialAllocations({fields,primary:invoice,partyId:invoice.supplierId,partyKey:"supplierId",
+    source:"purchase",screen:"purchase",filters:{status:"Received"},eligible:"Received",kind:"payment",documentName:"Invoice",addId:"addPaymentInvoice",
+    amountField:form.elements.namedItem("amount"),current,onPreview:({valid,cents,due})=>{
+      submit.disabled=!valid;
+      fields.querySelector("#paymentVoucherImpact").textContent=valid?
+        "Total payment: "+money.format(cents/100)+" · Selected invoices due after payment: "+money.format(due/100)+" · Cash/Bank funding is separate.":
+        "Enter valid amounts for distinct invoices.";
+    }});
 }
 
 document.getElementById("recordForm").addEventListener("submit",async event=>{
@@ -2399,8 +2418,12 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
       return;
     }
     if(["purchase","purchasePayments"].includes(page) && state.paymentInvoiceId){
+      const extra=[...form.querySelectorAll(".payment-allocation")];
+      if(extra.length)fields.lines=[{purchaseInvoiceId:fields.purchaseInvoiceId,amount:fields.amount},...extra.map(row=>({
+        purchaseInvoiceId:row.querySelector("select").value,amount:row.querySelector("input").value
+      }))];
       const payment=contract.createRequest("purchasePayments",fields);
-      const saved=await api.save("purchasePayments",payment);
+      const saved=fields.lines?await api.postSupplierPaymentVoucher(payment):await api.save("purchasePayments",payment);
       state.paymentInvoiceId=null;
       const user=state.user;
       closeRecordDrawer();
@@ -2461,7 +2484,7 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
     showFieldErrors(form,error.validationErrors);
     errorBox.focus();
   }
-  finally{formSaving=false;controls.forEach(control=>{control.disabled=false;});button.disabled=false;if(page==="adjustment")document.getElementById("recordFormFields").onadjustmentvoucherrevalidate?.();if(page==="opening")document.getElementById("recordFormFields").onopeningvoucherrevalidate?.();if(page==="siteIssues")document.getElementById("recordFormFields").onissuevoucherrevalidate?.();if(state.returnInvoiceId)document.getElementById("recordFormFields").onreturnvoucherrevalidate?.();if(state.collectRaId)document.getElementById("recordFormFields").onreceiptvoucherrevalidate?.();}
+  finally{formSaving=false;controls.forEach(control=>{control.disabled=false;});button.disabled=false;if(page==="adjustment")document.getElementById("recordFormFields").onadjustmentvoucherrevalidate?.();if(page==="opening")document.getElementById("recordFormFields").onopeningvoucherrevalidate?.();if(page==="siteIssues")document.getElementById("recordFormFields").onissuevoucherrevalidate?.();if(state.returnInvoiceId)document.getElementById("recordFormFields").onreturnvoucherrevalidate?.();if(state.collectRaId)document.getElementById("recordFormFields").onreceiptvoucherrevalidate?.();if(state.paymentInvoiceId)document.getElementById("recordFormFields").onpaymentvoucherrevalidate?.();}
 });
 document.getElementById("openMenu").addEventListener("click",()=>{
   document.getElementById("sidebar").classList.add("open");
@@ -2586,6 +2609,7 @@ recordDrawer.addEventListener("hide.bs.offcanvas",event=>{
 });
 recordDrawer.addEventListener("hidden.bs.offcanvas",()=>{
   resetFormContext();
+  document.getElementById("recordFormFields").onpaymentvoucherrevalidate=null;
   document.getElementById("recordFormFields").onreceiptvoucherrevalidate=null;
   document.getElementById("recordFormFields").onadjustmentvoucherrevalidate=null;
   document.getElementById("recordFormFields").onopeningvoucherrevalidate=null;

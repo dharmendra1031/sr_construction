@@ -663,16 +663,20 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .HasColumnType("nvarchar(300)");
             entity.Property<DateOnly>("PaymentDate").HasColumnType("date");
             entity.Property<int>("PurchaseInvoiceId").HasColumnType("int");
+            entity.Property<int?>("VoucherId").HasColumnType("int");
             entity.Property<string>("Reference").IsRequired().HasMaxLength(100)
                 .HasColumnType("nvarchar(100)");
             entity.Property<int>("RecordedByUserId").HasColumnType("int");
             entity.Property<DateTime>("RecordedUtc").HasColumnType("datetime2");
             entity.HasKey("Id");
             entity.HasIndex("PurchaseInvoiceId", "Reference").IsUnique();
+            entity.HasIndex("VoucherId", "PurchaseInvoiceId").IsUnique().HasFilter("[VoucherId] IS NOT NULL");
             entity.HasIndex("RecordedByUserId");
             entity.ToTable("PurchasePayments", table =>
-                table.HasCheckConstraint("CK_PurchasePayments_Amount",
-                    "CAST([Amount] AS decimal(18,2)) > 0"));
+            {
+                table.HasCheckConstraint("CK_PurchasePayments_Amount", "CAST([Amount] AS decimal(18,2)) > 0");
+                table.HasCheckConstraint("CK_PurchasePayments_Voucher", "[VoucherId] IS NULL OR [VoucherId] <> [Id]");
+            });
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseReturn", entity =>
@@ -1084,6 +1088,8 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.HasOne("SRConstruction.Api.Entities.PurchaseInvoice", "Invoice")
                 .WithMany("Payments").HasForeignKey("PurchaseInvoiceId")
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.PurchasePayment", null)
+                .WithMany().HasForeignKey("VoucherId").OnDelete(DeleteBehavior.Restrict);
             entity.Navigation("Invoice");
         });
 

@@ -678,18 +678,87 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
         return (bill, customerId);
     }
 
+    [Fact]
+    public async Task SupplierVoucherRecordsFundsAndReversesAllInvoicesTogether()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var first = await RecordSupplierPayment(client);
+        var second = await RecordSupplierPayment(client, first.SupplierId);
+        var foreign = await RecordSupplierPayment(client);
+        var account = await MoneyAccountApiTests.Create(client,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Cash, 1000));
+        var tooSmall = await MoneyAccountApiTests.Create(client,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Cash, 799));
+        var request = new PurchasePaymentVoucherRequest
+        {
+            PaymentDate = first.PaymentDate, Method = "Cash", Reference = Reference("PAY-VOUCHER"),
+            Lines = [new() { PurchaseInvoiceId = first.PurchaseInvoiceId, Amount = 300 },
+                new() { PurchaseInvoiceId = second.PurchaseInvoiceId, Amount = 801 }]
+        };
+        const string url = "/api/purchase-payments/vouchers";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, request)).StatusCode);
+        request.Lines[1].Amount = 500;
+        request.Lines[1].PurchaseInvoiceId = foreign.PurchaseInvoiceId;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, request)).StatusCode);
+        request.Lines[1].PurchaseInvoiceId = second.PurchaseInvoiceId;
+        Assert.Equal(800m, (await client.GetFromJsonAsync<PurchaseInvoiceResponse>($"/api/purchase-invoices/{first.PurchaseInvoiceId}"))!.Outstanding);
+        using var viewer = _factory.CreateAuthenticatedClient(UserRoles.Viewer);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync(url, request)).StatusCode);
+        var posted = await client.PostAsJsonAsync(url, request);
+        Assert.Equal(HttpStatusCode.Created, posted.StatusCode);
+        var voucher = (await posted.Content.ReadFromJsonAsync<PurchasePaymentVoucherResponse>())!;
+        Assert.Equal(800m, voucher.Amount);
+        Assert.Equal(2, voucher.LineCount);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, request)).StatusCode);
+        Assert.Equal(500m, (await client.GetFromJsonAsync<PurchaseInvoiceResponse>($"/api/purchase-invoices/{first.PurchaseInvoiceId}"))!.Outstanding);
+        Assert.Equal(300m, (await client.GetFromJsonAsync<PurchaseInvoiceResponse>($"/api/purchase-invoices/{second.PurchaseInvoiceId}"))!.Outstanding);
+        Assert.Equal(1000m, (await client.GetFromJsonAsync<MoneyAccountResponse>($"/api/money-accounts/{account.Id}"))!.Balance);
+        var fund = new SupplierPaymentAllocationRequest { PurchasePaymentId = voucher.Lines[1].Id, MoneyAccountId = account.Id };
+        const string fundingUrl = "/api/supplier-payment-allocations";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(fundingUrl, fund)).StatusCode);
+        fund.PurchasePaymentId = voucher.Id; fund.MoneyAccountId = tooSmall.Id;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(fundingUrl, fund)).StatusCode);
+        fund.MoneyAccountId = account.Id;
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(fundingUrl, fund)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(fundingUrl, fund)).StatusCode);
+        Assert.Equal(200m, (await client.GetFromJsonAsync<MoneyAccountResponse>($"/api/money-accounts/{account.Id}"))!.Balance);
+        var register = (await client.GetFromJsonAsync<PagedResult<PurchasePaymentVoucherResponse>>($"{url}?purchaseInvoiceId={second.PurchaseInvoiceId}&status=Funded&pageSize=1"))!;
+        Assert.Equal(1, register.Total);
+        Assert.Equal(voucher.Id, Assert.Single(register.Items).Id);
+        var day = (await client.GetFromJsonAsync<PagedResult<DayBookEntryResponse>>($"/api/day-book?moneyAccountId={account.Id}"))!;
+        Assert.Equal(1, day.Total);
+        Assert.Equal(800m, Assert.Single(day.Items).Credit);
+        var reverse = new SupplierPaymentReversalRequest { ReversalDate = first.PaymentDate, Reason = "Funding correction" };
+        var reversalUrl = $"/api/supplier-payment-reversals/payment/{voucher.Id}";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(reversalUrl, reverse)).StatusCode);
+        reverse.FundsRestoredConfirmed = true;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"/api/supplier-payment-reversals/payment/{voucher.Lines[1].Id}", reverse)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(reversalUrl, reverse)).StatusCode);
+        Assert.Equal(1000m, (await client.GetFromJsonAsync<MoneyAccountResponse>($"/api/money-accounts/{account.Id}"))!.Balance);
+        Assert.Equal(800m, (await client.GetFromJsonAsync<PurchaseInvoiceResponse>($"/api/purchase-invoices/{first.PurchaseInvoiceId}"))!.Outstanding);
+        Assert.Equal(800m, (await client.GetFromJsonAsync<PurchaseInvoiceResponse>($"/api/purchase-invoices/{second.PurchaseInvoiceId}"))!.Outstanding);
+        day = (await client.GetFromJsonAsync<PagedResult<DayBookEntryResponse>>($"/api/day-book?moneyAccountId={account.Id}"))!;
+        Assert.Equal(2, day.Total);
+        Assert.Equal(800m, day.Items.Sum(x => x.Debit));
+        Assert.Equal(800m, day.Items.Sum(x => x.Credit));
+    }
+
     private static async Task<PurchasePaymentResponse> RecordSupplierPayment(
-        HttpClient client)
+        HttpClient client, int? existingSupplierId = null)
     {
         var n = Interlocked.Increment(ref _sequence);
-        var supplierResponse = await client.PostAsJsonAsync("/api/suppliers",
-            new SupplierRequest
-            {
-                Code = $"REC-SUP-{n}", Name = "Cement Vendor",
-                ContactName = "Sales", City = "Kanpur"
-            });
-        supplierResponse.EnsureSuccessStatusCode();
-        var supplier = (await supplierResponse.Content.ReadFromJsonAsync<SupplierResponse>())!;
+        var supplierId = existingSupplierId ?? 0;
+        if (existingSupplierId is null)
+        {
+            var supplierResponse = await client.PostAsJsonAsync("/api/suppliers",
+                new SupplierRequest
+                {
+                    Code = $"REC-SUP-{n}", Name = "Cement Vendor",
+                    ContactName = "Sales", City = "Kanpur"
+                });
+            supplierResponse.EnsureSuccessStatusCode();
+            supplierId = (await supplierResponse.Content.ReadFromJsonAsync<SupplierResponse>())!.Id;
+        }
         var projectResponse = await client.PostAsJsonAsync("/api/projects",
             new ProjectRequest
             {
@@ -719,7 +788,7 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
         var invoiceResponse = await client.PostAsJsonAsync("/api/purchase-invoices",
             new PurchaseInvoiceDraftRequest
             {
-                SupplierId = supplier.Id, SiteId = site.Id,
+                SupplierId = supplierId, SiteId = site.Id,
                 InvoiceNumber = $"REC-INV-{n}",
                 InvoiceDate = new DateOnly(2026, 11, 14),
                 Lines = [new()

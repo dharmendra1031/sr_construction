@@ -59,62 +59,48 @@ public sealed class SupplierPaymentAllocationsController(
         if (userId is null)
             return Unauthorized();
 
-        await using var transaction = await db.Database.BeginTransactionAsync(
-            IsolationLevel.Serializable, cancellationToken);
-        await posting.LockAsync($"SRPayment:{request.PurchasePaymentId}", cancellationToken);
+        var original = await db.PurchasePayments.AsNoTracking().Where(x => x.Id == request.PurchasePaymentId)
+            .Select(x => new { x.VoucherId }).FirstOrDefaultAsync(cancellationToken);
+        if (original is null) return BadRequest("Purchase payment does not exist.");
+        if (original.VoucherId.HasValue) return Conflict("Fund the complete payment voucher from its register.");
+        var ids = await db.PurchasePayments.AsNoTracking().Where(x => x.Id == request.PurchasePaymentId || x.VoucherId == request.PurchasePaymentId)
+            .Select(x => x.Id).OrderBy(x => x).ToListAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        foreach (var id in ids) await posting.LockAsync($"SRPayment:{id}", cancellationToken);
         await posting.LockAsync($"SRMoney:{request.MoneyAccountId}", cancellationToken);
-
-        var payment = await db.PurchasePayments
-            .Include(x => x.Allocation).Include(x => x.Reversal)
-            .Include(x => x.Invoice).ThenInclude(x => x.Supplier)
-            .FirstOrDefaultAsync(x => x.Id == request.PurchasePaymentId,
-                cancellationToken);
-        if (payment is null)
-            return BadRequest("Purchase payment does not exist.");
-        if (payment.Reversal is not null)
-            return Conflict("Cannot allocate a reversed purchase payment.");
-        if (payment.Allocation is not null)
-            return Conflict("Purchase payment is already allocated.");
-
-        var account = await db.MoneyAccounts.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == request.MoneyAccountId, cancellationToken);
-        if (account is null)
-            return BadRequest("Money account does not exist.");
-        if (!account.IsActive)
-            return Conflict("Money account is inactive.");
-        if (payment.PaymentDate < account.OpeningDate)
-            return Conflict("Payment date precedes account opening.");
-        if ((payment.Method == "Cash" && account.Type != MoneyAccountType.Cash) ||
-            (payment.Method == "BankTransfer" && account.Type != MoneyAccountType.Bank))
+        var payments = await db.PurchasePayments.Include(x => x.Allocation).Include(x => x.Reversal)
+            .Include(x => x.Invoice).ThenInclude(x => x.Supplier).Where(x => ids.Contains(x.Id))
+            .OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        if (payments.Count != ids.Count || payments.Count == 0) return BadRequest("Purchase payment does not exist.");
+        if (payments.Any(x => x.Reversal != null || x.Allocation != null)) return Conflict("Payment voucher is already allocated or reversed.");
+        var account = await db.MoneyAccounts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == request.MoneyAccountId, cancellationToken);
+        if (account is null) return BadRequest("Money account does not exist.");
+        if (!account.IsActive) return Conflict("Money account is inactive.");
+        if (payments.Any(x => x.PaymentDate < account.OpeningDate)) return Conflict("Payment date precedes account opening.");
+        if (payments.Any(x => (x.Method == "Cash" && account.Type != MoneyAccountType.Cash) ||
+            (x.Method == "BankTransfer" && account.Type != MoneyAccountType.Bank)))
             return Conflict("Payment method does not match the account type.");
-
         var balances = await MoneyAccountBalance.ReadAsync(db, [account], cancellationToken);
-        if (payment.Amount > balances[account.Id])
-            return Conflict("Insufficient available cash/bank balance.");
-
-        var allocation = new SupplierPaymentAllocation
+        if (payments.Sum(x => x.Amount) > balances[account.Id]) return Conflict("Insufficient available cash/bank balance.");
+        var now = DateTime.UtcNow;
+        var allocations = payments.Select(payment => new SupplierPaymentAllocation
         {
-            PurchasePaymentId = payment.Id,
-            MoneyAccountId = account.Id,
-            AllocatedUtc = DateTime.UtcNow,
-            AllocatedByUserId = userId.Value
-        };
-        db.SupplierPaymentAllocations.Add(allocation);
+            PurchasePaymentId = payment.Id, Payment = payment, MoneyAccountId = account.Id,
+            AllocatedUtc = now, AllocatedByUserId = userId.Value
+        }).ToList();
+        db.SupplierPaymentAllocations.AddRange(allocations);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
-        catch (DbUpdateException ex) when (
-            ex.InnerException is SqlException { Number: 2601 or 2627 })
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
         {
             return Conflict("Purchase payment is already allocated.");
         }
-
-        allocation.Payment = payment;
+        var allocation = allocations[0];
         allocation.Account = account;
-        return CreatedAtAction(nameof(Get),
-            new { id = allocation.Id }, Map(allocation));
+        return CreatedAtAction(nameof(Get), new { id = allocation.Id }, Map(allocation));
     }
 
     private static IQueryable<SupplierPaymentAllocation> WithDetails(

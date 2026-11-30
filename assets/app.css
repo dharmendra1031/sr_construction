@@ -221,3 +221,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .record-drawer:has(#adjustmentLines){width:min(920px,100vw)}
 
 .record-drawer:has(#receiptExtraBills){width:min(780px,100vw)}
+
+.record-drawer:has(#paymentExtraBills){width:min(780px,100vw)}

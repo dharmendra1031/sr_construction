@@ -4,6 +4,7 @@ public sealed class PurchasePayment
 {
     public int Id { get; set; }
     public int PurchaseInvoiceId { get; set; }
+    public int? VoucherId { get; set; }
     public decimal Amount { get; set; }
     public DateOnly PaymentDate { get; set; }
     public string Method { get; set; } = "";

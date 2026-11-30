@@ -950,3 +950,7 @@ Select one site or warehouse. Add up to 50 distinct materials, verify book stock
 ### Customer receipt voucher
 
 Select an issued RA bill with outstanding balance. Enter the amount, account, reference and date. Add another RA bill when the same customer pays multiple bills together; select each bill and its allocated amount. Load more bills if needed. The entire receipt posts in one transaction. The receipt register, Day Book and bank book show one voucher; the customer ledger retains each bill allocation. Reverse the full voucher from its View screen; individual child allocations cannot be reversed separately.
+
+### Supplier payment voucher
+
+Select a received purchase invoice and enter the allocated amount, reference, date and method. Add other invoices for the same supplier, entering each amount separately. All supplier payable allocations are recorded together. Select the paying Cash/Bank account from the payment voucher; the entire funding is posted once and requires enough money for the combined amount. Reverse the complete voucher from its View screen. Funded reversals require explicit confirmation of restored funds. Supplier ledger retains invoice-wise allocations; payment register, Day Book and bank book show the consolidated voucher. Existing single-invoice records remain valid.

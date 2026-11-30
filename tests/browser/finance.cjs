@@ -1319,6 +1319,50 @@ async function main() {
     assert.equal((await request("/api/money-accounts/"+bank.id)).balance,balanceBeforeVoucher);
     for(const b of voucherBills)assert.equal((await request("/api/ra-bills/"+b.id)).openAmount,1000);
 
+    // Multi-invoice supplier voucher keeps payable posting separate from one combined funding.
+    const voucherInvoices=[];
+    for(const suffix of ["A","B"]){
+      const draft=await post("/api/purchase-invoices",{
+        supplierId:supplier.id,siteId:site.id,invoiceNumber:"GROUP-PAY-"+suffix+"-"+runId,invoiceDate:date,
+        lines:[{materialId:material.id,quantity:10,unitPrice:100}]
+      });
+      assert.equal(draft.status(),201);
+      const invoice=await draft.json();
+      assert.equal((await post("/api/purchase-invoices/"+invoice.id+"/receive",{})).status(),201);
+      voucherInvoices.push(invoice);
+    }
+    const voucherBank=await createMaster(page,"bank","Bank Accounts","/api/money-accounts",{
+      code:"GROUP-BANK-"+runId,name:"Group payment account",bankName:"Test Bank",openingDate:date,openingBalance:1000
+    });
+    await open(page,"purchasePayments","Purchase Payments");
+    await page.locator("#createButton").click();
+    await page.locator("#returnSourceInvoice").selectOption(String(voucherInvoices[0].id));
+    await page.locator("#returnSourceNext").click();
+    await page.locator('#recordForm [name="purchaseInvoiceId"]').waitFor({state:"attached"});
+    await page.locator("#paymentMethod").selectOption("BankTransfer");
+    await fill(page,{reference:"GROUP-PAY-"+runId,paymentDate:date,amount:300});
+    await page.locator("#addPaymentInvoice").click();
+    const extraInvoice=page.locator(".payment-allocation").first();
+    await extraInvoice.locator("select").selectOption(String(voucherInvoices[1].id));
+    await extraInvoice.locator("input").fill("500");
+    const groupedPayment=await submit(page,"/api/purchase-payments/vouchers");
+    assert.equal(groupedPayment.amount,800);assert.equal(groupedPayment.lines.length,2);
+    assert.equal((await request("/api/money-accounts/"+voucherBank.id)).balance,1000);
+    assert.equal((await request("/api/purchase-invoices/"+voucherInvoices[0].id)).outstanding,700);
+    assert.equal((await request("/api/purchase-invoices/"+voucherInvoices[1].id)).outstanding,500);
+    const groupFunding=await post("/api/supplier-payment-allocations",{purchasePaymentId:groupedPayment.id,moneyAccountId:voucherBank.id});
+    assert.equal(groupFunding.status(),201);
+    assert.equal((await request("/api/money-accounts/"+voucherBank.id)).balance,200);
+    const groupedRegister=await request("/api/purchase-payments/vouchers",{purchaseInvoiceId:voucherInvoices[1].id,status:"Funded"});
+    assert.equal(groupedRegister.total,1);
+    assert.equal(groupedRegister.items[0].id,groupedPayment.id);
+    const groupReversal=await post("/api/supplier-payment-reversals/payment/"+groupedPayment.id,{
+      reversalDate:date,reason:"Group funding correction",fundsRestoredConfirmed:true
+    });
+    assert.equal(groupReversal.status(),201);
+    assert.equal((await request("/api/money-accounts/"+voucherBank.id)).balance,1000);
+    for(const inv of voucherInvoices)assert.equal((await request("/api/purchase-invoices/"+inv.id)).outstanding,1000);
+
     // Revoked session during an open draft must dismiss modal backdrops and explain the loss.
     await open(page, "projects", "Projects");
     await page.locator("#createButton").click();

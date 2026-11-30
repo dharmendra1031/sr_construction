@@ -64,10 +64,13 @@ public static class BankBookEntries
             payments = payments.Where(x => x.Payment.PaymentDate <= through.Value);
         entries.AddRange((await payments.Select(x => new
         {
-            x.Id, x.Payment.PaymentDate, x.Payment.Reference, x.Payment.Amount
-        }).ToListAsync(cancellationToken)).Select(x =>
-            new BankBookEntry("SupplierPayment", x.Id, x.PaymentDate,
-                x.Reference, 0, x.Amount)));
+            x.Id, x.Payment.PaymentDate, x.Payment.Reference, x.Payment.Amount,
+            PaymentId = x.Payment.Id, x.Payment.VoucherId
+        }).ToListAsync(cancellationToken)).GroupBy(x => x.VoucherId ?? x.PaymentId).Select(group =>
+        {
+            var root = group.OrderBy(x => x.PaymentId).First();
+            return new BankBookEntry("SupplierPayment", root.Id, root.PaymentDate, root.Reference, 0, group.Sum(x => x.Amount));
+        }));
 
         var paymentReversals = db.SupplierPaymentReversals.AsNoTracking()
             .Where(x => x.Payment.Allocation != null &&
@@ -76,10 +79,13 @@ public static class BankBookEntries
             paymentReversals = paymentReversals.Where(x => x.ReversalDate <= through.Value);
         entries.AddRange((await paymentReversals.Select(x => new
         {
-            x.Id, x.ReversalDate, x.Payment.Reference, x.Payment.Amount
-        }).ToListAsync(cancellationToken)).Select(x =>
-            new BankBookEntry("SupplierPaymentReversal", x.Id, x.ReversalDate,
-                x.Reference, x.Amount, 0)));
+            x.Id, x.ReversalDate, x.Payment.Reference, x.Payment.Amount,
+            PaymentId = x.Payment.Id, x.Payment.VoucherId
+        }).ToListAsync(cancellationToken)).GroupBy(x => x.VoucherId ?? x.PaymentId).Select(group =>
+        {
+            var root = group.OrderBy(x => x.PaymentId).First();
+            return new BankBookEntry("SupplierPaymentReversal", root.Id, root.ReversalDate, root.Reference, group.Sum(x => x.Amount), 0);
+        }));
 
         return entries;
     }

@@ -135,3 +135,11 @@ test("multi-bill receipt maps a single voucher and sends only allocations",()=>{
   const payload=contract.createRequest("customerReceipts",{moneyAccountId:"3",reference:" RCPT-1 ",receiptDate:"2026-11-14",lines});
   assert.equal(payload.moneyAccountId,3);assert.equal(payload.lines[1].raBillId,5);assert.equal(payload.lines[1].amount,500);assert.equal(payload.amount,undefined);
 });
+
+test("multi-invoice supplier payment maps a single voucher and sends only allocations",()=>{
+  const lines=[{id:10,purchaseInvoiceId:4,invoiceNumber:"INV-4",supplierName:"Vendor",method:"Cash",reference:"PAY-1",paymentDate:"2026-11-14",amount:300,moneyAccountId:7},{id:11,purchaseInvoiceId:5,invoiceNumber:"INV-5",amount:500,moneyAccountId:7}];
+  const row=contract.mapList("purchasePayments",{items:[{id:10,lines,lineCount:2,amount:800}],total:1,page:1,pageSize:20}).items[0];
+  assert.equal(row.reference,"2 invoices");assert.equal(row.amount,800);assert.equal(row.status,"Funded");assert.equal(row.lines.length,2);
+  const payload=contract.createRequest("purchasePayments",{method:"Cash",reference:" PAY-1 ",paymentDate:"2026-11-14",lines});
+  assert.equal(payload.lines[1].purchaseInvoiceId,5);assert.equal(payload.lines[1].amount,500);assert.equal(payload.amount,undefined);
+});

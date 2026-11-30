@@ -341,21 +341,16 @@
       amount: item.amount,
       status: "Posted"
     }),
-    purchasePayments: item => ({
-      id: item.id,
-      number: "PAY-" + String(item.id).padStart(6, "0"),
-      date: item.paymentDate,
-      supplier: item.supplierName,
-      reference: item.invoiceNumber,
-      mode: item.method,
-      amount: item.amount,
-      moneyAccountId: item.moneyAccountId ?? null,
-      referenceNumber: item.reference,
-      reversalDate: item.reversalDate,
-      reversalReason: item.reversalReason,
-      status: item.isReversed ? "Reversed"
-        : item.moneyAccountId ? "Funded" : "Unallocated"
-    }),
+    purchasePayments: item => {
+      const lines=item.lines??[],first=lines[0]??item;
+      return {
+        id:item.id,number:"PAY-"+String(item.id).padStart(6,"0"),date:first.paymentDate,supplier:first.supplierName,
+        reference:lines.length>1?lines.length+" invoices":first.invoiceNumber,mode:first.method,
+        amount:item.amount,moneyAccountId:first.moneyAccountId??null,referenceNumber:first.reference,
+        reversalDate:first.reversalDate,reversalReason:first.reversalReason,lines,lineCount:item.lineCount??1,
+        status:first.isReversed?"Reversed":first.moneyAccountId?"Funded":"Unallocated"
+      };
+    },
     outstanding: item => ({
       id: item.partyId,
       partyId: item.partyId,
@@ -522,12 +517,9 @@
       reason: fields.reason.trim()
     }),
     purchasePayments: fields => ({
-      purchaseInvoiceId: Number(fields.purchaseInvoiceId),
-      amount: Number(fields.amount),
-      paymentDate: fields.paymentDate,
-      method: fields.method,
-      reference: fields.reference.trim(),
-      notes: (fields.notes || "").trim()
+      paymentDate:fields.paymentDate,method:fields.method,reference:fields.reference.trim(),notes:(fields.notes||"").trim(),
+      ...(fields.lines?{lines:fields.lines.map(x=>({purchaseInvoiceId:Number(x.purchaseInvoiceId),amount:Number(x.amount)}))}:
+        {purchaseInvoiceId:Number(fields.purchaseInvoiceId),amount:Number(fields.amount)})
     }),
     materialTransfers: fields => ({
       requestId: fields.requestId,

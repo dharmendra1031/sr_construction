@@ -320,11 +320,15 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
         modelBuilder.Entity<PurchasePayment>(entity =>
         {
             entity.ToTable("PurchasePayments", table =>
-                table.HasCheckConstraint("CK_PurchasePayments_Amount",
-                    "CAST([Amount] AS decimal(18,2)) > 0"));
+            {
+                table.HasCheckConstraint("CK_PurchasePayments_Amount", "CAST([Amount] AS decimal(18,2)) > 0");
+                table.HasCheckConstraint("CK_PurchasePayments_Voucher", "[VoucherId] IS NULL OR [VoucherId] <> [Id]");
+            });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).ValueGeneratedOnAdd();
             entity.HasIndex(x => new { x.PurchaseInvoiceId, x.Reference }).IsUnique();
+            entity.HasIndex(x => new { x.VoucherId, x.PurchaseInvoiceId }).IsUnique().HasFilter("[VoucherId] IS NOT NULL");
+            entity.HasOne<PurchasePayment>().WithMany().HasForeignKey(x => x.VoucherId).OnDelete(DeleteBehavior.Restrict);
             entity.Property(x => x.Amount).HasPrecision(18, 2);
             entity.Property(x => x.PaymentDate).HasColumnType("date");
             entity.Property(x => x.Method).HasMaxLength(20).IsRequired();

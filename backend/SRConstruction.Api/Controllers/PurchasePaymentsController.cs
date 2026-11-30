@@ -59,76 +59,132 @@ public sealed class PurchasePaymentsController(
         return payment is null ? NotFound() : Ok(Map(payment));
     }
 
+    [HttpGet("purchase-payments/vouchers")]
+    public async Task<ActionResult<PagedResult<PurchasePaymentVoucherResponse>>> ListVouchers(
+        [FromQuery] int? purchaseInvoiceId, [FromQuery] string? search, [FromQuery] string? status,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
+    {
+        if (page < 1 || pageSize is < 1 or > 100 || purchaseInvoiceId is <= 0 ||
+            (long)(page - 1) * pageSize > int.MaxValue ||
+            (status is not null && status is not ("Unallocated" or "Funded" or "Reversed")))
+            return BadRequest("Invalid filter or pagination.");
+        var all = db.PurchasePayments.AsNoTracking();
+        var matching = all;
+        if (status == "Unallocated") matching = matching.Where(x => x.Reversal == null && x.Allocation == null);
+        if (status == "Funded") matching = matching.Where(x => x.Reversal == null && x.Allocation != null);
+        if (status == "Reversed") matching = matching.Where(x => x.Reversal != null);
+        if (purchaseInvoiceId.HasValue) matching = matching.Where(x => x.PurchaseInvoiceId == purchaseInvoiceId);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            matching = matching.Where(x => x.Reference.Contains(term) || x.Invoice.InvoiceNumber.Contains(term) || x.Invoice.Supplier.Name.Contains(term));
+        }
+        var roots = matching.Select(x => x.VoucherId ?? x.Id).Distinct();
+        var total = await roots.CountAsync(cancellationToken);
+        var ids = await roots.OrderByDescending(x => x).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+        var rows = await Details(all.Where(x => ids.Contains(x.Id) ||
+            (x.VoucherId.HasValue && ids.Contains(x.VoucherId.Value)))).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        var groups = rows.ToLookup(x => x.VoucherId ?? x.Id);
+        return Ok(new PagedResult<PurchasePaymentVoucherResponse>(
+            ids.Select(id => MapVoucher(groups[id].ToList())).ToList(), total, page, pageSize));
+    }
+
+    [HttpGet("purchase-payments/vouchers/{id:int}")]
+    public async Task<ActionResult<PurchasePaymentVoucherResponse>> GetVoucher(int id, CancellationToken cancellationToken)
+    {
+        var rows = await ReadVoucher(id, cancellationToken);
+        return rows.Count == 0 || rows[0].Id != id || rows[0].VoucherId != null ? NotFound() : Ok(MapVoucher(rows));
+    }
+
     [Authorize(Roles = UserRoles.SupplierEditors)]
     [HttpPost("purchase-payments")]
-    public async Task<ActionResult<PurchasePaymentResponse>> Record(
-        PurchasePaymentRequest request, CancellationToken cancellationToken)
+    public async Task<ActionResult<PurchasePaymentResponse>> Record(PurchasePaymentRequest request, CancellationToken cancellationToken)
     {
-        if (request.PaymentDate == default ||
-            string.IsNullOrWhiteSpace(request.Reference) ||
-            request.Amount != decimal.Round(request.Amount, 2))
-            return BadRequest("Payment date, reference and two-decimal amount are required.");
+        var (error, rows) = await RecordCore(request.PaymentDate, request.Method, request.Reference, request.Notes,
+            [new PurchasePaymentLineRequest { PurchaseInvoiceId = request.PurchaseInvoiceId, Amount = request.Amount }], false, cancellationToken);
+        if (error is not null) return error;
+        return CreatedAtAction(nameof(Get), new { id = rows![0].Id }, Map(rows[0]));
+    }
 
+    [Authorize(Roles = UserRoles.SupplierEditors)]
+    [HttpPost("purchase-payments/vouchers")]
+    public async Task<ActionResult<PurchasePaymentVoucherResponse>> RecordVoucher(PurchasePaymentVoucherRequest request, CancellationToken cancellationToken)
+    {
+        var (error, rows) = await RecordCore(request.PaymentDate, request.Method, request.Reference, request.Notes,
+            request.Lines, true, cancellationToken);
+        if (error is not null) return error;
+        var voucher = MapVoucher(rows!);
+        return CreatedAtAction(nameof(GetVoucher), new { id = voucher.Id }, voucher);
+    }
+
+    private async Task<(ActionResult? Error, List<PurchasePayment>? Rows)> RecordCore(
+        DateOnly date, string method, string reference, string? notes, List<PurchasePaymentLineRequest> lines,
+        bool voucher, CancellationToken cancellationToken)
+    {
+        if (date == default || method is not ("Cash" or "BankTransfer") || string.IsNullOrWhiteSpace(reference) ||
+            reference.Length > 100 || notes?.Length > 300 || lines is null || lines.Count is < 1 or > 50 ||
+            lines.Any(x => x is null || x.PurchaseInvoiceId <= 0 || x.Amount is < 0.01m or > 1000000000000m ||
+                x.Amount != decimal.Round(x.Amount, 2)) || lines.Select(x => x.PurchaseInvoiceId).Distinct().Count() != lines.Count)
+            return (BadRequest("Date, payment method, reference and 1–50 distinct invoice amounts are required."), null);
         var userId = StockPostingService.GetUserId(User);
-        if (userId is null)
-            return Unauthorized();
-
-        await using var transaction = await db.Database.BeginTransactionAsync(
-            IsolationLevel.Serializable, cancellationToken);
-        await stock.LockInvoiceAsync(request.PurchaseInvoiceId, cancellationToken);
-
-        var invoice = await db.PurchaseInvoices
-            .Include(x => x.Receipt)
-            .Include(x => x.Lines).ThenInclude(x => x.Returns)
-            .Include(x => x.Payments).ThenInclude(x => x.Reversal)
-            .Include(x => x.Supplier)
-            .Include(x => x.Withholding)
-            .FirstOrDefaultAsync(x => x.Id == request.PurchaseInvoiceId,
-                cancellationToken);
-        if (invoice is null)
-            return BadRequest("Purchase invoice does not exist.");
-        if (invoice.Receipt is null)
-            return Conflict("Receive the material before recording payment.");
-
-        var total = invoice.Lines.Sum(x => decimal.Round(
-            x.Quantity * x.UnitPrice, 2, MidpointRounding.AwayFromZero));
-        var returned = invoice.Lines.Sum(x => x.Returns.Sum(r => r.Amount));
-        var remaining = total - returned -
-            invoice.Payments.Where(x => x.Reversal == null).Sum(x => x.Amount) -
-            (invoice.Withholding?.Amount ?? 0m);
-        if (request.Amount > remaining)
-            return Conflict("Payment exceeds outstanding supplier amount.");
-
-        var reference = request.Reference.Trim().ToUpperInvariant();
-        if (invoice.Payments.Any(x => x.Reference == reference))
-            return Conflict("Payment reference already recorded for this invoice.");
-
-        var payment = new PurchasePayment
+        if (userId is null) return (Unauthorized(), null);
+        reference = reference.Trim().ToUpperInvariant();
+        var ids = lines.Select(x => x.PurchaseInvoiceId).OrderBy(x => x).ToArray();
+        // Read immutable supplier IDs before entering the transaction. All writers then use the same lock order.
+        var suppliers = await db.PurchaseInvoices.AsNoTracking().Where(x => ids.Contains(x.Id))
+            .Select(x => new { x.Id, x.SupplierId }).ToListAsync(cancellationToken);
+        if (suppliers.Count != ids.Length) return (BadRequest("Purchase invoice does not exist."), null);
+        if (suppliers.Select(x => x.SupplierId).Distinct().Count() != 1)
+            return (Conflict("All invoices must belong to the same supplier."), null);
+        var supplierId = suppliers[0].SupplierId;
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await stock.LockAsync($"SRSupplierPaymentReference:{supplierId}:{reference}", cancellationToken);
+        foreach (var id in ids) await stock.LockInvoiceAsync(id, cancellationToken);
+        var invoices = await db.PurchaseInvoices.Include(x => x.Receipt).Include(x => x.Lines).ThenInclude(x => x.Returns)
+            .Include(x => x.Payments).ThenInclude(x => x.Reversal).Include(x => x.Supplier)
+            .Include(x => x.Withholding).AsSplitQuery().Where(x => ids.Contains(x.Id)).ToListAsync(cancellationToken);
+        if (invoices.Count != ids.Length || invoices.Any(x => x.SupplierId != supplierId || x.Receipt == null))
+            return (Conflict("Receive all invoices before recording payment; select only one supplier."), null);
+        // Preserve historical invoice-local references for old single payments, but never reuse a grouped reference.
+        var referenceExists = await db.PurchasePayments.AnyAsync(x => x.Invoice.SupplierId == supplierId &&
+            x.Reference == reference && (voucher || x.VoucherId != null || ids.Contains(x.PurchaseInvoiceId)), cancellationToken);
+        if (referenceExists) return (Conflict("Payment reference already recorded."), null);
+        var rows = new List<PurchasePayment>();
+        var now = DateTime.UtcNow;
+        foreach (var line in lines)
         {
-            PurchaseInvoiceId = invoice.Id,
-            Amount = request.Amount,
-            PaymentDate = request.PaymentDate,
-            Method = request.Method,
-            Reference = reference,
-            Notes = request.Notes?.Trim() ?? "",
-            RecordedUtc = DateTime.UtcNow,
-            RecordedByUserId = userId.Value
-        };
-        db.PurchasePayments.Add(payment);
+            var invoice = invoices.Single(x => x.Id == line.PurchaseInvoiceId);
+            var total = invoice.Lines.Sum(x => decimal.Round(x.Quantity * x.UnitPrice, 2, MidpointRounding.AwayFromZero));
+            var returned = invoice.Lines.Sum(x => x.Returns.Sum(r => r.Amount));
+            var remaining = total - returned - invoice.Payments.Where(x => x.Reversal == null).Sum(x => x.Amount) -
+                (invoice.Withholding?.Amount ?? 0m);
+            if (line.Amount > remaining) return (Conflict("Payment exceeds outstanding supplier amount."), null);
+            rows.Add(new PurchasePayment { PurchaseInvoiceId = invoice.Id, Amount = line.Amount, PaymentDate = date,
+                Method = method, Reference = reference, Notes = notes?.Trim() ?? "", RecordedUtc = now, RecordedByUserId = userId.Value });
+        }
         try
         {
+            db.PurchasePayments.Add(rows[0]);
             await db.SaveChangesAsync(cancellationToken);
+            foreach (var row in rows.Skip(1)) { row.VoucherId = rows[0].Id; db.PurchasePayments.Add(row); }
+            await db.SaveChangesAsync(cancellationToken);
+            var saved = await ReadVoucher(rows[0].Id, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            return (null, saved);
         }
-        catch (DbUpdateException ex) when (
-            ex.InnerException is SqlException { Number: 2601 or 2627 })
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
         {
-            return Conflict("Payment reference already recorded for this invoice.");
+            return (Conflict("Payment reference already recorded."), null);
         }
-
-        payment.Invoice = invoice;
-        return CreatedAtAction(nameof(Get), new { id = payment.Id }, Map(payment));
     }
+
+    private static IQueryable<PurchasePayment> Details(IQueryable<PurchasePayment> query) =>
+        query.Include(x => x.Invoice).ThenInclude(x => x.Supplier).Include(x => x.Allocation).Include(x => x.Reversal);
+    private Task<List<PurchasePayment>> ReadVoucher(int id, CancellationToken cancellationToken) =>
+        Details(db.PurchasePayments.AsNoTracking().Where(x => x.Id == id || x.VoucherId == id))
+            .OrderBy(x => x.Id).ToListAsync(cancellationToken);
+    private static PurchasePaymentVoucherResponse MapVoucher(List<PurchasePayment> rows) =>
+        new(rows[0].Id, rows.Select(Map).ToList());
 
     [HttpGet("supplier-outstanding")]
     public async Task<ActionResult<PagedResult<SupplierOutstandingResponse>>> Outstanding(
