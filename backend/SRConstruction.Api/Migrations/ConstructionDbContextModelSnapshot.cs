@@ -331,11 +331,17 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .HasColumnType("decimal(18,3)");
             entity.Property<string>("Reason").IsRequired().HasMaxLength(200)
                 .HasColumnType("nvarchar(200)");
-            entity.Property<int>("SiteId").HasColumnType("int");
+            entity.Property<int?>("SiteId").HasColumnType("int");
+            entity.Property<int?>("WarehouseId").HasColumnType("int");
+            entity.Property<int?>("AdjustmentVoucherId").HasColumnType("int");
+            entity.Property<Guid?>("AdjustmentRequestId").HasColumnType("uniqueidentifier");
             entity.Property<string>("WorkFront").IsRequired().HasMaxLength(150)
                 .HasColumnType("nvarchar(150)");
             entity.HasKey("Id");
             entity.HasIndex("Kind", "Id");
+            entity.HasIndex("WarehouseId", "MaterialId", "Id");
+            entity.HasIndex("AdjustmentVoucherId", "MaterialId").IsUnique().HasFilter("[AdjustmentVoucherId] IS NOT NULL");
+            entity.HasIndex("AdjustmentRequestId").IsUnique().HasFilter("[AdjustmentRequestId] IS NOT NULL");
             entity.HasIndex("IssueVoucherId", "MaterialId").IsUnique().HasFilter("[IssueVoucherId] IS NOT NULL");
             entity.HasIndex("IssueRequestId").IsUnique().HasFilter("[IssueRequestId] IS NOT NULL");
             entity.HasIndex("MaterialId");
@@ -343,6 +349,8 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.HasIndex("SiteId", "MaterialId", "Id");
             entity.ToTable("StockMovements", table =>
             {
+                table.HasCheckConstraint("CK_StockMovements_Location", "([SiteId] IS NOT NULL AND [WarehouseId] IS NULL) OR ([SiteId] IS NULL AND [WarehouseId] IS NOT NULL AND [Kind] = 1)");
+                table.HasCheckConstraint("CK_StockMovements_AdjustmentVoucher", "([AdjustmentVoucherId] IS NULL OR ([Kind] = 1 AND [AdjustmentVoucherId] <> [Id] AND [AdjustmentRequestId] IS NULL)) AND ([AdjustmentRequestId] IS NULL OR [Kind] = 1)");
                 table.HasCheckConstraint("CK_StockMovements_Kind", "[Kind] IN (1,2)");
                 table.HasCheckConstraint("CK_StockMovements_IssueVoucher", "([IssueVoucherId] IS NULL OR ([Kind] = 2 AND [IssueVoucherId] <> [Id] AND [IssueRequestId] IS NULL)) AND ([IssueRequestId] IS NULL OR [Kind] = 2)");
                 table.HasCheckConstraint("CK_StockMovements_IssueCost", "[IssueCost] IS NULL OR ([Kind] = 2 AND CAST([IssueCost] AS decimal(18,2)) >= 0)");
@@ -1205,9 +1213,14 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.HasOne("SRConstruction.Api.Entities.Site", "Site")
                 .WithMany().HasForeignKey("SiteId")
-                .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                .OnDelete(DeleteBehavior.Restrict);
             entity.HasOne("SRConstruction.Api.Entities.StockMovement", null)
                 .WithMany().HasForeignKey("IssueVoucherId").OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne("SRConstruction.Api.Entities.StockMovement", null)
+                .WithMany().HasForeignKey("AdjustmentVoucherId").OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne("SRConstruction.Api.Entities.Warehouse", "Warehouse")
+                .WithMany().HasForeignKey("WarehouseId").OnDelete(DeleteBehavior.Restrict);
+            entity.Navigation("Warehouse");
             entity.Navigation("Material");
             entity.Navigation("Site");
         });

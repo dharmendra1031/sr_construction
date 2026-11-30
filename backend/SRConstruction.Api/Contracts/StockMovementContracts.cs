@@ -36,10 +36,10 @@ public sealed class SiteMaterialIssueRequest
 }
 
 public sealed record StockAdjustmentResponse(
-    int Id, int SiteId, int ProjectId, string ProjectName, string SiteName,
+    int Id, int? SiteId, int? ProjectId, string? ProjectName, string? SiteName,
     int MaterialId, string MaterialName, string Unit,
     decimal BookQuantity, decimal PhysicalQuantity, decimal Difference,
-    string Reason, DateTime PostedUtc);
+    string Reason, DateTime PostedUtc, int? WarehouseId = null, string? WarehouseName = null);
 
 public sealed record SiteMaterialIssueResponse(
     int Id, int SiteId, int ProjectId, string ProjectName, string SiteName,
@@ -70,3 +70,23 @@ public sealed record SiteMaterialIssueVoucherResponse(
     int Id, int SiteId, int ProjectId, string ProjectName, string SiteName,
     string WorkFront, string IssuedTo, DateTime PostedUtc,
     IReadOnlyList<SiteMaterialIssueResponse> Lines, decimal? IssueCost);
+
+public sealed class StockAdjustmentVoucherRequest
+{
+    [Range(1, int.MaxValue)] public int? SiteId { get; set; }
+    [Range(1, int.MaxValue)] public int? WarehouseId { get; set; }
+    public Guid RequestId { get; set; }
+    [Required, MaxLength(200)] public string Reason { get; set; } = "";
+    [Required, MinLength(1), MaxLength(50)] public List<StockAdjustmentLineRequest> Lines { get; set; } = [];
+}
+public sealed class StockAdjustmentLineRequest
+{
+    [Range(1, int.MaxValue)] public int MaterialId { get; set; }
+    [Range(typeof(decimal), "0", "1000000")] public decimal PhysicalQuantity { get; set; }
+    // The stock shown when the count was entered. Reject a stale physical count.
+    [Range(typeof(decimal), "0", "1000000000000000")] public decimal BookQuantity { get; set; }
+}
+public sealed record StockAdjustmentVoucherResponse(int Id, IReadOnlyList<StockAdjustmentResponse> Lines)
+{
+    public int LineCount => Lines.Count;
+}

@@ -132,7 +132,8 @@ public sealed class StockPostingService(ConstructionDbContext db)
             .Where(x => (x.Line.PurchaseInvoice.SiteId.HasValue && siteIds.Contains(x.Line.PurchaseInvoice.SiteId.Value)) ||
                         (x.Line.PurchaseInvoice.WarehouseId.HasValue && warehouseIds.Contains(x.Line.PurchaseInvoice.WarehouseId.Value)));
         var movementsQuery = db.StockMovements.AsNoTracking()
-            .Where(x => siteIds.Contains(x.SiteId));
+            .Where(x => (x.SiteId.HasValue && siteIds.Contains(x.SiteId.Value)) ||
+                        (x.WarehouseId.HasValue && warehouseIds.Contains(x.WarehouseId.Value)));
         if (materialIds is not null)
         {
             openingsQuery = openingsQuery.Where(x => materialIds.Contains(x.MaterialId));
@@ -165,7 +166,7 @@ public sealed class StockPostingService(ConstructionDbContext db)
                 x.Line.MaterialId, x.PostedUtc, x.Quantity, x.Amount })
             .ToListAsync(cancellationToken);
         var movements = await movementsQuery
-            .Select(x => new { x.Id, x.SiteId, x.MaterialId, x.PostedUtc, x.QuantityChange, x.IssueCost })
+            .Select(x => new { x.Id, x.SiteId, x.WarehouseId, x.MaterialId, x.PostedUtc, x.QuantityChange, x.IssueCost })
             .ToListAsync(cancellationToken);
         var dispatches = await dispatchQuery
             .Select(x => new { x.Id, x.FromSiteId, x.FromWarehouseId, x.MaterialId, x.DispatchedUtc, x.Quantity, x.Value })
@@ -181,7 +182,7 @@ public sealed class StockPostingService(ConstructionDbContext db)
                 x.ReceivedUtc, 2, x.Quantity, x.Quantity * x.UnitPrice)))
             .Concat(returns.Select(x => new StockEvent(x.Id, x.SiteId, x.WarehouseId, x.MaterialId,
                 x.PostedUtc, 3, -x.Quantity, -x.Amount)))
-            .Concat(movements.Select(x => new StockEvent(x.Id, x.SiteId, null, x.MaterialId,
+            .Concat(movements.Select(x => new StockEvent(x.Id, x.SiteId, x.WarehouseId, x.MaterialId,
                 x.PostedUtc, x.IssueCost.HasValue ? 7 : 4, x.QuantityChange, -(x.IssueCost ?? 0))))
             .Concat(dispatches.Select(x => new StockEvent(x.Id, x.FromSiteId, x.FromWarehouseId, x.MaterialId,
                 x.DispatchedUtc, 5, -x.Quantity, -x.Value)))

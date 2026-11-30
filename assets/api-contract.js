@@ -147,18 +147,20 @@
       status: "Posted"
       };
     },
-    adjustment: item => ({
-      id: item.id,
-      number: "ADJ-" + String(item.id).padStart(6, "0"),
-      date: new Date(item.postedUtc).toLocaleDateString("en-IN"),
-      project: item.projectName + " / " + item.siteName,
-      material: item.materialName,
-      system: item.bookQuantity,
-      physical: item.physicalQuantity,
-      difference: item.difference,
-      reason: item.reason,
-      status: "Posted"
-    }),
+    adjustment: item => {
+      const lines=item.lines??[],first=lines[0]??item;
+      return {
+        id:item.id,number:"ADJ-"+String(item.id).padStart(6,"0"),
+        date:new Date(first.postedUtc).toLocaleDateString("en-IN"),
+        project:first.warehouseId?"Warehouse / "+first.warehouseName:first.projectName+" / "+first.siteName,
+        material:lines.length>1?lines.length+" materials":first.materialName,
+        lineCount:item.lineCount??1,lines,
+        system:lines.length>1?null:first.bookQuantity,
+        physical:lines.length>1?null:first.physicalQuantity,
+        difference:lines.length>1?null:first.difference,
+        reason:first.reason,status:"Posted"
+      };
+    },
     siteIssues: item => ({
       id: item.id,
       number: "ISS-" + String(item.id).padStart(6, "0"),
@@ -548,10 +550,11 @@
       }))
     }),
     adjustment: fields => ({
-      siteId: Number(fields.siteId),
-      materialId: Number(fields.materialId),
-      physicalQuantity: Number(fields.physicalQuantity),
-      reason: fields.reason.trim()
+      ...(String(fields.siteId).startsWith("warehouse:")?{warehouseId:Number(fields.siteId.split(":")[1])}:{siteId:Number(fields.siteId)}),
+      reason:fields.reason.trim(),
+      ...(fields.lines?{requestId:fields.requestId,lines:fields.lines.map(x=>({
+        materialId:Number(x.materialId),physicalQuantity:Number(x.physicalQuantity),bookQuantity:Number(x.bookQuantity)
+      }))}:{materialId:Number(fields.materialId),physicalQuantity:Number(fields.physicalQuantity)})
     }),
     siteIssues: fields => fields.lines ? ({
       siteId: Number(fields.siteId), requestId: fields.requestId,

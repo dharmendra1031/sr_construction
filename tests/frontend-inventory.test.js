@@ -150,3 +150,12 @@ test("opening stock voucher maps a single register row and sends no calculated t
   const payload=contract.createRequest("opening",{siteId:"warehouse:4",requestId:"retry",lines});
   assert.equal(payload.warehouseId,4);assert.equal(payload.lines.length,2);assert.equal(payload.lines[1].value,undefined);
 });
+
+test("adjustment voucher maps one record without combining different units and sends the observed book quantity",()=>{
+  const lines=[{materialId:1,materialName:"Cement",unit:"Bag",bookQuantity:10,physicalQuantity:8,difference:-2,warehouseId:7,warehouseName:"Store",reason:"Count"},{materialId:2,materialName:"Steel",unit:"Kg",bookQuantity:15,physicalQuantity:20,difference:5}];
+  const row=contract.mapList("adjustment",{items:[{id:9,lineCount:2,lines}],total:1,page:1,pageSize:20}).items[0];
+  assert.equal(row.number,"ADJ-000009");assert.equal(row.project,"Warehouse / Store");assert.equal(row.lineCount,2);assert.equal(row.difference,null);
+  const request=contract.createRequest("adjustment",{siteId:"warehouse:7",reason:"Count",requestId:"retry",lines});
+  assert.equal(request.warehouseId,7);assert.equal(request.lines[0].bookQuantity,10);assert.equal(request.lines[1].physicalQuantity,20);
+  assert.equal(request.lines[0].difference,undefined);
+});

@@ -187,6 +187,8 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
         {
             entity.ToTable("StockMovements", table =>
             {
+                table.HasCheckConstraint("CK_StockMovements_Location", "([SiteId] IS NOT NULL AND [WarehouseId] IS NULL) OR ([SiteId] IS NULL AND [WarehouseId] IS NOT NULL AND [Kind] = 1)");
+                table.HasCheckConstraint("CK_StockMovements_AdjustmentVoucher", "([AdjustmentVoucherId] IS NULL OR ([Kind] = 1 AND [AdjustmentVoucherId] <> [Id] AND [AdjustmentRequestId] IS NULL)) AND ([AdjustmentRequestId] IS NULL OR [Kind] = 1)");
                 table.HasCheckConstraint("CK_StockMovements_Kind", "[Kind] IN (1,2)");
                 table.HasCheckConstraint("CK_StockMovements_IssueVoucher", "([IssueVoucherId] IS NULL OR ([Kind] = 2 AND [IssueVoucherId] <> [Id] AND [IssueRequestId] IS NULL)) AND ([IssueRequestId] IS NULL OR [Kind] = 2)");
                 table.HasCheckConstraint("CK_StockMovements_IssueCost", "[IssueCost] IS NULL OR ([Kind] = 2 AND CAST([IssueCost] AS decimal(18,2)) >= 0)");
@@ -206,6 +208,11 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             entity.Property(x => x.PostedUtc).HasColumnType("datetime2");
             entity.HasIndex(x => new { x.SiteId, x.MaterialId, x.Id });
             entity.HasIndex(x => new { x.Kind, x.Id });
+            entity.HasIndex(x => new { x.WarehouseId, x.MaterialId, x.Id });
+            entity.HasIndex(x => new { x.AdjustmentVoucherId, x.MaterialId }).IsUnique().HasFilter("[AdjustmentVoucherId] IS NOT NULL");
+            entity.HasIndex(x => x.AdjustmentRequestId).IsUnique().HasFilter("[AdjustmentRequestId] IS NOT NULL");
+            entity.HasOne<StockMovement>().WithMany().HasForeignKey(x => x.AdjustmentVoucherId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Warehouse).WithMany().HasForeignKey(x => x.WarehouseId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(x => new { x.IssueVoucherId, x.MaterialId }).IsUnique().HasFilter("[IssueVoucherId] IS NOT NULL");
             entity.HasIndex(x => x.IssueRequestId).IsUnique().HasFilter("[IssueRequestId] IS NOT NULL");
             entity.HasOne<StockMovement>().WithMany().HasForeignKey(x => x.IssueVoucherId).OnDelete(DeleteBehavior.Restrict);

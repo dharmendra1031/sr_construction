@@ -66,12 +66,15 @@
       const url = new URLSearchParams();
       for (const [key, value] of Object.entries(params))
         if (key !== "view" && value !== "" && value != null) url.set(key, String(value));
-      return request(routes[screen] + (["opening","siteIssues","purchaseReturns"].includes(screen) ? "/vouchers" : screen === "materialTransfers" ? "/register" : screen === "purchaseHistory" && params.view === "invoice" ? "/invoices" : "") + "?" + url.toString());
+      return request(routes[screen] + (["opening","adjustment","siteIssues","purchaseReturns"].includes(screen) ? "/vouchers" : screen === "materialTransfers" ? "/register" : screen === "purchaseHistory" && params.view === "invoice" ? "/invoices" : "") + "?" + url.toString());
     },
     save(screen, body, id) {
       return request(routes[screen] + (id ? "/" + id : ""), {
         method: id ? "PUT" : "POST", body
       });
+    },
+    postAdjustmentVoucher(body) {
+      return request(routes.adjustment + "/vouchers", { method: "POST", body });
     },
     postOpeningVoucher(body) {
       return request(routes.opening + "/vouchers", { method: "POST", body });

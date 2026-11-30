@@ -305,6 +305,13 @@ async function main() {
     await page.locator("#stockAvailable").getByText("Available stock: 10 " + unit.code).waitFor();
     await page.locator('#recordForm [name="physicalQuantity"]').fill("8.125");
     await page.locator("#stockAvailable").getByText(/Difference: -1\.875/).waitFor();
+    await page.locator("#addAdjustmentLine").click();
+    assert.equal(await page.locator(".adjustment-line").count(),2);
+    await page.locator(".adjustment-material").last().selectOption(String(material.id));
+    await page.locator("#adjustmentMessage").getByText("Each material may appear only once.").waitFor();
+    assert.equal(await page.locator('#recordForm button[type="submit"]').isDisabled(),true);
+    await page.locator(".adjustment-line .invoice-line-remove").last().click();
+    assert.equal(await page.locator(".adjustment-line").count(),1);
     page.once("dialog", dialog => dialog.accept());
     await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
     await page.locator("#recordDrawer").waitFor({ state:"hidden" });

@@ -20,7 +20,7 @@
     opening:{title:"Opening Stock",subtitle:"Opening material quantity recorded against each site or warehouse.",action:"New opening entry",
       columns:columns(["number","Voucher no."],["date","Date"],["project","Stock location"],["lineCount","Materials","number"],["value","Value","money"],["status","Status","status"]),rows:[]},
     adjustment:{title:"Stock Adjustment",subtitle:"Record verified physical-count differences, loss or damaged materials.",action:"New adjustment",
-      columns:columns(["number","Voucher no."],["date","Date"],["project","Project / site"],["material","Material"],["system","Recorded quantity","number"],["physical","Actual counted stock","number"],["difference","Stock difference","number"],["reason","Reason"],["status","Status","status"]),rows:[]},
+      columns:columns(["number","Voucher no."],["date","Date"],["project","Stock location"],["lineCount","Materials","number"],["reason","Reason"],["status","Status","status"]),rows:[]},
     valuation:{title:"Location Stock",subtitle:"Site and warehouse stock after posted receipts, returns, issues and adjustments.",action:null,
       columns:columns(["code","Material code"],["name","Material"],["project","Stock location"],["qty","Available quantity","number"],["unit","Unit"],["minimum","Minimum stock","number"],["stockState","Stock level","status"],["rate","Average cost","money"],["value","Stock value","money"]),rows:[]},
     suppliers:{title:"Supplier Management",subtitle:"Material vendors, contact details and account balances.",action:"Add supplier",

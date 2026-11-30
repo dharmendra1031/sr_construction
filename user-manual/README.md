@@ -942,3 +942,7 @@ Select a received purchase invoice. The return voucher displays every returnable
 ### Opening stock vouchers and purchase history
 
 Post up to 100 distinct materials for a single site or warehouse in one Opening Stock voucher. All materials must be valid and have no earlier posted stock history at that location; any invalid line rejects the entire voucher. View opens all materials with their quantities, costs and amounts. Purchase History defaults to Invoice wise; Material wise is still available. In invoice mode, a material filter selects matching invoices and shows the complete invoice amounts. In material mode, only matching material quantities and values appear.
+
+### Stock adjustment vouchers
+
+Select one site or warehouse. Add up to 50 distinct materials, verify book stock, enter actual counted quantity and one reason. Remove unchanged material lines. The server rechecks the displayed book quantity under the stock lock and posts all changes together. If stock changed, refresh book stock and verify the count before retrying. View shows every material's book quantity, physical quantity and signed difference; unlike units are not added together.

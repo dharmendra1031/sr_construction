@@ -392,6 +392,11 @@ function details(r,s) {
     '<div class="detail-banner"><strong>'+e(r.name||r.site||r.number||r.code||r.reference||s.title)+
     '</strong><span>'+e(context)+'</span></div>'+
     section("Record details",identity)+section("Financial amounts",financial)+section("Status",status);
+  if(state.page==="adjustment" && r.lines?.length){
+    document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
+      '<h3 class="h6 mt-3">Adjusted materials</h3><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Material</th><th>Unit</th><th>Book</th><th>Physical</th><th>Difference</th></tr></thead><tbody>'+
+      r.lines.map(x=>'<tr><td>'+e(x.materialName)+'</td><td>'+e(x.unit)+'</td><td>'+number.format(x.bookQuantity)+'</td><td>'+number.format(x.physicalQuantity)+'</td><td>'+number.format(x.difference)+'</td></tr>').join("")+'</tbody></table></div>');
+  }
   if(state.page==="opening" && r.lines?.length){
     document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
       '<h3 class="h6 mt-3">Opening materials</h3><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Material</th><th>Quantity</th><th>Unit</th><th>Unit cost</th><th>Value</th></tr></thead><tbody>'+
@@ -1432,94 +1437,87 @@ async function showSiteIssueVoucherForm(){
 }
 
 async function showStockForm() {
-  const page=state.page;
-  if(page!=="adjustment"||!canEdit(page))return;
-  state.editId=null;
-  setSaveLabel("Post stock adjustment");
+  if(state.page!=="adjustment"||!canEdit("adjustment"))return;
+  state.editId=null;setSaveLabel("Post stock adjustment");
   document.getElementById("recordDrawerGroup").textContent="Inventory";
-  document.getElementById("recordDrawerTitle").textContent=
-    "Post stock adjustment";
-  document.querySelector(".form-preview-message").textContent=
-    "Posting is final. Verify the site, material and quantity before saving.";
-
-  const fields=document.getElementById("recordFormFields");
-  const submit=document.querySelector("#recordForm button[type=submit]");
-  fields.innerHTML='<div class="text-secondary small">Loading sites and materials…</div>';
-  submit.disabled=true;
-  drawer.show();
-  const formVersion=formRequestVersion;
-
-  try {
-    const [sites,materials]=await Promise.all([
-      loadActiveOptions("sites",state.project?{projectId:Number(state.project)}:{}),
-      loadActiveOptions("items")
-    ]);
-    if(state.page!==page||formRequestVersion!==formVersion)return;
-
-    fields.innerHTML=`<div class="col-12"><label class="form-label" for="field_siteId">Construction site</label><select class="form-select" id="field_siteId" name="siteId" required><option value="">Select site</option>${sites.map(x=>`<option value="${x.id}">${e(x.projectName)} / ${e(x.name)}</option>`).join("")}</select></div><div class="col-12"><label class="form-label" for="field_materialId">Material</label><select class="form-select" id="field_materialId" name="materialId" required><option value="">Select material</option>${materials.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)} (${e(x.unit)})</option>`).join("")}</select></div><p class="small text-secondary mb-0" id="stockAvailable" aria-live="polite">Select site and material to view available stock.</p><div class="col-sm-6"><label class="form-label" for="field_physicalQuantity">Actual counted stock</label><input class="form-control" type="number" name="physicalQuantity" id="field_physicalQuantity" min="0" max="1000000" step="0.001" required></div><div class="col-12"><label class="form-label" for="field_reason">Adjustment reason</label><input class="form-control" name="reason" id="field_reason" maxlength="200" required></div>`;
-    const form=document.getElementById("recordForm");
-    form.reset();
-    let checkVersion=0, stock=null;
-    const quantity=form.elements.namedItem("physicalQuantity");
-    const label=fields.querySelector("#stockAvailable");
+  document.getElementById("recordDrawerTitle").textContent="New stock adjustment voucher";
+  document.querySelector(".form-preview-message").textContent="Verify physical counts at one location. All changed materials post together; unchanged materials must be removed.";
+  const fields=document.getElementById("recordFormFields"),form=document.getElementById("recordForm"),submit=form.querySelector('[type="submit"]');
+  fields.innerHTML='<p class="small text-secondary">Loading stock locations and materials…</p>';
+  submit.disabled=true;drawer.show();
+  const version=formRequestVersion,user=state.user;
+  const current=()=>state.page==="adjustment"&&state.user===user&&formRequestVersion===version;
+  try{
+    const [locations,materials]=await Promise.all([loadActiveOptions("stockLocations").then(items=>items.filter(x=>!state.project||x.projectId===Number(state.project))),loadActiveOptions("items")]);
+    if(!current())return;
+    const options=locations.map(x=>'<option value="'+(x.locationType==="Warehouse"?"warehouse:":"")+e(x.id)+'">'+e((x.locationType==="Warehouse"?"Warehouse":x.projectName)+" / "+x.name)+'</option>').join("");
+    const materialOptions=materials.map(x=>'<option value="'+e(x.id)+'">'+e(x.code+" · "+x.name+" ("+x.unit+")")+'</option>').join("");
+    fields.innerHTML='<input type="hidden" name="requestId" value="'+e(newTransferRequestId())+'"><div class="col-12"><label for="field_siteId" class="form-label">Stock location</label><select class="form-select" id="field_siteId" name="siteId" required><option value="">Select site or warehouse</option>'+options+'</select></div>'+
+      '<div class="col-12" id="adjustmentLines"></div><div class="col-12 d-flex gap-2"><button type="button" class="btn btn-outline-primary btn-sm" id="addAdjustmentLine">Add material</button><button type="button" class="btn btn-outline-secondary btn-sm" id="refreshAdjustmentStock">Refresh book stock</button></div>'+
+      '<div class="col-12"><label for="field_reason" class="form-label">Adjustment reason</label><input class="form-control" id="field_reason" name="reason" maxlength="200" required></div><p id="adjustmentMessage" class="col-12 small fw-semibold mb-0" role="status" aria-live="polite"></p>';
+    const location=fields.querySelector("#field_siteId"),container=fields.querySelector("#adjustmentLines"),add=fields.querySelector("#addAdjustmentLine"),message=fields.querySelector("#adjustmentMessage");
+    const rows=()=>[...container.querySelectorAll(".adjustment-line")];
+    const positions=new Map(),versions=new Map();
+    let seq=0;
     function previewStock(){
-      if(!stock)return;
-      const entered=quantity.value;
-      if(!entered){
-        label.textContent="Available stock: "+number.format(stock.qty)+" "+stock.unit+
-          ". Enter quantity to preview the posting.";
-        submit.disabled=false;
-        return;
-      }
-      const qty=Number(entered);
-      if(!quantity.checkValidity()||!Number.isFinite(qty)){
-        label.textContent="Enter a valid quantity.";
-        submit.disabled=true;
-        return;
-      }
-      const delta=qty-stock.qty;
-      label.textContent="Available: "+number.format(stock.qty)+" "+stock.unit+
-        " · "+"Physical: "+
-        number.format(qty)+" · "+"Difference: "+
-        number.format(delta)+" "+stock.unit;
-      submit.disabled=false;
-    }
-    async function checkBalance() {
-      const version=++checkVersion;
-      submit.disabled=true;
-      stock=null;
-      const siteId=Number(form.elements.namedItem("siteId").value);
-      const materialId=Number(form.elements.namedItem("materialId").value);
-      if(!siteId||!materialId){
-        label.textContent="Select site and material to view available stock.";
-        return;
-      }
-      label.textContent="Checking available stock…";
-      try {
-        const response=await api.list("valuation",{siteId,materialId,page:1,pageSize:1});
-        if(version!==checkVersion||state.page!==page||formRequestVersion!==formVersion)return;
-        if(response.total!==1){
-          label.textContent="No stock record for this site and material. Post opening stock or receive a purchase first.";
-          return;
+      if(!current()||formSaving)return;
+      const all=rows(),ids=all.map(row=>row.querySelector(".adjustment-material").value).filter(Boolean);
+      const duplicate=new Set(ids).size!==ids.length;
+      let valid=Boolean(location.value)&&all.length>0&&!duplicate;
+      for(const row of all){
+        const stock=positions.get(row),quantity=row.querySelector(".adjustment-qty"),label=row.querySelector(".adjustment-stock");
+        row.querySelector(".invoice-line-remove").disabled=all.length===1;
+        if(!stock){valid=false;continue;}
+        const qty=Number(quantity.value);
+        if(quantity.value===""||!quantity.checkValidity()){
+          label.textContent="Available stock: "+number.format(stock.qty)+" "+stock.unit;valid=false;continue;
         }
-        const item=response.items[0];
-        stock={qty:Number(item.quantity),unit:item.unit};
-        previewStock();
-      } catch(error) {
-        if(version!==checkVersion||formRequestVersion!==formVersion)return;
-        label.textContent=error.message;
+        const delta=qty-stock.qty;
+        label.textContent="Available: "+number.format(stock.qty)+" "+stock.unit+" · Physical: "+number.format(qty)+" · Difference: "+number.format(delta)+" "+stock.unit;
+        if(Math.round(delta*1000)===0)valid=false;
       }
+      message.textContent=duplicate?"Each material may appear only once.":all.length+" material line(s) · Book quantities rechecked on posting. Remove unchanged lines.";
+      submit.disabled=!valid;add.disabled=all.length>=50||!locations.length||!materials.length;
     }
-    form.elements.namedItem("siteId").addEventListener("change",checkBalance);
-    form.elements.namedItem("materialId").addEventListener("change",checkBalance);
-    quantity.addEventListener("input",previewStock);
-    if(!sites.length||!materials.length)
-      fields.insertAdjacentHTML("beforeend",'<p class="text-danger small">Create active sites and materials first.</p>');
-  } catch(error) {
-    if(formRequestVersion!==formVersion)return;
-    fields.textContent=error.message;
-    submit.disabled=true;
-  }
+    async function checkBalance(row,clearCount=true){
+      const v=(versions.get(row)||0)+1;versions.set(row,v);positions.delete(row);delete row.dataset.bookQuantity;
+      const quantity=row.querySelector(".adjustment-qty"),label=row.querySelector(".adjustment-stock");
+      if(clearCount)quantity.value="";
+      quantity.disabled=true;submit.disabled=true;
+      const materialId=Number(row.querySelector(".adjustment-material").value),locationKey=location.value;
+      if(!materialId||!locationKey){label.textContent="Select location and material.";previewStock();return;}
+      label.textContent="Checking available stock…";
+      try{
+        const filter=locationKey.startsWith("warehouse:")?{warehouseId:Number(locationKey.split(":")[1])}:{siteId:Number(locationKey)};
+        const response=await api.list("valuation",{...filter,materialId,page:1,pageSize:1});
+        if(!current()||!row.isConnected||versions.get(row)!==v)return;
+        if(response.total!==1){label.textContent="No posted stock record for this material at this location.";return;}
+        const item=response.items[0],stock={qty:Number(item.quantity),unit:item.unit};
+        positions.set(row,stock);row.dataset.bookQuantity=String(stock.qty);quantity.disabled=false;
+        previewStock();
+      }catch(error){if(current()&&row.isConnected&&versions.get(row)===v)label.textContent=error.message;}
+    }
+    function addLine(){
+      if(rows().length>=50)return;
+      const row=document.createElement("div"),id=++seq;
+      row.className="adjustment-line issue-line border-bottom pb-2 mb-2";
+      row.innerHTML='<label><span class="form-label">Material</span><select class="form-select adjustment-material" name="materialId" '+(id===1?'id="field_materialId" ':'')+'required><option value="">Select material</option>'+materialOptions+'</select></label>'+
+        '<label><span class="form-label">Actual counted stock</span><input class="form-control adjustment-qty" name="physicalQuantity" type="number" min="0" max="1000000" step="0.001" required disabled></label>'+
+        '<p class="small text-secondary adjustment-stock issue-stock mb-0" '+(id===1?'id="stockAvailable" ':'')+'aria-live="polite">Select location and material.</p>'+
+        '<button type="button" class="btn btn-outline-danger invoice-line-remove" aria-label="Remove material">×</button>';
+      container.appendChild(row);
+      row.querySelector(".adjustment-material").addEventListener("change",()=>checkBalance(row));
+      row.querySelector(".adjustment-qty").addEventListener("input",previewStock);
+      row.querySelector(".invoice-line-remove").addEventListener("click",()=>{if(rows().length>1){positions.delete(row);versions.delete(row);row.remove();previewStock();}});
+      previewStock();
+      if(id>1)row.querySelector(".adjustment-material").focus();
+    }
+    location.addEventListener("change",()=>rows().forEach(row=>checkBalance(row)));
+    add.addEventListener("click",addLine);
+    fields.querySelector("#refreshAdjustmentStock").addEventListener("click",()=>rows().forEach(row=>checkBalance(row,false)));
+    fields.onadjustmentvoucherrevalidate=previewStock;
+    form.reset();addLine();
+  }catch(error){if(current()){fields.textContent=error.message;submit.disabled=true;}}
 }
 
 async function showPurchaseDraftForm() {
@@ -2233,6 +2231,15 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
   try {
     const fields=Object.fromEntries(new FormData(form));
     controls.forEach(control=>{control.disabled=true;});
+    if(page==="adjustment"){
+      fields.lines=[...form.querySelectorAll(".adjustment-line")].map(row=>({
+        materialId:row.querySelector(".adjustment-material").value,physicalQuantity:row.querySelector(".adjustment-qty").value,
+        bookQuantity:row.dataset.bookQuantity
+      }));
+      await api.postAdjustmentVoucher(contract.createRequest("adjustment",fields));
+      state.current=1;closeRecordDrawer();toast("Stock adjustment voucher posted.");
+      await refreshAfterSave(page);return;
+    }
     if(page==="opening"){
       fields.lines=[...form.querySelectorAll(".opening-line")].map(row=>({
         materialId:row.querySelector(".opening-material").value,quantity:row.querySelector(".opening-qty").value,
@@ -2390,7 +2397,7 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
     showFieldErrors(form,error.validationErrors);
     errorBox.focus();
   }
-  finally{formSaving=false;controls.forEach(control=>{control.disabled=false;});button.disabled=false;if(page==="opening")document.getElementById("recordFormFields").onopeningvoucherrevalidate?.();if(page==="siteIssues")document.getElementById("recordFormFields").onissuevoucherrevalidate?.();if(state.returnInvoiceId)document.getElementById("recordFormFields").onreturnvoucherrevalidate?.();}
+  finally{formSaving=false;controls.forEach(control=>{control.disabled=false;});button.disabled=false;if(page==="adjustment")document.getElementById("recordFormFields").onadjustmentvoucherrevalidate?.();if(page==="opening")document.getElementById("recordFormFields").onopeningvoucherrevalidate?.();if(page==="siteIssues")document.getElementById("recordFormFields").onissuevoucherrevalidate?.();if(state.returnInvoiceId)document.getElementById("recordFormFields").onreturnvoucherrevalidate?.();}
 });
 document.getElementById("openMenu").addEventListener("click",()=>{
   document.getElementById("sidebar").classList.add("open");
@@ -2515,6 +2522,7 @@ recordDrawer.addEventListener("hide.bs.offcanvas",event=>{
 });
 recordDrawer.addEventListener("hidden.bs.offcanvas",()=>{
   resetFormContext();
+  document.getElementById("recordFormFields").onadjustmentvoucherrevalidate=null;
   document.getElementById("recordFormFields").onopeningvoucherrevalidate=null;
   document.getElementById("recordFormFields").onissuevoucherrevalidate=null;
   document.getElementById("recordFormFields").onreturnvoucherrevalidate=null;

@@ -369,6 +369,65 @@ public sealed class StockMovementsApiTests : IClassFixture<ConstructionApiFactor
         Assert.Equal(0m, closed.Items[0].RemainingValue);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AdjustmentVoucherPostsAtOneLocationAndRejectsStaleCounts(bool warehouseMode)
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, first) = await CreateMasters(client);
+        var (_, second) = await CreateMasters(client);
+        int? warehouseId = null;
+        if (warehouseMode)
+        {
+            var response = await client.PostAsJsonAsync("/api/warehouses", new WarehouseRequest
+            { Code = "ADJ-" + Guid.NewGuid().ToString("N")[..12], Name = "Adjustment store", Location = "Kanpur" });
+            response.EnsureSuccessStatusCode();
+            warehouseId = (await response.Content.ReadFromJsonAsync<WarehouseResponse>())!.Id;
+        }
+        foreach (var materialId in new[] { first, second })
+        {
+            var opening = await client.PostAsJsonAsync("/api/opening-stock", new OpeningStockRequest
+            { SiteId = warehouseMode ? null : siteId, WarehouseId = warehouseId, MaterialId = materialId, Quantity = 10, UnitCost = 100 });
+            opening.EnsureSuccessStatusCode();
+        }
+        var filter = warehouseMode ? $"warehouseId={warehouseId}" : $"siteId={siteId}";
+        var stockUrl = "/api/stock/balances?" + filter;
+        var request = new StockAdjustmentVoucherRequest
+        {
+            SiteId = warehouseMode ? null : siteId, WarehouseId = warehouseId, RequestId = Guid.NewGuid(), Reason = "Physical count",
+            Lines = [new() { MaterialId = first, BookQuantity = 10, PhysicalQuantity = 8 },
+                new() { MaterialId = second, BookQuantity = 9, PhysicalQuantity = 12 }]
+        };
+        const string url = "/api/stock-adjustments/vouchers";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, request)).StatusCode);
+        var balances = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(stockUrl))!;
+        Assert.All(balances.Items, x => Assert.Equal(10m, x.Quantity));
+        request.Lines[1].BookQuantity = 10;
+        using var viewer = _factory.CreateAuthenticatedClient(UserRoles.Viewer);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync(url, request)).StatusCode);
+        var posted = await client.PostAsJsonAsync(url, request);
+        Assert.Equal(HttpStatusCode.Created, posted.StatusCode);
+        var voucher = (await posted.Content.ReadFromJsonAsync<StockAdjustmentVoucherResponse>())!;
+        Assert.Equal(2, voucher.LineCount);
+        Assert.Equal(-2m, voucher.Lines[0].Difference);
+        Assert.Equal(2m, voucher.Lines[1].Difference);
+        Assert.Equal(warehouseId, voucher.Lines[0].WarehouseId);
+        var retry = await client.PostAsJsonAsync(url, request);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Equal(voucher.Id, (await retry.Content.ReadFromJsonAsync<StockAdjustmentVoucherResponse>())!.Id);
+        var register = (await client.GetFromJsonAsync<PagedResult<StockAdjustmentVoucherResponse>>($"{url}?{filter}&pageSize=1"))!;
+        Assert.Equal(1, register.Total);
+        Assert.Equal(2, Assert.Single(register.Items).LineCount);
+        balances = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(stockUrl))!;
+        Assert.Equal(8m, balances.Items.Single(x => x.MaterialId == first).Quantity);
+        Assert.Equal(800m, balances.Items.Single(x => x.MaterialId == first).Value);
+        Assert.Equal(12m, balances.Items.Single(x => x.MaterialId == second).Quantity);
+        Assert.Equal(1200m, balances.Items.Single(x => x.MaterialId == second).Value);
+        request.Lines[0].PhysicalQuantity = 7;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, request)).StatusCode);
+    }
+
     private static async Task<(int SiteId, int MaterialId)> CreateMasters(HttpClient client)
     {
         var id = Interlocked.Increment(ref _sequence);

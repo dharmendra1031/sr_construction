@@ -169,8 +169,8 @@ public sealed class OpeningStockController(
         if (await db.PurchaseInvoiceLines.AnyAsync(x => x.PurchaseInvoice.SiteId == siteId &&
                 x.PurchaseInvoice.WarehouseId == warehouseId && materialIds.Contains(x.MaterialId) &&
                 x.PurchaseInvoice.Receipt != null, cancellationToken) ||
-            (siteId.HasValue && await db.StockMovements.AnyAsync(x => x.SiteId == siteId &&
-                materialIds.Contains(x.MaterialId), cancellationToken)))
+            await db.StockMovements.AnyAsync(x => x.SiteId == siteId && x.WarehouseId == warehouseId &&
+                materialIds.Contains(x.MaterialId), cancellationToken))
             return (Conflict("Opening stock cannot be posted after site stock movements."), null, false);
         if (await db.MaterialTransfers.AnyAsync(x => materialIds.Contains(x.MaterialId) &&
             ((x.FromSiteId == siteId && x.FromWarehouseId == warehouseId) ||

@@ -217,3 +217,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 #returnVoucherLines .return-voucher-qty{min-width:100px}
 
 .record-drawer:has(#openingLines){width:min(920px,100vw)}
+
+.record-drawer:has(#adjustmentLines){width:min(920px,100vw)}
