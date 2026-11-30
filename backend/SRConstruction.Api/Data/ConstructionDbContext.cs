@@ -332,6 +332,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
         {
             entity.ToTable("PurchaseReturns", table =>
             {
+                table.HasCheckConstraint("CK_PurchaseReturns_Voucher", "[VoucherId] IS NULL OR ([VoucherId] <> [Id] AND [RequestId] IS NULL)");
                 table.HasCheckConstraint("CK_PurchaseReturns_Quantity",
                     "CAST([Quantity] AS decimal(18,3)) > 0");
                 table.HasCheckConstraint("CK_PurchaseReturns_Amount",
@@ -344,6 +345,9 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             entity.Property(x => x.Reason).HasMaxLength(200).IsRequired();
             entity.Property(x => x.PostedUtc).HasColumnType("datetime2");
             entity.HasIndex(x => new { x.PurchaseInvoiceLineId, x.Id });
+            entity.HasIndex(x => new { x.VoucherId, x.PurchaseInvoiceLineId }).IsUnique().HasFilter("[VoucherId] IS NOT NULL");
+            entity.HasIndex(x => x.RequestId).IsUnique().HasFilter("[RequestId] IS NOT NULL");
+            entity.HasOne<PurchaseReturn>().WithMany().HasForeignKey(x => x.VoucherId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.Line).WithMany(x => x.Returns)
                 .HasForeignKey(x => x.PurchaseInvoiceLineId)
                 .OnDelete(DeleteBehavior.Restrict);

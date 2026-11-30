@@ -326,8 +326,10 @@
       supplier: item.supplierName,
       site: item.warehouseId ? "Warehouse / " + item.warehouseName : item.siteName,
       reference: item.invoiceNumber,
-      material: item.materialName,
-      qty: item.quantity,
+      material: item.lines?.length>1 ? item.lines.length+" materials" : (item.lines?.[0]?.materialName??item.materialName),
+      qty: item.lines?.length>1 ? null : (item.lines?.[0]?.quantity??item.quantity),
+      lineCount: item.lines?.length??1, lines:item.lines??[], reason:item.reason,
+      invoiceId:item.purchaseInvoiceId,
       amount: item.amount,
       status: "Posted"
     }),
@@ -503,7 +505,10 @@
         rate: Number(line.rate)
       }))
     }),
-    purchaseReturns: fields => ({
+    purchaseReturns: fields => fields.lines ? ({
+      purchaseInvoiceId:Number(fields.purchaseInvoiceId),requestId:fields.requestId,reason:fields.reason.trim(),
+      lines:fields.lines.map(x=>({purchaseInvoiceLineId:Number(x.purchaseInvoiceLineId),quantity:Number(x.quantity)}))
+    }) : ({
       purchaseInvoiceLineId: Number(fields.purchaseInvoiceLineId),
       quantity: Number(fields.quantity),
       reason: fields.reason.trim()

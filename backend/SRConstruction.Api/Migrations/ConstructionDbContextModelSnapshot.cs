@@ -666,6 +666,8 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
             entity.Property<int>("PostedByUserId").HasColumnType("int");
             entity.Property<int>("PurchaseInvoiceLineId").HasColumnType("int");
+            entity.Property<int?>("VoucherId").HasColumnType("int");
+            entity.Property<Guid?>("RequestId").HasColumnType("uniqueidentifier");
             entity.Property<decimal>("Quantity").HasPrecision(18, 3)
                 .HasColumnType("decimal(18,3)");
             entity.Property<string>("Reason").IsRequired().HasMaxLength(200)
@@ -673,8 +675,11 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.HasKey("Id");
             entity.HasIndex("PostedByUserId");
             entity.HasIndex("PurchaseInvoiceLineId", "Id");
+            entity.HasIndex("VoucherId", "PurchaseInvoiceLineId").IsUnique().HasFilter("[VoucherId] IS NOT NULL");
+            entity.HasIndex("RequestId").IsUnique().HasFilter("[RequestId] IS NOT NULL");
             entity.ToTable("PurchaseReturns", table =>
             {
+                table.HasCheckConstraint("CK_PurchaseReturns_Voucher", "[VoucherId] IS NULL OR ([VoucherId] <> [Id] AND [RequestId] IS NULL)");
                 table.HasCheckConstraint("CK_PurchaseReturns_Quantity",
                     "CAST([Quantity] AS decimal(18,3)) > 0");
                 table.HasCheckConstraint("CK_PurchaseReturns_Amount",
@@ -1068,6 +1073,8 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.HasOne("SRConstruction.Api.Entities.PurchaseInvoiceLine", "Line")
                 .WithMany("Returns").HasForeignKey("PurchaseInvoiceLineId")
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.PurchaseReturn", null)
+                .WithMany().HasForeignKey("VoucherId").OnDelete(DeleteBehavior.Restrict);
             entity.Navigation("Line");
         });
 

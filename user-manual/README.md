@@ -934,3 +934,7 @@ Enter moves to the next editable field after validation. Arrow Up returns to the
 ### Material Transfer Register
 
 Each voucher occupies one row, including all of its materials. Pending and closed filters apply to the entire voucher, not individual lines. View shows material quantities, loss, transit value, and receipt/discrepancy history. Receive pending materials appears only while some material remains in transit. Older single transfers keep their MT number. Never add unlike material quantities together.
+
+### Multi-material Purchase Return
+
+Select a received purchase invoice. The return voucher displays every returnable material and its current stock at the original site or warehouse. Enter positive quantities only for materials being returned, enter a reason and confirm. Zero quantities are ignored. The entire voucher is validated together, including supplier outstanding. The return register shows one voucher and View shows all returned lines. Existing individual return records remain visible.

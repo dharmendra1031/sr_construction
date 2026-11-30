@@ -212,3 +212,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 @media(max-width:767px){.purchase-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ra-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.invoice-line-material{grid-column:1/-1}.ra-grid .invoice-line-amount{grid-column:span 2}.invoice-line-remove{justify-self:end;width:36px}.drawer-actions{flex-wrap:wrap}.drawer-actions .btn{min-height:40px}}
 
 .issue-line{display:grid;grid-template-columns:minmax(180px,2fr) minmax(100px,1fr) minmax(160px,1.4fr) 36px;gap:8px;align-items:end}.issue-line .form-label{display:block;margin-bottom:4px}.issue-line .form-control,.issue-line .form-select{min-width:0;width:100%}.issue-stock{font-size:12px;overflow-wrap:anywhere}.issue-remove{height:37px}@media(max-width:575px){.issue-line{grid-template-columns:minmax(0,1fr) 36px}.issue-line>label,.issue-stock{grid-column:1/-1}.issue-remove{grid-column:2;justify-self:end}}
+
+.record-drawer:has(#returnVoucherLines){width:min(920px,100vw)}
+#returnVoucherLines .return-voucher-qty{min-width:100px}

@@ -1172,10 +1172,11 @@ async function main() {
       .waitFor({ state: "attached" });
     await page.locator("#returnSourceInvoice").selectOption(String(uxPurchase.id));
     await page.locator("#returnSourceNext").click();
-    await page.locator("#returnLine").selectOption(String(uxPurchase.lines[0].id));
-    await fill(page, { quantity: 1, reason: "Returned after inspection" });
+    const returnQty = page.locator('[data-return-line="'+uxPurchase.lines[0].id+'"] .return-voucher-qty');
+    await returnQty.fill("1");
+    await fill(page, { reason: "Returned after inspection" });
     await page.locator("#returnImpact").getByText(/123\.45/).waitFor();
-    const uxReturned = await submit(page, "/api/purchase-returns");
+    const uxReturned = await submit(page, "/api/purchase-returns/vouchers");
     assert.equal(uxReturned.amount, 123.45);
     assert.equal((await request("/api/purchase-invoices/" + uxPurchase.id)).outstanding,
       123.45);

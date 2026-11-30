@@ -833,6 +833,52 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
             })).StatusCode);
     }
 
+    [Fact]
+    public async Task ReturnVoucherPostsAtomicallyAndAppearsOnceInSupplierLedger()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (supplierId, siteId, materials) = await CreateMasters(client);
+        var draft = await client.PostAsJsonAsync("/api/purchase-invoices", NewInvoice(supplierId, siteId, materials));
+        draft.EnsureSuccessStatusCode();
+        var invoice = (await draft.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>())!;
+        (await client.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null)).EnsureSuccessStatusCode();
+        var first = invoice.Lines.Single(x => x.MaterialId == materials[0]);
+        var second = invoice.Lines.Single(x => x.MaterialId == materials[1]);
+        var request = new PurchaseReturnVoucherRequest
+        {
+            PurchaseInvoiceId = invoice.Id, RequestId = Guid.NewGuid(), Reason = "Verified supplier return",
+            Lines = [new() { PurchaseInvoiceLineId = first.Id, Quantity = 3 }, new() { PurchaseInvoiceLineId = second.Id, Quantity = 3 }]
+        };
+        const string url = "/api/purchase-returns/vouchers";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, request)).StatusCode);
+        var balance = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>($"/api/stock/balances?siteId={siteId}"))!;
+        Assert.Equal(10m, balance.Items.Single(x => x.MaterialId == materials[0]).Quantity);
+        Assert.Equal(2m, balance.Items.Single(x => x.MaterialId == materials[1]).Quantity);
+        request.Lines[1].Quantity = 1;
+        using var viewer = _factory.CreateAuthenticatedClient(UserRoles.Viewer);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync(url, request)).StatusCode);
+        var response = await client.PostAsJsonAsync(url, request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var voucher = (await response.Content.ReadFromJsonAsync<PurchaseReturnVoucherResponse>())!;
+        Assert.Equal(500m, voucher.Amount);
+        Assert.Equal(2, voucher.Lines.Count);
+        var retry = await client.PostAsJsonAsync(url, request);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Equal(voucher.Id, (await retry.Content.ReadFromJsonAsync<PurchaseReturnVoucherResponse>())!.Id);
+        request.Lines[0].Quantity = 4;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, request)).StatusCode);
+        invoice = (await client.GetFromJsonAsync<PurchaseInvoiceResponse>($"/api/purchase-invoices/{invoice.Id}"))!;
+        Assert.Equal(900m, invoice.Outstanding);
+        balance = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>($"/api/stock/balances?siteId={siteId}"))!;
+        Assert.Equal(7m, balance.Items.Single(x => x.MaterialId == materials[0]).Quantity);
+        Assert.Equal(1m, balance.Items.Single(x => x.MaterialId == materials[1]).Quantity);
+        var register = (await client.GetFromJsonAsync<PagedResult<PurchaseReturnVoucherResponse>>($"{url}?purchaseInvoiceId={invoice.Id}&pageSize=1"))!;
+        Assert.Equal(1, register.Total);
+        Assert.Equal(2, Assert.Single(register.Items).Lines.Count);
+        var ledger = (await client.GetFromJsonAsync<PagedResult<SupplierLedgerEntryResponse>>($"/api/supplier-ledger?supplierId={supplierId}"))!;
+        Assert.Equal(500m, Assert.Single(ledger.Items.Where(x => x.Type == "Purchase Return")).Debit);
+    }
+
     private static PurchaseInvoiceDraftRequest NewInvoice(
         int supplierId, int siteId, int[] materials) => new()
     {

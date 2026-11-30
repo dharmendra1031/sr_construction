@@ -388,6 +388,11 @@ function details(r,s) {
       '<h3 class="h6 mt-4">Issued materials</h3><div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Material</th><th>Issue qty</th><th>Unit</th><th>Balance after</th><th>Posted cost</th></tr></thead><tbody>'+
       r.lines.map(x=>'<tr><td>'+e(x.materialName)+'</td><td>'+number.format(x.quantity)+'</td><td>'+e(x.unit)+'</td><td>'+number.format(x.balanceAfter)+'</td><td>'+(x.issueCost==null?"—":money.format(x.issueCost))+'</td></tr>').join("")+'</tbody></table></div>');
   }
+  if(state.page==="purchaseReturns" && r.lines?.length){
+    document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
+      '<p class="small mt-3">Reason: '+e(r.reason||"—")+'</p><h3 class="h6">Returned materials</h3><div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Material</th><th>Quantity</th><th>Unit</th><th>Credit</th></tr></thead><tbody>'+
+      r.lines.map(x=>'<tr><td>'+e(x.materialName)+'</td><td>'+number.format(x.quantity)+'</td><td>'+e(x.unit)+'</td><td>'+money.format(x.amount)+'</td></tr>').join("")+'</tbody></table></div>');
+  }
   if(state.page==="purchase" && Array.isArray(r.lines)){
     const returned=r.returnedAmount||0;
     document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
@@ -2108,73 +2113,59 @@ function showRaDraftForm() {
 }
 
 function showPurchaseReturnForm(invoice) {
-  if(!["purchase","purchaseReturns"].includes(state.page) || state.user?.role!=="Admin" ||
-     invoice.status!=="Received")return;
-  const lines=invoice.lines.filter(line =>
-    (line.returnableQuantity??line.quantity)>0);
+  if(!["purchase","purchaseReturns"].includes(state.page)||state.user?.role!=="Admin"||invoice.status!=="Received")return;
+  const lines=invoice.lines.filter(line=>(line.returnableQuantity??line.quantity)>0);
   if(!lines.length)return;
-  state.editId=null;
-  state.paymentInvoiceId=null;
-  state.returnInvoiceId=invoice.id;
+  state.editId=null;state.paymentInvoiceId=null;state.returnInvoiceId=invoice.id;
   setSaveLabel("Confirm material return");
   document.getElementById("recordDrawerGroup").textContent="Purchase Return";
-  document.getElementById("recordDrawerTitle").textContent="Return material to supplier";
-  document.querySelector(".form-preview-message").textContent=
-    "The return reduces location stock and supplier outstanding. Available stock and prior payments are checked again before posting.";
-  document.getElementById("recordFormFields").innerHTML=`<div class="col-12"><p class="small text-secondary mb-1">${e(invoice.number)} — ${e(invoice.supplier)}</p></div><div class="col-12"><label class="form-label" for="returnLine">Invoice material</label><select class="form-select" id="returnLine" name="purchaseInvoiceLineId" required><option value="">Select material</option>${lines.map(line=>`<option value="${line.id}">${e(line.materialName)} · ${number.format(line.returnableQuantity??line.quantity)} ${e(line.unit)} returnable</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="returnQuantity">Return quantity</label><input type="number" class="form-control" id="returnQuantity" name="quantity" min="0.001" step="0.001" required></div><div class="col-12"><label class="form-label" for="returnReason">Return reason</label><input class="form-control" id="returnReason" name="reason" maxlength="200" required></div><p class="col-12 fw-semibold small mb-0" id="returnImpact" role="status" aria-live="polite">Select a material and quantity to preview the return value.</p>`;
-  const form=document.getElementById("recordForm");
-  form.reset();
-  const selected=form.elements.namedItem("purchaseInvoiceLineId");
-  const quantity=form.elements.namedItem("quantity");
-  const preview=document.getElementById("returnImpact");
-  const submit=form.querySelector('[type="submit"]');
-  let stockQty=null, stockRequest=0;
-  const previewReturn=()=>{
-    const line=lines.find(x=>x.id===Number(selected.value));
-    const amount=Number(quantity.value);
-    if(!line || stockQty===null){
-      preview.textContent=line?"Checking current location stock…":
-        "Select an invoice material to see current location availability.";
-      submit.disabled=true;return;
+  document.getElementById("recordDrawerTitle").textContent="New purchase return voucher";
+  document.querySelector(".form-preview-message").textContent="Only positive quantities are returned. All selected materials and supplier credit post together.";
+  const form=document.getElementById("recordForm"),fields=document.getElementById("recordFormFields"),submit=form.querySelector('[type="submit"]');
+  fields.innerHTML='<input type="hidden" name="requestId" value="'+e(newTransferRequestId())+'"><input type="hidden" name="purchaseInvoiceId" value="'+e(invoice.id)+'">'+
+    '<div class="col-12"><p class="small text-secondary mb-1">'+e(invoice.number)+" — "+e(invoice.supplier)+'</p><p class="fw-semibold">Outstanding: '+money.format(invoice.balance)+'</p></div>'+
+    '<div class="col-12"><div class="table-responsive" id="returnVoucherLines"><table class="table table-sm align-middle"><thead><tr><th>Material</th><th>Invoice returnable</th><th>Location stock</th><th>Return now</th><th>Estimated credit</th></tr></thead><tbody>'+
+    lines.map(x=>'<tr data-return-line="'+e(x.id)+'"><td>'+e(x.materialName+" ("+x.unit+")")+'</td><td>'+number.format(x.returnableQuantity??x.quantity)+'</td><td class="return-stock">Checking…</td><td><input class="form-control return-voucher-qty" type="number" name="returnQty" min="0" max="0" step="0.001" value="0" disabled aria-label="Return '+e(x.materialName)+'"></td><td class="return-credit">—</td></tr>').join("")+
+    '</tbody></table></div></div><div class="col-12"><label class="form-label" for="returnReason">Return reason</label><input class="form-control" id="returnReason" name="reason" maxlength="200" required></div><p class="col-12 fw-semibold small mb-0" id="returnImpact" role="status" aria-live="polite">Checking stock…</p>';
+  form.reset();submit.disabled=true;drawer.show();
+  const version=formRequestVersion,user=state.user;
+  const current=()=>state.user===user&&formRequestVersion===version&&state.returnInvoiceId===invoice.id;
+  const rows=[...fields.querySelectorAll("[data-return-line]")],preview=fields.querySelector("#returnImpact"),positions=new Map();
+  function previewReturn(){
+    if(!current()||formSaving)return;
+    let cents=0,positive=0,valid=true;
+    const totals=new Map();
+    for(const row of rows){
+      const line=lines.find(x=>x.id===Number(row.dataset.returnLine)),input=row.querySelector(".return-voucher-qty");
+      const qty=Number(input.value),stock=positions.get(row);
+      if(input.disabled){row.querySelector(".return-credit").textContent="—";continue;}
+      if(!input.checkValidity()||!Number.isFinite(qty)){valid=false;continue;}
+      if(qty>0)positive++;
+      totals.set(line.materialId,(totals.get(line.materialId)||0)+qty);
+      if(totals.get(line.materialId)>stock)valid=false;
+      const amount=Math.round(qty*Number(line.unitPrice)*100);
+      cents+=amount;row.querySelector(".return-credit").textContent=money.format(amount/100);
     }
-    const max=Math.min(Number(line.returnableQuantity??line.quantity),stockQty);
-    const valid=Boolean(quantity.value)&&quantity.checkValidity()&&
-      Number.isFinite(amount)&&amount>0&&amount<=max;
-    submit.disabled=!valid;
-    preview.textContent=valid
-      ? "Location stock: "+number.format(stockQty)+" "+line.unit+
-        " · Return: "+number.format(amount)+
-        " · Stock remaining: "+number.format(stockQty-amount)+
-        " · Estimated supplier credit: "+money.format(Math.round(amount*line.unitPrice*100)/100)+
-        " · Server also checks remaining payable."
-      : "Available at location: "+number.format(stockQty)+" "+line.unit+
-        " · Maximum return now: "+number.format(max)+
-        " · Enter a valid quantity.";
-  };
-  selected.addEventListener("change",async()=>{
-    const line=lines.find(x=>x.id===Number(selected.value));
-    const current=++stockRequest;
-    stockQty=null;quantity.value="";submit.disabled=true;
-    quantity.max=String(line?.returnableQuantity??line?.quantity??0);
-    previewReturn();
-    if(!line)return;
+    // Final return rounding, stock and payable are authoritatively checked on the server.
+    submit.disabled=!valid||positive===0;
+    preview.textContent=(valid?"":"Check available quantities. ")+positive+" material line(s) · Estimated supplier credit: "+money.format(cents/100)+
+      " · Server verifies outstanding and final rounding.";
+  }
+  rows.forEach(async row=>{
+    const line=lines.find(x=>x.id===Number(row.dataset.returnLine)),input=row.querySelector(".return-voucher-qty"),label=row.querySelector(".return-stock");
+    input.addEventListener("input",previewReturn);
     try{
-      const response=await api.list("valuation",{
-        ...(invoice.warehouseId?{warehouseId:invoice.warehouseId}:{siteId:invoice.siteId}),materialId:line.materialId,page:1,pageSize:1
-      });
-      if(current!==stockRequest||!selected.isConnected||state.returnInvoiceId!==invoice.id)return;
-      stockQty=Math.max(0,Number(response.items?.[0]?.quantity??0));
-      quantity.max=String(Math.min(Number(line.returnableQuantity??line.quantity),stockQty));
+      const response=await api.list("valuation",{...(invoice.warehouseId?{warehouseId:invoice.warehouseId}:{siteId:invoice.siteId}),materialId:line.materialId,page:1,pageSize:1});
+      if(!current()||!row.isConnected)return;
+      const stockQty=Math.max(0,Number(response.items?.[0]?.quantity??0));
+      positions.set(row,stockQty);
+      const max=Math.min(Number(line.returnableQuantity??line.quantity),stockQty);
+      label.textContent=number.format(stockQty)+" "+line.unit+" · Maximum return now: "+number.format(max);
+      input.max=String(max);input.disabled=max<=0;
       previewReturn();
-    }catch(error){
-      if(current!==stockRequest||!selected.isConnected||state.returnInvoiceId!==invoice.id)return;
-      preview.textContent="Could not verify location stock: "+error.message;
-      submit.disabled=true;
-    }
+    }catch(error){if(current()&&row.isConnected){label.textContent="Unavailable: "+error.message;input.disabled=true;previewReturn();}}
   });
-  quantity.addEventListener("input",previewReturn);
-  submit.disabled=true;
-  drawer.show();
+  fields.onreturnvoucherrevalidate=previewReturn;
 }
 
 function showPurchasePaymentForm(invoice) {
@@ -2290,8 +2281,12 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
       return;
     }
     if(["purchase","purchaseReturns"].includes(page) && state.returnInvoiceId){
+      fields.lines=[...form.querySelectorAll("[data-return-line]")].filter(row=>Number(row.querySelector(".return-voucher-qty").value)>0).map(row=>({
+        purchaseInvoiceLineId:row.dataset.returnLine,quantity:row.querySelector(".return-voucher-qty").value
+      }));
       const payload=contract.createRequest("purchaseReturns",fields);
-      await api.save("purchaseReturns",payload);
+      await api.postPurchaseReturnVoucher(payload);
+      state.current=1;
       state.returnInvoiceId=null;
       closeRecordDrawer();toast("Supplier return posted. Stock and payable updated.");
       await refreshAfterSave(page);
@@ -2360,7 +2355,7 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
     showFieldErrors(form,error.validationErrors);
     errorBox.focus();
   }
-  finally{formSaving=false;controls.forEach(control=>{control.disabled=false;});button.disabled=false;if(page==="siteIssues")document.getElementById("recordFormFields").onissuevoucherrevalidate?.();}
+  finally{formSaving=false;controls.forEach(control=>{control.disabled=false;});button.disabled=false;if(page==="siteIssues")document.getElementById("recordFormFields").onissuevoucherrevalidate?.();if(state.returnInvoiceId)document.getElementById("recordFormFields").onreturnvoucherrevalidate?.();}
 });
 document.getElementById("openMenu").addEventListener("click",()=>{
   document.getElementById("sidebar").classList.add("open");
@@ -2486,6 +2481,7 @@ recordDrawer.addEventListener("hide.bs.offcanvas",event=>{
 recordDrawer.addEventListener("hidden.bs.offcanvas",()=>{
   resetFormContext();
   document.getElementById("recordFormFields").onissuevoucherrevalidate=null;
+  document.getElementById("recordFormFields").onreturnvoucherrevalidate=null;
   formDirty=false;
 });
 document.getElementById("helpButton").addEventListener("click",()=>window.open(location.port==="5500"?"user-manual/README.md":"user-manual.txt","_blank","noopener,noreferrer"));

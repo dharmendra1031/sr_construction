@@ -44,13 +44,15 @@ public sealed class SupplierLedgerController(ConstructionDbContext db) : Control
                 invoice.InvoiceDate, invoice.Receipt!.ReceivedUtc,
                 "Materials received", 0m, amount));
 
-            foreach (var line in invoice.Lines)
-                foreach (var returned in line.Returns)
-                    entries.Add(new Entry($"Return-{returned.Id}", invoice.Id,
-                        invoice.InvoiceNumber, "Purchase Return",
-                        $"RET-{returned.Id}", DateOnly.FromDateTime(returned.PostedUtc),
-                        returned.PostedUtc, "Returned supplier material",
-                        returned.Amount, 0m));
+            foreach (var voucher in invoice.Lines.SelectMany(x => x.Returns).GroupBy(x => x.VoucherId ?? x.Id))
+            {
+                var returned = voucher.OrderBy(x => x.Id).First();
+                entries.Add(new Entry($"Return-{voucher.Key}", invoice.Id,
+                    invoice.InvoiceNumber, "Purchase Return",
+                    $"RET-{voucher.Key:D6}", DateOnly.FromDateTime(returned.PostedUtc),
+                    returned.PostedUtc, "Returned supplier material",
+                    voucher.Sum(x => x.Amount), 0m));
+            }
 
             if (invoice.Withholding is { } withholding)
                 entries.Add(new Entry($"TDS-{withholding.Id}", invoice.Id,

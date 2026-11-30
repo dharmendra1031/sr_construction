@@ -159,7 +159,7 @@ test("return action is only linked from received invoice details",()=>{
   assert.doesNotThrow(()=>new vm.Script(app));
   assert.match(app,/showPurchaseReturnForm/);
   assert.match(app,/state\.user\?\.role==="Admin"/);
-  assert.match(app,/api\.save\("purchaseReturns",payload\)/);
+  assert.match(app,/api\.postPurchaseReturnVoucher\(payload\)/);
   assert.equal(contract.routes.purchaseReturns,"/api/purchase-returns");
 });
 
@@ -191,4 +191,12 @@ test("warehouse purchase uses warehouse ID and displays destination",()=>{
   const row=contract.mapList("purchase",{items:[{id:1,warehouseId:7,warehouseName:"Godown",lines:[],status:"Draft"}],total:1,page:1,pageSize:20}).items[0];
   assert.equal(row.project,"Warehouse / Godown");
   assert.equal(row.warehouseId,7);
+});
+
+test("return voucher maps one row and posts all selected numeric invoice lines",()=>{
+  const lines=[{purchaseInvoiceLineId:13,materialName:"Cement",quantity:2,amount:200},{purchaseInvoiceLineId:14,materialName:"Steel",quantity:3,amount:600}];
+  const row=contract.mapList("purchaseReturns",{items:[{id:7,purchaseInvoiceId:9,postedUtc:"2026-11-30T00:00:00Z",lines,amount:800}],total:1,page:1,pageSize:20}).items[0];
+  assert.equal(row.number,"RET-000007");assert.equal(row.lineCount,2);assert.equal(row.qty,null);assert.equal(row.amount,800);
+  const payload=contract.createRequest("purchaseReturns",{purchaseInvoiceId:"9",requestId:"retry",reason:"Defect",lines});
+  assert.equal(payload.purchaseInvoiceId,9);assert.equal(payload.lines.length,2);assert.equal(payload.lines[0].purchaseInvoiceLineId,13);assert.equal(payload.lines[0].amount,undefined);
 });
