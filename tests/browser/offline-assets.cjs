@@ -53,6 +53,7 @@ async function run() {
       "Multiline text retains native cursor navigation");
     await page.locator("#keyboardFixture").evaluate(node => node.remove());
     await email.fill("");
+    console.log("Common Enter and Arrow Up navigation: PASS");
     const assets = await page.evaluate(async () => {
       await document.fonts.load("16px bootstrap-icons");
       return {
@@ -64,9 +65,18 @@ async function run() {
     assert.equal(assets.version, "5.3.8");
     assert.ok(assets.fontLoaded, "Local Bootstrap Icons font must load");
     assert.ok(assets.cssLoaded, "Local Bootstrap CSS must load");
-    await page.evaluate(() => window.bootstrap.Modal.getOrCreateInstance(document.querySelector("#detailModal")).show());
+    // Bootstrap ignores hide() while the show animation is still transitioning.
+    await page.evaluate(() => new Promise(resolve => {
+      const modal = document.querySelector("#detailModal");
+      modal.addEventListener("shown.bs.modal", () => resolve(), { once: true });
+      window.bootstrap.Modal.getOrCreateInstance(modal).show();
+    }));
     await page.locator("#detailModal").waitFor({ state: "visible" });
-    await page.evaluate(() => window.bootstrap.Modal.getInstance(document.querySelector("#detailModal")).hide());
+    await page.evaluate(() => new Promise(resolve => {
+      const modal = document.querySelector("#detailModal");
+      modal.addEventListener("hidden.bs.modal", () => resolve(), { once: true });
+      window.bootstrap.Modal.getInstance(modal).hide();
+    }));
     await page.locator("#detailModal").waitFor({ state: "hidden" });
     assert.deepEqual(external, [], "UI attempted to reach external servers");
     assert.deepEqual(errors, [], "Unexpected browser JavaScript error");

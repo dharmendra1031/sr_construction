@@ -95,8 +95,12 @@ test("unauthorized request clears bearer token",async()=>{
 test("frontend loads API adapters before app and does not persist tokens",()=>{
   const html=fs.readFileSync(path.join(root,"index.html"),"utf8");
   const clientCode=fs.readFileSync(path.join(root,"assets/api-client.js"),"utf8");
-  assert.ok(html.indexOf('src="assets/api-contract.js"')<html.indexOf('src="assets/api-client.js"'));
-  assert.ok(html.indexOf('src="assets/api-client.js"')<html.indexOf('src="assets/app.js'));
+  const scripts=[...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/gi)].map(match=>match[1].split("?")[0]);
+  const contractIndex=scripts.indexOf("assets/api-contract.js");
+  const clientIndex=scripts.indexOf("assets/api-client.js");
+  const appIndex=scripts.indexOf("assets/app.js");
+  assert.ok(contractIndex>=0 && clientIndex>contractIndex && appIndex>clientIndex,
+    "API contract and client must both load before the app");
   assert.doesNotMatch(clientCode,/localStorage|sessionStorage|document\.cookie/);
   assert.match(html,/id="loginForm"/);
   assert.match(html,/id="appShell" hidden/);
