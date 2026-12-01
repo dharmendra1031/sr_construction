@@ -9,6 +9,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     : IdentityUserContext<AppUser, int>(options)
 {
     public DbSet<Project> Projects => Set<Project>();
+    public DbSet<ProjectFinancialEvent> ProjectFinancialEvents => Set<ProjectFinancialEvent>();
     public DbSet<Site> Sites => Set<Site>();
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
     public DbSet<Material> Materials => Set<Material>();
@@ -532,6 +533,20 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<AppUser>().WithMany()
                 .HasForeignKey(x => x.MatchedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ProjectFinancialEvent>(entity =>
+        {
+            entity.ToTable("ProjectFinancialEvents");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => x.ProjectId);
+            entity.HasIndex(x => x.PerformedByUserId);
+            entity.Property(x => x.Action).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Reason).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.PerformedUtc).HasColumnType("datetime2");
+            entity.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany().HasForeignKey(x => x.PerformedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<BankStatementMatchAudit>(entity =>

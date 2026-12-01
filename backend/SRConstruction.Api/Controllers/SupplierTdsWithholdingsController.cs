@@ -87,6 +87,8 @@ public sealed class SupplierTdsWithholdingsController(
                 cancellationToken);
         if (invoice is null || invoice.Receipt is null)
             return Conflict("Only a received purchase invoice can have supplier TDS.");
+        if (await ProjectFinancialLock.AnyPurchaseClosedAsync(db, [request.PurchaseInvoiceId], cancellationToken))
+            return Conflict(ProjectFinancialLock.Message);
         if (invoice.Withholding is not null)
             return Conflict("TDS has already been withheld for this invoice.");
         if (request.DeductionDate < invoice.InvoiceDate)

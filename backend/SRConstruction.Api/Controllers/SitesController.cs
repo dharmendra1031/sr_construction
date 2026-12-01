@@ -113,6 +113,8 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
         var site = await db.Sites.FindAsync([id], cancellationToken);
         if (site is null)
             return NotFound();
+        if (await db.Projects.AnyAsync(x => x.Id == site.ProjectId && x.FinanciallyClosedUtc != null, cancellationToken))
+            return Conflict("Project is financially closed.");
 
         var project = await db.Projects.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == request.ProjectId, cancellationToken);

@@ -388,6 +388,20 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 table.HasCheckConstraint("CK_BankStatementEntries_Amount", "[Amount] > 0"));
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.ProjectFinancialEvent", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
+            entity.Property<string>("Action").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+            entity.Property<int>("ProjectId").HasColumnType("int");
+            entity.Property<int>("PerformedByUserId").HasColumnType("int");
+            entity.Property<DateTime>("PerformedUtc").HasColumnType("datetime2");
+            entity.Property<string>("Reason").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+            entity.HasKey("Id");
+            entity.HasIndex("ProjectId");
+            entity.HasIndex("PerformedByUserId");
+            entity.ToTable("ProjectFinancialEvents");
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.BankStatementMatchAudit", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
@@ -878,6 +892,14 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .WithMany().HasForeignKey("MatchedByUserId")
                 .OnDelete(DeleteBehavior.Restrict);
             entity.Navigation("Account");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.ProjectFinancialEvent", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.Project", null).WithMany()
+                .HasForeignKey("ProjectId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null).WithMany()
+                .HasForeignKey("PerformedByUserId").OnDelete(DeleteBehavior.Restrict).IsRequired();
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.BankStatementMatchAudit", entity =>

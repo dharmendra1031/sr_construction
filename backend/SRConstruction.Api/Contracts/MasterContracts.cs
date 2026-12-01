@@ -100,3 +100,12 @@ public sealed record ProjectClosingCheckResponse(
     decimal SupplierOutstanding, int UnsettledPurchaseCount,
     decimal UnfundedPaymentAmount, int UnfundedPaymentCount,
     bool CanClose, IReadOnlyList<string> Blockers);
+
+public sealed class ProjectFinancialTransitionRequest
+{
+    [Required, MaxLength(200)]
+    public string Reason { get; set; } = "";
+}
+
+public sealed record ProjectFinancialEventResponse(
+    int Id, string Action, string Reason, int PerformedByUserId, DateTime PerformedUtc);

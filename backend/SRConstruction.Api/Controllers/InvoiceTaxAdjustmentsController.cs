@@ -115,6 +115,10 @@ public sealed class InvoiceTaxAdjustmentsController(
         await using var transaction = await db.Database.BeginTransactionAsync(
             IsolationLevel.Serializable, cancellationToken);
         await posting.LockAsync($"SRTax:{kind}:{documentId}", cancellationToken);
+        if (kind == "Purchase"
+            ? await ProjectFinancialLock.AnyPurchaseClosedAsync(db, [documentId.Value], cancellationToken)
+            : await ProjectFinancialLock.AnyBillClosedAsync(db, [documentId.Value], cancellationToken))
+            return Conflict(ProjectFinancialLock.Message);
         if (await db.InvoiceTaxAdjustments.AsNoTracking()
             .AnyAsync(x => x.SourceType == request.SourceType &&
                 x.SourceId == request.SourceId, cancellationToken))

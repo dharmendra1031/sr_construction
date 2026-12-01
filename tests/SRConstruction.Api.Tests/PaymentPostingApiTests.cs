@@ -18,6 +18,51 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
     }
 
     [Fact]
+    public async Task FinancialClosureRequiresSettlementAndAuditsAdminReopening()
+    {
+        using var admin = _factory.CreateAuthenticatedClient();
+        using var manager = _factory.CreateAuthenticatedClient(UserRoles.ProjectManager);
+        var (bill, _) = await IssueRaBill(admin);
+        var url = $"/api/projects/{bill.ProjectId}";
+        var reason = new ProjectFinancialTransitionRequest { Reason = "Accounts settled" };
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.PostAsJsonAsync(url + "/financial-close", reason)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(url + "/financial-close", reason)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PatchAsJsonAsync(url + "/status", new StatusRequest { IsActive = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(url + "/financial-close", reason)).StatusCode);
+        var account = await MoneyAccountApiTests.Create(admin,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Cash, 100));
+        var posted = await admin.PostAsJsonAsync("/api/customer-receipts", new CustomerReceiptRequest
+        {
+            RaBillId = bill.Id, MoneyAccountId = account.Id, Amount = 1000,
+            Reference = Reference("FINAL-REC"), ReceiptDate = new DateOnly(2026, 11, 14)
+        });
+        Assert.Equal(HttpStatusCode.Created, posted.StatusCode);
+        var receipt = (await posted.Content.ReadFromJsonAsync<CustomerReceiptResponse>())!;
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsJsonAsync(url + "/financial-close", reason)).StatusCode);
+        Assert.NotNull((await admin.GetFromJsonAsync<ProjectResponse>(url))!.FinanciallyClosedUtc);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(url + "/financial-close", reason)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PatchAsJsonAsync(url + "/status", new StatusRequest { IsActive = true })).StatusCode);
+        var reversal = new CustomerReceiptReversalRequest { ReversalDate = new DateOnly(2026, 11, 15), Reason = "Correct receipt" };
+        var reversalUrl = $"/api/customer-receipt-reversals/receipt/{receipt.Id}";
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(reversalUrl, reversal)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.PostAsJsonAsync(url + "/financial-reopen", reason)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(url + "/financial-reopen", new ProjectFinancialTransitionRequest())).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsJsonAsync(url + "/financial-reopen",
+            new ProjectFinancialTransitionRequest { Reason = "Correct receipt" })).StatusCode);
+        var project = (await admin.GetFromJsonAsync<ProjectResponse>(url))!;
+        Assert.Null(project.FinanciallyClosedUtc);
+        Assert.False(project.IsActive);
+        Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync(reversalUrl, reversal)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(url + "/financial-close", reason)).StatusCode);
+        var history = (await admin.GetFromJsonAsync<List<ProjectFinancialEventResponse>>(url + "/financial-history"))!;
+        Assert.Equal(2, history.Count);
+        Assert.Equal("Reopened", history[0].Action);
+        Assert.Equal("Correct receipt", history[0].Reason);
+        Assert.Equal("Closed", history[1].Action);
+        Assert.All(history, x => Assert.True(x.PerformedByUserId > 0));
+    }
+
+    [Fact]
     public async Task ClosingCheckUsesOnlySelectedProjectAndRequiresSettlement()
     {
         using var client = _factory.CreateAuthenticatedClient();

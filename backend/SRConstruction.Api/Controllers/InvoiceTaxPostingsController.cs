@@ -104,6 +104,10 @@ public sealed class InvoiceTaxPostingsController(
             IsolationLevel.Serializable, cancellationToken);
         await posting.LockAsync($"SRTax:{request.DocumentType}:{request.DocumentId}",
             cancellationToken);
+        if (request.DocumentType == "Purchase"
+            ? await ProjectFinancialLock.AnyPurchaseClosedAsync(db, [request.DocumentId], cancellationToken)
+            : await ProjectFinancialLock.AnyBillClosedAsync(db, [request.DocumentId], cancellationToken))
+            return Conflict(ProjectFinancialLock.Message);
         if (await db.InvoiceTaxPostings.AnyAsync(x =>
                 x.DocumentType == request.DocumentType &&
                 x.DocumentId == request.DocumentId, cancellationToken))

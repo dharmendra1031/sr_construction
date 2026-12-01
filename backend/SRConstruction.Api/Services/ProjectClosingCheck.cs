@@ -43,6 +43,7 @@ internal static class ProjectClosingCheck
             .Where(x => x.Reversal is null && x.Allocation is null).ToArray();
 
         var blockers = new List<string>();
+        if (project.FinanciallyClosedUtc.HasValue) blockers.Add("Project is already financially closed.");
         if (project.IsActive) blockers.Add("Complete project operations first.");
         if (activeSites > 0) blockers.Add("Close all active sites.");
         if (stockSites > 0) blockers.Add("Resolve remaining site stock and pending transfers.");

@@ -17,11 +17,11 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
 {
     [HttpGet]
     public async Task<ActionResult<PagedResult<ProjectResponse>>> List(
-        [FromQuery] string? search, [FromQuery] bool? active,
+        [FromQuery] string? search, [FromQuery] bool? active, [FromQuery] string? status,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (page < 1 || pageSize is < 1 or > 100)
+        if (page < 1 || pageSize is < 1 or > 100 || status is not (null or "Active" or "Completed" or "Closed"))
             return BadRequest("Page must be positive and pageSize must be between 1 and 100.");
 
         var query = db.Projects.AsNoTracking();
@@ -36,6 +36,9 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
 
         if (active.HasValue)
             query = query.Where(x => x.IsActive == active.Value);
+        if (status == "Active") query = query.Where(x => x.IsActive);
+        if (status == "Completed") query = query.Where(x => !x.IsActive && x.FinanciallyClosedUtc == null);
+        if (status == "Closed") query = query.Where(x => x.FinanciallyClosedUtc != null);
 
         var total = await query.CountAsync(cancellationToken);
         var items = await query.OrderBy(x => x.Name)
@@ -175,6 +178,59 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
         var result = await ProjectClosingCheck.ReadAsync(db, stock, project, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return Ok(result);
+    }
+
+    [Authorize(Roles = UserRoles.Admin)]
+    [HttpPost("{id:int}/financial-close")]
+    public Task<IActionResult> FinancialClose(int id, ProjectFinancialTransitionRequest request,
+        CancellationToken cancellationToken) => ChangeFinancialStatus(id, request, true, cancellationToken);
+
+    [Authorize(Roles = UserRoles.Admin)]
+    [HttpPost("{id:int}/financial-reopen")]
+    public Task<IActionResult> FinancialReopen(int id, ProjectFinancialTransitionRequest request,
+        CancellationToken cancellationToken) => ChangeFinancialStatus(id, request, false, cancellationToken);
+
+    [Authorize(Roles = UserRoles.Admin)]
+    [HttpGet("{id:int}/financial-history")]
+    public async Task<ActionResult<IReadOnlyList<ProjectFinancialEventResponse>>> FinancialHistory(
+        int id, CancellationToken cancellationToken)
+    {
+        if (!await db.Projects.AnyAsync(x => x.Id == id, cancellationToken)) return NotFound();
+        return Ok(await db.ProjectFinancialEvents.AsNoTracking().Where(x => x.ProjectId == id)
+            .OrderByDescending(x => x.Id).Select(x => new ProjectFinancialEventResponse(
+                x.Id, x.Action, x.Reason, x.PerformedByUserId, x.PerformedUtc)).ToListAsync(cancellationToken));
+    }
+
+    private async Task<IActionResult> ChangeFinancialStatus(int id, ProjectFinancialTransitionRequest request,
+        bool close, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Reason)) return BadRequest("Reason is required.");
+        var userId = StockPostingService.GetUserId(User);
+        if (userId is null) return Unauthorized();
+        await using var transaction = await db.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
+        await stock.LockAsync($"SRProjectFinancial:{id}", cancellationToken);
+        var project = await db.Projects.FindAsync([id], cancellationToken);
+        if (project is null) return NotFound();
+        if (close)
+        {
+            var check = await ProjectClosingCheck.ReadAsync(db, stock, project, cancellationToken);
+            if (!check.CanClose) return Conflict(string.Join(" ", check.Blockers));
+        }
+        else if (!project.FinanciallyClosedUtc.HasValue)
+            return Conflict("Project is not financially closed.");
+
+        var now = DateTime.UtcNow;
+        project.FinanciallyClosedUtc = close ? now : null;
+        // Financial reopening does not reopen site operations.
+        db.ProjectFinancialEvents.Add(new ProjectFinancialEvent
+        {
+            ProjectId = id, Action = close ? "Closed" : "Reopened", Reason = request.Reason.Trim(),
+            PerformedByUserId = userId.Value, PerformedUtc = now
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return NoContent();
     }
 
     private bool ValidateText(ProjectRequest request)
