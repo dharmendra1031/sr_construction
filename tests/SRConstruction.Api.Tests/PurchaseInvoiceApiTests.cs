@@ -312,6 +312,62 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
 
 
     [Fact]
+    public async Task ReceiptAcceptsCaseOnlyMaterialUnitCorrectionAndPreservesInvoiceUnit()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (supplierId, siteId, materials) = await CreateMasters(client);
+        var draft = await client.PostAsJsonAsync("/api/purchase-invoices", NewInvoice(supplierId, siteId, materials));
+        Assert.Equal(HttpStatusCode.Created, draft.StatusCode);
+        var invoice = (await draft.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>())!;
+        var material = (await client.GetFromJsonAsync<MaterialResponse>($"/api/materials/{materials[0]}"))!;
+        var originalUnit = invoice.Lines.Single(x => x.MaterialId == material.Id).Unit;
+        Assert.Equal("Bag", originalUnit);
+        var update = new MaterialRequest
+        {
+            Code = material.Code, Name = material.Name, Category = material.Category,
+            Unit = "BAG", StandardRate = material.StandardRate, ReorderLevel = material.ReorderLevel
+        };
+        Assert.Equal(HttpStatusCode.OK,
+            (await client.PutAsJsonAsync($"/api/materials/{material.Id}", update)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null)).StatusCode);
+        var saved = (await client.GetFromJsonAsync<PurchaseInvoiceResponse>($"/api/purchase-invoices/{invoice.Id}"))!;
+        Assert.Equal(originalUnit, saved.Lines.Single(x => x.MaterialId == material.Id).Unit);
+        var stock = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}&materialId={material.Id}"))!;
+        Assert.Equal(10m, Assert.Single(stock.Items).Quantity);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/api/purchase-invoices")]
+    [InlineData("/api/purchase-history")]
+    [InlineData("/api/purchase-history/invoices")]
+    [InlineData("/api/purchase-returns")]
+    [InlineData("/api/purchase-returns/vouchers")]
+    public async Task PurchaseRegistersRejectOverflowingPagination(string path)
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.GetAsync(path + "?page=2147483647&pageSize=100")).StatusCode);
+    }
+
+    [Fact]
+    public async Task PurchaseDraftRejectsNullLineWithoutPosting()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (supplierId, siteId, materials) = await CreateMasters(client);
+        var draft = NewInvoice(supplierId, siteId, materials);
+        draft.Lines.Add(null!);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PostAsJsonAsync("/api/purchase-invoices", draft)).StatusCode);
+        var invoices = (await client.GetFromJsonAsync<PagedResult<PurchaseInvoiceResponse>>(
+            $"/api/purchase-invoices?supplierId={supplierId}"))!;
+        Assert.Equal(0, invoices.Total);
+    }
+
+    [Fact]
     public async Task ReceivedInvoiceSupportsPartialAndFinalPayment()
     {
         using var client = _factory.CreateAuthenticatedClient();

@@ -21,7 +21,7 @@ public sealed class PurchaseHistoryController(ConstructionDbContext db) : Contro
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (page < 1 || pageSize is < 1 or > 100 ||
+        if (page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue ||
             supplierId is <= 0 || projectId is <= 0 ||
             siteId is <= 0 || materialId is <= 0 || warehouseId is <= 0 ||
             (warehouseId.HasValue && (siteId.HasValue || projectId.HasValue)) ||

@@ -21,7 +21,7 @@ public sealed class PurchaseReturnsController(
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (page < 1 || pageSize is < 1 or > 100 ||
+        if (page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue ||
             purchaseInvoiceId is <= 0 || siteId is <= 0 || warehouseId is <= 0 || (siteId.HasValue && warehouseId.HasValue))
             return BadRequest("Invalid filters or pagination.");
 

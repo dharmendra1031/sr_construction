@@ -23,7 +23,7 @@ public sealed class PurchaseInvoicesController(
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (page < 1 || pageSize is < 1 or > 100 ||
+        if (page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue ||
             supplierId is <= 0 || siteId is <= 0 || projectId is <= 0 || warehouseId is <= 0 ||
             (warehouseId.HasValue && (siteId.HasValue || projectId.HasValue)) ||
             (status is not null && status is not ("Draft" or "Received")))
@@ -73,7 +73,7 @@ public sealed class PurchaseInvoicesController(
     {
         if (request.InvoiceDate == default ||
             string.IsNullOrWhiteSpace(request.InvoiceNumber) ||
-            request.Lines is not { Count: >= 1 and <= 50 })
+            request.Lines is not { Count: >= 1 and <= 50 } || request.Lines.Any(x => x is null))
             return BadRequest("Invoice number, date and 1–50 lines are required.");
 
         var materialIds = request.Lines.Select(x => x.MaterialId).ToArray();
@@ -190,7 +190,8 @@ public sealed class PurchaseInvoicesController(
             return Conflict("This purchase invoice has already been received.");
         if (!invoice.Supplier.IsActive ||
             !(invoice.Site is { IsActive: true } && invoice.Site.Project.IsActive || invoice.Warehouse is { IsActive: true }) ||
-            invoice.Lines.Any(x => !x.Material.IsActive || x.Unit != x.Material.Unit))
+            invoice.Lines.Any(x => !x.Material.IsActive ||
+                !string.Equals(x.Unit, x.Material.Unit, StringComparison.OrdinalIgnoreCase)))
             return Conflict("Supplier, stock location and material units must be active and unchanged.");
 
         // Lock in consistent order to avoid deadlocks across overlapping receipts.
