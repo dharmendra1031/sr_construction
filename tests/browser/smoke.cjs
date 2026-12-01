@@ -144,7 +144,12 @@ async function run() {
     assert.equal(await page.locator("#activeProject option:checked").innerText(),projectName);
     await page.locator("#createButton").click();
     assert.equal(await page.locator('#recordForm [name="projectId"] option:checked').innerText(),projectName);
+    await page.locator('#recordDrawer.show').waitFor();
     await page.locator('#recordForm [name="code"]').fill("E2E-SITE");
+    await page.locator('#recordForm [name="code"]').press("Enter");
+    assert.equal(await page.locator("#field_site").evaluate(el=>el===document.activeElement),true);
+    await page.locator("#field_site").press("ArrowUp");
+    assert.equal(await page.locator("#field_code").evaluate(el=>el===document.activeElement),true);
     await page.locator('#recordForm [name="site"]').fill("Browser Site");
     await page.locator('#recordForm [name="location"]').fill("Kanpur");
     await page.locator('#recordForm [name="supervisor"]').fill("Site Lead");
@@ -154,6 +159,33 @@ async function run() {
     await page.locator("#results tbody tr").filter({ hasText: "Browser Site" })
       .locator("button[data-record]").click();
     await page.locator("#detailModalBody").getByText("Project: " + projectName).waitFor();
+    // Editing retains project and code, and persists site-specific fields.
+    await page.locator("#editRecord").click();
+    await page.locator("#recordDrawer.show").waitFor();
+    assert.equal(await page.locator("#field_projectId option:checked").innerText(),projectName);
+    assert.equal(await page.locator("#field_code").inputValue(),"E2E-SITE");
+    await page.locator("#field_supervisor").fill("Updated Site Lead");
+    await page.locator("#field_stage").fill("Structure");
+    await page.locator('#recordForm button[type="submit"]').click();
+    const siteRow=page.locator("#results tbody tr").filter({hasText:"Browser Site"});
+    await siteRow.getByText("Updated Site Lead",{exact:true}).waitFor();
+    await siteRow.getByText("Structure",{exact:true}).waitFor();
+
+    // Duplicate site codes are scoped to the project and do not lose the entered form.
+    await page.locator("#createButton").click();
+    await page.locator("#field_code").fill("e2e-site");
+    await page.locator("#field_site").fill("Duplicate site");
+    await page.locator("#field_location").fill("Kanpur");
+    await page.locator("#field_supervisor").fill("Tester");
+    await page.locator("#field_stage").fill("Foundation");
+    await page.locator('#recordForm button[type="submit"]').click();
+    await page.locator("#recordFormError").getByText("Site code already exists for this project.",{exact:true}).waitFor();
+    assert.equal(await page.locator("#field_code").getAttribute("aria-invalid"),"true");
+    assert.equal(await page.locator("#field_site").inputValue(),"Duplicate site");
+    page.once("dialog",dialog=>dialog.accept());
+    await page.locator('#recordDrawer [data-bs-dismiss="offcanvas"]').last().click();
+    await page.locator("#recordDrawer").waitFor({state:"hidden"});
+    await siteRow.locator("button[data-record]").click();
     // The construction-site detail carries its project and opens its own stock scope.
     await page.locator("#siteStockLink").click();
     await page.locator(".page-title").getByText("Location Stock", { exact: true }).waitFor();
@@ -223,6 +255,12 @@ async function run() {
     assert.equal(await page.locator("#openMenu").getAttribute("aria-expanded"), "false");
     assert.equal(await page.locator("#sidebar").evaluate(node => node.inert), true);
     assert.equal(await page.locator("#openMenu").evaluate(node => node===document.activeElement), true);
+    await page.locator("#createButton").click();
+    await page.locator("#recordDrawer.show").waitFor();
+    assert.equal(await page.locator("#recordDrawer .drawer-body").evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,
+      "Site form must not overflow horizontally at 390px");
+    await page.locator('#recordDrawer [data-bs-dismiss="offcanvas"]').last().click();
+    await page.locator("#recordDrawer").waitFor({state:"hidden"});
     await page.setViewportSize({ width: 1366, height: 900 });
     await page.waitForFunction(() => !document.querySelector("#sidebar").inert);
 

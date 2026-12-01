@@ -561,7 +561,15 @@ function details(r,s) {
       try {
         await api.setStatus(state.page,r.id,r.status!=="Active");
         modal.hide();toast("Status updated.");await refreshAfterSave(state.page);
-      } catch(error) {toast(error.message);button.disabled=false;}
+      } catch(error) {
+        if(state.page==="sites"){
+          const body=document.getElementById("detailModalBody");
+          let note=body.querySelector("#siteStatusError");
+          if(!note){note=document.createElement("p");note.id="siteStatusError";note.className="alert alert-danger mt-3 mb-0";note.setAttribute("role","alert");body.append(note);}
+          note.textContent=error.message;
+        }else toast(error.message);
+        button.disabled=false;
+      }
     });
   }
   if(state.page==="projects"){
@@ -903,12 +911,13 @@ function showForm(s,row=null) {
   }[key];
   const labelsMap={projectId:"Project",min:"Minimum stock",budget:"Contract value (₹)",progress:"Progress (%)"};
   if(key==="items")labelsMap.name="Description (optional)";
+  if(key==="sites")Object.assign(labelsMap,{site:"Site / block name",location:"Site address",supervisor:"Site in-charge",stage:"Current work stage"});
   document.getElementById("recordDrawerGroup").textContent=s.title;
   document.getElementById("recordDrawerTitle").textContent=row?"Edit "+s.title:s.action;
   document.getElementById("recordFormFields").innerHTML=fields.map(name=>{
     if(name==="customerId")return `<div class="col-12"><label class="form-label" for="projectClientSearch">Find client by code or name</label><input class="form-control mb-2" id="projectClientSearch" type="search" autocomplete="off" placeholder="Search clients" aria-controls="field_customerId" disabled><label class="form-label" for="field_customerId">Client *</label><select class="form-select" id="field_customerId" name="customerId" required disabled><option value="">Loading clients…</option></select><p id="projectClientSearchStatus" class="form-text mb-0" role="status"></p></div>`;
     if(name==="phone")return `<div class="col-12"><label class="form-label" for="field_phone">Mobile number</label><input class="form-control" id="field_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9." aria-describedby="mobileFormat"><div id="mobileFormat" class="form-text">10-digit Indian mobile number.</div></div>`;
-    if(name==="projectId")return `<div class="col-12"><label class="form-label" for="field_projectId">Project</label><select class="form-select" id="field_projectId" name="projectId" required><option value="">Select a project</option>${state.projects.filter(p=>p.isActive||p.id===row?.projectId).map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div>`;
+    if(name==="projectId")return `<div class="col-12"><label class="form-label" for="field_projectId">Project *</label><select class="form-select" id="field_projectId" name="projectId" required><option value="">Select an active project</option>${state.projects.filter(p=>p.isActive).map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div>`;
     if(key==="items"&&["group","subgroup","categoryId","unitId"].includes(name)){
       const label={group:"Material group",subgroup:"Subgroup",categoryId:"Category",unitId:"Base unit"}[name];
       return `<div class="col-sm-6"><label class="form-label" for="field_${name}">${label}</label><select class="form-select" id="field_${name}" name="${name}" required disabled><option value="">Loading masters…</option></select></div>`;
@@ -917,7 +926,7 @@ function showForm(s,row=null) {
     const numeric=["budget","progress","rate","min"].includes(name);
     const required=!["contact","city"].includes(name) && !(key==="items" && name==="name") && !(key==="warehouses" && name==="supervisor");
     const max=name==="code"?30:name==="location"?200:["contact","manager","supervisor","stage"].includes(name)?120:name==="city"?100:150;
-    return `<div class="${numeric||key==="projects"?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${key==="projects"&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"></div>`;
+    return `<div class="${numeric||key==="projects"||(key==="sites"&&name!=="location")?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${["projects","sites"].includes(key)&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"${key==="sites"&&name==="stage"?' placeholder="e.g. Foundation, Structure, Finishing"':""}>${key==="sites"&&name==="code"?'<div class="form-text">Unique within the selected project.</div>':""}</div>`;
   }).join("");
   const form=document.getElementById("recordForm");form.reset();
   if(row)fields.forEach(name=>{
@@ -933,6 +942,13 @@ function showForm(s,row=null) {
   saveButton.disabled=key==="items"||key==="projects"||missingProject;
   if(missingProject)
     siteProject.insertAdjacentHTML("afterend",'<div class="form-text" id="siteProjectPrerequisite">No active project is available. <a href="#projects">Open Projects</a> and create or activate a project first.</div>');
+  if(key==="sites"&&row&&!state.projects.some(p=>p.id===row.projectId&&p.isActive)){
+    siteProject.value="";
+    const note=document.createElement("p");
+    note.className="form-text";
+    note.textContent="Current project: "+row.project+". It is not active. Saving requires an active project; existing stock and purchase restrictions still apply.";
+    siteProject.insertAdjacentElement("afterend",note);
+  }
   drawer.show();
   if(key==="projects"){
     const select=form.querySelector("#field_customerId");
@@ -1197,7 +1213,7 @@ function showFieldErrors(form,errors) {
   for(const [key,messages] of Object.entries(errors)){
     const raw=key.split(".").pop();
     if(!raw)continue;
-    const name=aliases[raw]||raw[0].toLowerCase()+raw.slice(1);
+    const name=(state.page==="sites"?{Name:"site",WorkStage:"stage"}[raw]:null)||aliases[raw]||raw[0].toLowerCase()+raw.slice(1);
     const field=form.elements.namedItem(name);
     if(!field?.classList)continue;
     field.setAttribute("aria-invalid","true");
@@ -2664,7 +2680,9 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
     await refreshAfterSave(page);
   } catch(error){
     errorBox.textContent=error.message;
-    showFieldErrors(form,error.validationErrors);
+    const validationErrors=page==="sites"&&error.status===409&&error.message==="Site code already exists for this project."
+      ? {Code:[error.message]} : error.validationErrors;
+    showFieldErrors(form,validationErrors);
     errorBox.focus();
   }
   finally{formSaving=false;controls.forEach(control=>{control.disabled=false;});button.disabled=false;if(page==="adjustment")document.getElementById("recordFormFields").onadjustmentvoucherrevalidate?.();if(page==="opening")document.getElementById("recordFormFields").onopeningvoucherrevalidate?.();if(page==="siteIssues")document.getElementById("recordFormFields").onissuevoucherrevalidate?.();if(state.returnInvoiceId)document.getElementById("recordFormFields").onreturnvoucherrevalidate?.();if(state.collectRaId)document.getElementById("recordFormFields").onreceiptvoucherrevalidate?.();if(state.paymentInvoiceId)document.getElementById("recordFormFields").onpaymentvoucherrevalidate?.();}
