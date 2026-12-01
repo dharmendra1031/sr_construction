@@ -11,6 +11,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SRConstruction.Api.Contracts;
+using SRConstruction.Api.Controllers;
 using SRConstruction.Api.Data;
 using SRConstruction.Api.Entities;
 using Xunit;
@@ -19,6 +20,108 @@ namespace SRConstruction.Api.Tests;
 
 public sealed class SqlServerIntegrationTests
 {
+    [Fact]
+    public async Task LegacyProjectReviewLinksClientsBeforeMandatoryMigration()
+    {
+        var configured = Environment.GetEnvironmentVariable("SR_SQL_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(configured))
+            return;
+
+        var connection = new SqlConnectionStringBuilder(configured)
+        {
+            InitialCatalog = "SRLegacyProjectReview_" + Guid.NewGuid().ToString("N")
+        }.ConnectionString;
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Testing");
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Auth:SigningKey"] = "SRConstructionSQLIntegrationSecretKeyForTestingOnly2026",
+                    ["ConnectionStrings:DefaultConnection"] = connection
+                }));
+        });
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ConstructionDbContext>();
+        try
+        {
+            await db.Database.MigrateAsync("20261201000100_LinkProjectCustomer");
+            await db.Database.ExecuteSqlRawAsync("""
+                INSERT dbo.Projects (Code, Name, ClientName, Location, ManagerName, ContractValue, ProgressPercentage, IsActive)
+                VALUES ('LEGACY', 'Legacy project', 'Previous client', 'Kanpur', 'Manager', 0, 0, 1)
+                """);
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+            const string email = "legacyreview@srconstruction.test";
+            const string password = "LegacyReviewTest#42";
+            var created = await users.CreateAsync(new AppUser
+            {
+                UserName = email, Email = email, FullName = "Test administrator", Role = UserRoles.Admin
+            }, password);
+            Assert.True(created.Succeeded);
+            var login = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest { Email = email, Password = password });
+            login.EnsureSuccessStatusCode();
+            var session = await login.Content.ReadFromJsonAsync<LoginResponse>();
+            Assert.NotNull(session);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+
+            const string path = "/api/projects/legacy-clients";
+            var review = await client.GetFromJsonAsync<LegacyProjectClientsController.LegacyClientReview>(path);
+            Assert.NotNull(review);
+            Assert.True(review.UpgradePending);
+            var project = Assert.Single(review.Projects);
+            Assert.Equal("Previous client", project.LegacyClientName);
+            var site = new Site
+            {
+                ProjectId = project.Id, Code = "LEGACY-SITE", Name = "Existing site",
+                Location = "Kanpur", SupervisorName = "Supervisor", WorkStage = "Active"
+            };
+            db.Sites.Add(site);
+            await db.SaveChangesAsync();
+
+            var create = await client.PostAsJsonAsync("/api/customers", new CustomerRequest { Code = "CLIENT", Name = "Confirmed client" });
+            create.EnsureSuccessStatusCode();
+            var customer = await create.Content.ReadFromJsonAsync<CustomerResponse>();
+            Assert.NotNull(customer);
+            var wrongCreate = await client.PostAsJsonAsync("/api/customers", new CustomerRequest { Code = "OTHER", Name = "Other client" });
+            wrongCreate.EnsureSuccessStatusCode();
+            var other = await wrongCreate.Content.ReadFromJsonAsync<CustomerResponse>();
+            Assert.NotNull(other);
+            var date = new DateOnly(2026, 12, 1);
+            var bill = new RaBill
+            {
+                ProjectId = project.Id, BillNumber = "LEGACY-RA", BillDate = date,
+                PeriodStart = date, PeriodEnd = date, CreatedByUserId = await users.Users.Select(u => u.Id).SingleAsync(),
+                Issue = new RaBillIssue { CustomerId = customer.Id, CustomerName = customer.Name, Amount = 100 }
+            };
+            bill.Issue.IssuedByUserId = bill.CreatedByUserId;
+            db.RaBills.Add(bill);
+            await db.SaveChangesAsync();
+            review = await client.GetFromJsonAsync<LegacyProjectClientsController.LegacyClientReview>(path);
+            Assert.Equal(customer.Id, Assert.Single(review!.Projects).BillingCustomerId);
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync($"{path}/{project.Id}",
+                new LegacyProjectClientsController.LinkRequest(other.Id))).StatusCode);
+            var request = new LegacyProjectClientsController.LinkRequest(customer.Id);
+            Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"{path}/{project.Id}", request)).StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync($"{path}/{project.Id}", request)).StatusCode);
+            Assert.Empty((await client.GetFromJsonAsync<LegacyProjectClientsController.LegacyClientReview>(path))!.Projects);
+
+            await db.Database.MigrateAsync();
+            var migrated = await db.Projects.AsNoTracking().SingleAsync();
+            Assert.Equal(project.Id, migrated.Id);
+            Assert.Equal(customer.Id, migrated.CustomerId);
+            var retainedSite = await db.Sites.AsNoTracking().SingleAsync();
+            Assert.Equal(site.Id, retainedSite.Id);
+            Assert.Equal(project.Id, retainedSite.ProjectId);
+            Assert.Equal(customer.Id, await db.RaBillIssues.Select(issue => issue.CustomerId).SingleAsync());
+            Assert.False((await client.GetFromJsonAsync<LegacyProjectClientsController.LegacyClientReview>(path))!.UpgradePending);
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync();
+        }
+    }
+
     [Fact]
     public async Task RealSqlServer_EnforcesReceiptReturnPaymentAndConcurrentStockIssues()
     {

@@ -15,6 +15,20 @@ public sealed class ProjectClientLinkApiTests : IClassFixture<ConstructionApiFac
     }
 
     [Fact]
+    public async Task LegacyClientReviewRequiresAdministratorAndIsEmptyOnUpgradedSchema()
+    {
+        using var factory = new ConstructionApiFactory();
+        factory.Initialize();
+        using var accountant = factory.CreateAuthenticatedClient("Accountant");
+        using var admin = factory.CreateAuthenticatedClient();
+        const string route = "/api/projects/legacy-clients";
+        Assert.Equal(HttpStatusCode.Forbidden, (await accountant.GetAsync(route)).StatusCode);
+        var response = await admin.GetAsync(route);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("{\"upgradePending\":false,\"projects\":[]}", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task LinkedClientIsReusedAndWrongBillingClientIsRejected()
     {
         var suffix = Guid.NewGuid().ToString("N")[..12];

@@ -208,6 +208,12 @@
         method: "POST"
       });
     },
+    listLegacyProjectClients() {
+      return request(routes.projects + "/legacy-clients");
+    },
+    linkLegacyProjectClient(id, customerId) {
+      return request(routes.projects + "/legacy-clients/" + id, { method: "PUT", body: { customerId } });
+    },
     projectClosingCheck(id) {
       return request(routes.projects + "/" + id + "/closing-check");
     },

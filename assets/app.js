@@ -152,6 +152,13 @@ function list() {
     : "";
   content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar">${filters}${transactionStatus}${outstandingFilter}${stockFilters}${historyView}${ledgerFilter}${accountFilter}${dateFilters}<div class="toolbar-spacer"></div><button type="button" class="btn btn-sm btn-outline-secondary" id="resetFilters">Clear filters</button></div><div id="results"></div></section>`;
   renderSectionTabs();
+  if(state.page==="projects" && state.user?.role==="Admin"){
+    const panel=document.createElement("section");
+    panel.className="panel p-3 mb-3";
+    panel.hidden=true;
+    content.querySelector("#results").closest("section").before(panel);
+    showLegacyProjectClients(panel);
+  }
   document.getElementById("resetFilters").addEventListener("click",clearListFilters);
   document.getElementById("purchaseHistoryView")?.addEventListener("change",event=>{
     state.historyMode=event.target.value;state.current=1;
@@ -788,6 +795,87 @@ async function showProjectClosingReview(project,button){
   }catch(error){if(current())panel.textContent=error.message;}
   finally{if(current())button.disabled=false;}
 }
+async function showLegacyProjectClients(panel){
+  try {
+    const {upgradePending,projects}=await api.listLegacyProjectClients();
+    if(!panel.isConnected || !upgradePending)return;
+    panel.hidden=false;
+    const projectTable=content.querySelector("#results").closest("section");
+    projectTable.hidden=true;
+    const createButton=content.querySelector("#createButton");
+    if(createButton)createButton.hidden=true;
+    panel.innerHTML='<h2 class="h5">Resolve unlinked projects</h2><p role="status" class="mb-2"></p>';
+    panel.querySelector('[role="status"]').textContent=projects.length
+      ? projects.length+" pending"
+      : "0 pending. The remaining database migrations can now run.";
+    if(!projects.length)return;
+    const customers=await loadActiveOptions("customers");
+    for(const project of projects){
+      const form=document.createElement("form");
+      form.className="border-top py-3";
+      form.innerHTML='<h3 class="h6"></h3><p class="mb-2"></p><div class="d-flex flex-wrap gap-2 align-items-end"></div><div role="alert" class="text-danger small mt-1"></div>';
+      form.querySelector("h3").textContent=project.code+" · "+project.name;
+      form.querySelector("p").textContent="Previous client: "+(project.legacyClientName||"Not recorded");
+      panel.append(form);
+      const fields=form.querySelector(".d-flex");
+      const errorBox=form.querySelector('[role="alert"]');
+      if(project.billingCustomerCount>1){
+        errorBox.textContent="Issued RA bills have different billing customers. Review those records before linking this project.";
+        continue;
+      }
+      if(project.billingCustomerId){
+        fields.innerHTML='<p class="mb-0 me-2"></p>';
+        fields.firstElementChild.textContent="Issued RA bill customer: "+project.billingCustomerName;
+      }else{
+        fields.innerHTML='<label>Customer<select class="form-select" name="customerId" required><option value="">Select a customer</option></select></label><button type="button" class="btn btn-outline-secondary">New customer</button>';
+        const select=form.elements.customerId;
+        customers.forEach(customer=>select.add(new Option(customer.code+" · "+customer.name,customer.id)));
+        fields.querySelector("button").addEventListener("click",event=>{
+          const creating=select.required;
+          select.required=!creating;
+          select.disabled=creating;
+          select.closest("label").hidden=creating;
+          form.querySelectorAll("[data-new-customer]").forEach(field=>{
+            field.hidden=!creating;
+            field.firstElementChild.disabled=!creating;
+          });
+          event.currentTarget.textContent=creating?"Use existing customer":"New customer";
+        });
+        fields.insertAdjacentHTML("beforeend",'<label data-new-customer hidden>Customer code<input name="code" class="form-control" maxlength="30" required disabled></label><label data-new-customer hidden>Customer name<input name="name" class="form-control" maxlength="150" required disabled></label><label data-new-customer hidden>Mobile number (optional)<input name="phone" class="form-control" type="tel" inputmode="tel" pattern="[6-9][0-9]{9}" maxlength="10" disabled></label>');
+        form.elements.name.value=project.legacyClientName;
+      }
+      fields.insertAdjacentHTML("beforeend",'<button type="submit" class="btn btn-primary">Confirm client link</button>');
+      form.addEventListener("submit",async event=>{
+        event.preventDefault();
+        const button=event.submitter;
+        button.disabled=true;
+        errorBox.textContent="";
+        try{
+          let customerId=project.billingCustomerId||Number(form.elements.customerId.value);
+          if(!customerId){
+            const select=form.elements.customerId;
+            const customer=await api.save("customers",{
+              code:form.elements.code.value.trim(),name:form.elements.name.value.trim(),
+              phone:form.elements.phone.value.trim()
+            });
+            customerId=customer.id;
+            select.add(new Option(customer.code+" · "+customer.name,customerId));
+            select.value=customerId;
+            fields.querySelector('button[type="button"]').click();
+          }
+          await api.linkLegacyProjectClient(project.id,customerId);
+          await showLegacyProjectClients(panel);
+        }catch(error){errorBox.textContent=error.message;}
+        finally{button.disabled=false;}
+      });
+    }
+  }catch(error){
+    if(!panel.isConnected)return;
+    panel.hidden=false;
+    panel.textContent="Unable to load the project client review. "+error.message;
+  }
+}
+
 function setSaveLabel(label){
   document.querySelector('#recordForm button[type="submit"]').textContent=label;
 }

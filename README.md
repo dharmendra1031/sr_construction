@@ -70,6 +70,13 @@ dotnet run --project backend/SRConstruction.Api
 
 API: `http://localhost:5055/api/health`. Example requests are in `backend/SRConstruction.Api/SRConstruction.Api.http`.
 
+For an existing database with unlinked projects, back it up and migrate through
+`20261201000100_LinkProjectCustomer` first. Start the API and frontend against that
+database, sign in as an administrator, and open **Projects → Resolve unlinked projects**.
+Review the previous client and any issued RA bill customer, then confirm each project link.
+At zero pending projects, run `dotnet ef database update --project backend/SRConstruction.Api`
+against the same database to finish the upgrade.
+
 To run the automated API tests:
 
 ```powershell
