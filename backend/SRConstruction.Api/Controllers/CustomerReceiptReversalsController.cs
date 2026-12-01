@@ -72,6 +72,8 @@ public sealed class CustomerReceiptReversalsController(
         await posting.LockAsync($"SRMoney:{original.MoneyAccountId}", cancellationToken);
         var receipts = await db.CustomerReceipts.Include(x => x.Reversal).Include(x => x.Issue)
             .Where(x => x.Id == receiptId || x.VoucherId == receiptId).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        if (await ProjectFinancialLock.AnyBillClosedAsync(db, receipts.Select(x => x.Issue.RaBillId), cancellationToken))
+            return Conflict(ProjectFinancialLock.Message);
         if (receipts.Count == 0) return NotFound();
         if (receipts.Any(x => x.Reversal is not null)) return Conflict("Customer receipt is already reversed.");
         if (receipts.Any(x => x.MoneyAccountId != original.MoneyAccountId || request.ReversalDate < x.ReceiptDate))

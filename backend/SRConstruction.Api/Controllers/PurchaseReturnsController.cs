@@ -146,6 +146,8 @@ public sealed class PurchaseReturnsController(
             .AsSplitQuery().FirstOrDefaultAsync(x => x.Id == invoiceId, cancellationToken);
         if (invoice is null || invoice.Receipt is null)
             return (Conflict("Only received purchase invoices may be returned."), null, false);
+        if (await ProjectFinancialLock.AnyPurchaseClosedAsync(db, [invoiceId], cancellationToken))
+            return (Conflict(ProjectFinancialLock.Message), null, false);
         if (requested.Any(x => !invoice.Lines.Any(line => line.Id == x.PurchaseInvoiceLineId)))
             return (BadRequest("All return lines must belong to the selected invoice."), null, false);
         var selected = requested.Select(x => (Request: x, Line: invoice.Lines.Single(line => line.Id == x.PurchaseInvoiceLineId))).ToList();

@@ -85,6 +85,8 @@ public sealed class SalesCreditNotesController(
                 cancellationToken);
         if (issue is null)
             return Conflict("An RA bill must be issued before credit can be recorded.");
+        if (issue.RaBill.Project.FinanciallyClosedUtc.HasValue)
+            return Conflict(ProjectFinancialLock.Message);
         if (request.CreditDate < issue.RaBill.BillDate)
             return Conflict("Credit date cannot precede the original RA invoice date.");
 

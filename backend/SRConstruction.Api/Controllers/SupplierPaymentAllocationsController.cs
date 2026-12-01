@@ -72,6 +72,8 @@ public sealed class SupplierPaymentAllocationsController(
             .Include(x => x.Invoice).ThenInclude(x => x.Supplier).Where(x => ids.Contains(x.Id))
             .OrderBy(x => x.Id).ToListAsync(cancellationToken);
         if (payments.Count != ids.Count || payments.Count == 0) return BadRequest("Purchase payment does not exist.");
+        if (await ProjectFinancialLock.AnyPurchaseClosedAsync(db, payments.Select(x => x.PurchaseInvoiceId), cancellationToken))
+            return Conflict(ProjectFinancialLock.Message);
         if (payments.Any(x => x.Reversal != null || x.Allocation != null)) return Conflict("Payment voucher is already allocated or reversed.");
         var account = await db.MoneyAccounts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == request.MoneyAccountId, cancellationToken);
         if (account is null) return BadRequest("Money account does not exist.");

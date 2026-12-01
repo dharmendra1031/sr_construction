@@ -133,6 +133,8 @@ public sealed class CustomerReceiptsController(
         var issues = await db.RaBillIssues.Include(x => x.RaBill).Include(x => x.CreditNotes)
             .Include(x => x.Receipts).ThenInclude(x => x.Reversal).AsSplitQuery()
             .Where(x => ids.Contains(x.RaBillId)).ToListAsync(cancellationToken);
+        if (await ProjectFinancialLock.AnyBillClosedAsync(db, ids, cancellationToken))
+            return (Conflict(ProjectFinancialLock.Message), null);
         if (issues.Count != ids.Length) return (Conflict("Only issued RA bills can receive payments."), null);
         if (issues.Select(x => x.CustomerId).Distinct().Count() != 1)
             return (Conflict("All bills must belong to the same customer."), null);

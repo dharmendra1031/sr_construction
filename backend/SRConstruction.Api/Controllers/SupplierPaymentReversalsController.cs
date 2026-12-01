@@ -74,6 +74,8 @@ public sealed class SupplierPaymentReversalsController(
         var payments = await db.PurchasePayments.Include(x => x.Reversal).Include(x => x.Allocation)
             .Where(x => ids.Contains(x.Id)).OrderBy(x => x.Id).ToListAsync(cancellationToken);
         if (payments.Count != ids.Length || payments.Count == 0) return NotFound();
+        if (await ProjectFinancialLock.AnyPurchaseClosedAsync(db, payments.Select(x => x.PurchaseInvoiceId), cancellationToken))
+            return Conflict(ProjectFinancialLock.Message);
         if (payments.Any(x => x.Reversal != null)) return Conflict("Supplier payment is already reversed.");
         if (payments.Any(x => request.ReversalDate < x.PaymentDate)) return Conflict("Reversal date cannot precede the payment date.");
         var accounts = payments.Where(x => x.Allocation != null).Select(x => x.Allocation!.MoneyAccountId).Distinct().OrderBy(x => x).ToArray();

@@ -145,6 +145,8 @@ public sealed class PurchasePaymentsController(
             .Include(x => x.Withholding).AsSplitQuery().Where(x => ids.Contains(x.Id)).ToListAsync(cancellationToken);
         if (invoices.Count != ids.Length || invoices.Any(x => x.SupplierId != supplierId || x.Receipt == null))
             return (Conflict("Receive all invoices before recording payment; select only one supplier."), null);
+        if (await ProjectFinancialLock.AnyPurchaseClosedAsync(db, ids, cancellationToken))
+            return (Conflict(ProjectFinancialLock.Message), null);
         // Preserve historical invoice-local references for old single payments, but never reuse a grouped reference.
         var referenceExists = await db.PurchasePayments.AnyAsync(x => x.Invoice.SupplierId == supplierId &&
             x.Reference == reference && (voucher || x.VoucherId != null || ids.Contains(x.PurchaseInvoiceId)), cancellationToken);
