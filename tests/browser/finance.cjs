@@ -1370,6 +1370,44 @@ async function main() {
     assert.equal((await request("/api/money-accounts/"+voucherBank.id)).balance,1000);
     for(const inv of voucherInvoices)assert.equal((await request("/api/purchase-invoices/"+inv.id)).outstanding,1000);
 
+    // Real UI lifecycle: complete, close, review audit, reopen without restarting operations.
+    const closeCode="CLOSE-"+runId;
+    const closureResponse=await post("/api/projects",{
+      code:closeCode,name:"Closing acceptance "+runId,customerId:customer.id,
+      location:"Kanpur",managerName:"Finance Tester",contractValue:0,progressPercentage:100
+    });
+    assert.equal(closureResponse.status(),201);
+    const closingProject=await closureResponse.json();
+    await open(page,"projects","Projects");
+    await detail(page,closeCode);
+    await page.locator("#reviewProjectClosing").click();
+    await page.locator("#projectClosingReview").getByText("Closing blocked",{exact:true}).waitFor();
+    assert.equal(await page.locator("#confirmProjectFinancialStatus").count(),0);
+    await page.locator("#statusRecord").click();
+    await page.locator("#detailModal").waitFor({state:"hidden"});
+    assert.equal((await request("/api/projects/"+closingProject.id)).isActive,false);
+    await detail(page,closeCode);
+    await page.locator("#reviewProjectClosing").click();
+    await page.locator("#projectClosingReview").getByText("Ready to close",{exact:true}).waitFor();
+    await page.locator("#projectClosingReason").fill("Final accounts verified");
+    await page.locator("#confirmProjectFinancialStatus").click();
+    await page.locator("#detailModal").waitFor({state:"hidden"});
+    assert.ok((await request("/api/projects/"+closingProject.id)).financiallyClosedUtc);
+    await page.locator("#statusFilter").selectOption("Closed");
+    await detail(page,closeCode);
+    assert.equal(await page.locator("#statusRecord").count(),0);
+    await page.locator("#reviewProjectClosing").click();
+    await page.locator("#projectClosingReview").getByText("Final accounts verified",{exact:true}).waitFor();
+    await page.locator("#projectClosingReason").fill("Recheck final accounts");
+    await page.locator("#confirmProjectFinancialStatus").click();
+    await page.locator("#detailModal").waitFor({state:"hidden"});
+    const reopened=await request("/api/projects/"+closingProject.id);
+    assert.equal(reopened.financiallyClosedUtc,null);
+    assert.equal(reopened.isActive,false);
+    const closureHistory=await request("/api/projects/"+closingProject.id+"/financial-history");
+    assert.deepEqual(closureHistory.map(x=>x.action),["Reopened","Closed"]);
+    await page.locator("#statusFilter").selectOption("");
+
     // Revoked session during an open draft must dismiss modal backdrops and explain the loss.
     await open(page, "projects", "Projects");
     await page.locator("#createButton").click();

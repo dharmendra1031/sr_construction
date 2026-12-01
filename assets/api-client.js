@@ -208,6 +208,16 @@
         method: "POST"
       });
     },
+    projectClosingCheck(id) {
+      return request(routes.projects + "/" + id + "/closing-check");
+    },
+    projectFinancialHistory(id) {
+      return request(routes.projects + "/" + id + "/financial-history");
+    },
+    changeProjectFinancialStatus(id, close, reason) {
+      return request(routes.projects + "/" + id + (close ? "/financial-close" : "/financial-reopen"),
+        { method: "POST", body: { reason } });
+    },
     setStatus(screen, id, isActive) {
       return request(routes[screen] + "/" + id + "/status", {
         method: "PATCH", body: { isActive }

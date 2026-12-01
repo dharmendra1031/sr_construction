@@ -131,7 +131,7 @@ function list() {
     ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="purchase"?"Invoice no. or supplier":["sales","salesHistory"].includes(state.page)?"RA bill no. or project or customer":state.page==="purchaseHistory"?"Invoice, supplier or material":state.page==="salesReturns"?"Credit or RA bill":state.page==="outstanding"?"Party name or code":state.page==="purchasePayments"?"Supplier, invoice or payment reference":state.page==="customerReceipts"?"Customer, bill or receipt reference":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="purchase"?"Draft and received invoices":state.page==="sales"?"Draft and issued RA bills":state.page==="salesHistory"?"Issued RA bills; credits and receipts adjust outstanding":state.page==="purchaseHistory"?(state.historyMode==="invoice"?"Matching invoices · full invoice values":"Received material lines · returns netted"):state.page==="salesReturns"?"Credits reduce the bill amount due":state.page==="outstanding"?"Amounts to receive and pay":state.page==="purchasePayments"?"Account pending = Cash/Bank balance not yet updated":state.page==="customerReceipts"?"Recorded customer receipts":"Received invoices less recorded payments"}</span>`
     : report
     ? `<span class="text-secondary small">${({materialTransfers:"Dispatch and receipt register · transit is not available stock",opening:"Posted opening vouchers · one opening per location and material",valuation:"Current stock after movements; weighted-average cost includes opening stock, purchases and returns",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",customerLedger:"Customer: "+state.ledgerCustomerName+" · bills less credits and collected receipts",supplierLedger:"Supplier: "+state.ledgerSupplierName+" · received purchases, returns and recorded payments",dayBook:"Recorded Cash/Bank movements only",purchasePayments:"Account pending = Cash/Bank balance not yet updated",moneyTransfers:"Transfers between your own accounts",customerReceipts:"Receipts and audited reversals · no bank refund is initiated",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
-    : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="${state.page==="projects"?"Completed":"Inactive"}" ${["Inactive","Completed"].includes(state.status)?"selected":""}>${state.page==="projects"?"Completed":"Inactive"}</option></select>`;
+    : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="${state.page==="projects"?"Completed":"Inactive"}" ${["Inactive","Completed"].includes(state.status)?"selected":""}>${state.page==="projects"?"Completed":"Inactive"}</option>${state.page==="projects"?'<option value="Closed"'+(state.status==="Closed"?' selected':'')+'>Closed</option>':""}</select>`;
   const transactionStatuses={materialTransfers:[["Pending","In transit / partial"],["Closed","Received / resolved"]],purchase:[["Draft","Awaiting materials"],["Received","Received"]],sales:[["Draft","Draft"],["Issued","Issued"]],purchasePayments:[["Unallocated","Account pending"],["Funded","Account updated"],["Reversed","Reversed"]]};
   const transactionStatus=transactionStatuses[state.page]
     ? '<label class="small text-secondary">Status <select class="form-select form-select-sm" id="statusFilter"><option value="">All statuses</option>'+transactionStatuses[state.page].map(([id,label])=>'<option value="'+id+'"'+(state.status===id?' selected':'')+'>'+label+'</option>').join("")+'</select></label>' : "";
@@ -545,9 +545,9 @@ function details(r,s) {
     });
   }
   if(["projects","sites","warehouses","items","suppliers","customers"].includes(state.page) && canEdit(state.page)){
-    const projectMaster=state.page==="projects", completed=projectMaster&&r.status==="Completed";
-    if(!completed)footer.insertAdjacentHTML("beforeend",'<button type="button" class="btn btn-outline-primary master-action" id="editRecord">Edit</button>');
-    if(!completed||state.user?.role==="Admin")footer.insertAdjacentHTML("beforeend",`<button type="button" class="btn btn-outline-secondary master-action" id="statusRecord">${projectMaster?(completed?"Reopen project":"Complete project"):(r.status==="Active"?"Deactivate":"Activate")}</button>`);
+    const projectMaster=state.page==="projects", completed=projectMaster&&r.status==="Completed", closed=projectMaster&&r.status==="Closed";
+    if(!completed&&!closed)footer.insertAdjacentHTML("beforeend",'<button type="button" class="btn btn-outline-primary master-action" id="editRecord">Edit</button>');
+    if(!closed&&(!completed||state.user?.role==="Admin"))footer.insertAdjacentHTML("beforeend",`<button type="button" class="btn btn-outline-secondary master-action" id="statusRecord">${projectMaster?(completed?"Reopen project":"Complete project"):(r.status==="Active"?"Deactivate":"Activate")}</button>`);
     footer.querySelector("#editRecord")?.addEventListener("click",()=>{afterDetailsClose(()=>showForm(s,r));});
     footer.querySelector("#statusRecord")?.addEventListener("click",async()=>{
       const button=footer.querySelector("#statusRecord");button.disabled=true;
@@ -556,6 +556,13 @@ function details(r,s) {
         modal.hide();toast("Status updated.");await refreshAfterSave(state.page);
       } catch(error) {toast(error.message);button.disabled=false;}
     });
+  }
+  if(state.page==="projects"&&state.user?.role==="Admin"){
+    const button=document.createElement("button");
+    button.type="button";button.id="reviewProjectClosing";button.className="btn btn-outline-primary master-action";
+    button.textContent="Closing review";
+    footer.appendChild(button);
+    button.addEventListener("click",()=>showProjectClosingReview(r,button));
   }
   if(["cash","bank"].includes(state.page) &&
      ["Admin","Accountant"].includes(state.user?.role)){
@@ -735,6 +742,51 @@ function details(r,s) {
     }
   }
   modal.show();
+}
+async function showProjectClosingReview(project,button){
+  const body=document.getElementById("detailModalBody");
+  const previous=body.querySelector("#projectClosingReview");if(previous)previous.remove();
+  const panel=document.createElement("section");panel.id="projectClosingReview";
+  panel.className="record-detail-section mt-3";
+  panel.setAttribute("aria-label","Financial closing review");
+  body.appendChild(panel);panel.textContent="Checking project settlement…";
+  const user=state.user;
+  const current=()=>panel.isConnected&&state.user===user&&state.page==="projects";
+  button.disabled=true;
+  try{
+    const [check,history]=await Promise.all([api.projectClosingCheck(project.id),api.projectFinancialHistory(project.id)]);
+    if(!current())return;
+    const closed=project.status==="Closed";
+    const rows=[
+      ["Operational completion",check.isOperationallyCompleted?"Completed":"Pending"],
+      ["Active sites",check.activeSiteCount],
+      ["Sites with stock / transit",check.siteStockOrTransitCount],
+      ["Pending purchase invoices",check.pendingPurchaseCount],
+      ["Pending RA bills",check.pendingRaBillCount],
+      ["Client outstanding",money.format(check.clientOutstanding)],
+      ["Supplier outstanding",money.format(check.supplierOutstanding)],
+      ["Pending payment funding",money.format(check.unfundedPaymentAmount)]
+    ];
+    panel.innerHTML='<h3 class="h6 mb-2">Financial closing review</h3>'+
+      '<p class="small fw-semibold">'+e(closed?"Financially closed":check.canClose?"Ready to close":"Closing blocked")+'</p>'+
+      (closed&&project.financiallyClosedUtc?'<p class="small">Closed: '+e(new Date(project.financiallyClosedUtc).toLocaleString("en-IN"))+'</p>':"")+
+      '<div class="table-responsive"><table class="table table-sm"><tbody>'+rows.map(([label,value])=>'<tr><th scope="row">'+e(label)+'</th><td class="text-end">'+e(value)+'</td></tr>').join("")+'</tbody></table></div>'+
+      (!closed&&check.blockers.length?'<ul class="small text-danger">'+check.blockers.map(x=>'<li>'+e(x)+'</li>').join("")+'</ul>':"")+
+      ((closed||check.canClose)?'<div class="mb-3"><label class="form-label" for="projectClosingReason">Reason</label><textarea id="projectClosingReason" class="form-control" rows="2" maxlength="200" required></textarea><button type="button" id="confirmProjectFinancialStatus" class="btn btn-primary mt-2">'+(closed?"Reopen financial settlement":"Financially close project")+'</button></div>':"")+
+      '<h3 class="h6">Financial audit history</h3>'+
+      (history.length?'<div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Action</th><th>Date / time</th><th>User ID</th><th>Reason</th></tr></thead><tbody>'+history.map(x=>'<tr><td>'+e(x.action)+'</td><td>'+e(new Date(x.performedUtc).toLocaleString("en-IN"))+'</td><td>'+e(x.performedByUserId)+'</td><td>'+e(x.reason)+'</td></tr>').join("")+'</tbody></table></div>':'<p class="small text-secondary">No financial closing events.</p>');
+    panel.querySelector("#confirmProjectFinancialStatus")?.addEventListener("click",async()=>{
+      const reason=panel.querySelector("#projectClosingReason"),action=panel.querySelector("#confirmProjectFinancialStatus");
+      if(!reason.value.trim()){reason.setCustomValidity("Enter a reason.");reason.reportValidity();return;}
+      reason.setCustomValidity("");action.disabled=true;button.disabled=true;
+      try{
+        await api.changeProjectFinancialStatus(project.id,!closed,reason.value.trim());
+        if(current()){modal.hide();toast(closed?"Financial settlement reopened.":"Project financially closed.");await refreshAfterSave("projects");}
+      }catch(error){if(current()){toast(error.message);action.disabled=false;button.disabled=false;}}
+    });
+    panel.querySelector("#projectClosingReason")?.addEventListener("input",event=>event.target.setCustomValidity(""));
+  }catch(error){if(current())panel.textContent=error.message;}
+  finally{if(current())button.disabled=false;}
 }
 function setSaveLabel(label){
   document.querySelector('#recordForm button[type="submit"]').textContent=label;
@@ -1093,7 +1145,7 @@ function listParams(page, pageNumber=state.current, pageSize=20) {
   if(state.query.trim())params.search=state.query.trim();
   if(state.status){
     if(page==="materialTransfers")params.pending=state.status==="Pending";
-    else if(["purchase","sales","purchasePayments"].includes(page))params.status=state.status;
+    else if(["projects","purchase","sales","purchasePayments"].includes(page))params.status=state.status;
     else params.active=state.status==="Active";
   }
   if(["purchaseHistory","salesHistory","dayBook"].includes(page)&&state.historyFrom)params.fromDate=state.historyFrom;
@@ -2164,7 +2216,7 @@ function showRaDraftForm() {
   state.issueRaId=null;
   state.creditRaId=null;
   state.collectRaId=null;
-  const projects=state.projects.filter(p=>!state.project || p.id===Number(state.project));
+  const projects=state.projects.filter(p=>!p.financiallyClosedUtc && (!state.project || p.id===Number(state.project)));
   setSaveLabel("Save RA draft");
   document.getElementById("recordDrawerGroup").textContent="RA Billing";
   document.getElementById("recordDrawerTitle").textContent="New RA measurement draft";
