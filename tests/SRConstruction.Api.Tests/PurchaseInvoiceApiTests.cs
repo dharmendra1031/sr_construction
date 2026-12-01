@@ -936,6 +936,148 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
         Assert.Equal(700m, Assert.Single(details.Items).NetAmount);
     }
 
+    [Theory]
+    [InlineData(300, 450)]
+    [InlineData(350, 350)]
+    public async Task FullInventoryLifecycle_ReconcilesQuantityValueAndSourceVouchers(int openingRate, int purchaseRate)
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (supplierId, siteId, materials) = await CreateMasters(client);
+        var materialId = materials[0];
+        var warehouseResponse = await client.PostAsJsonAsync("/api/warehouses", new WarehouseRequest
+        {
+            Code = "REC-" + Guid.NewGuid().ToString("N")[..12], Name = "Reconciliation store", Location = "Kanpur"
+        });
+        Assert.Equal(HttpStatusCode.Created, warehouseResponse.StatusCode);
+        var warehouse = (await warehouseResponse.Content.ReadFromJsonAsync<WarehouseResponse>())!;
+        async Task<T> Post<T>(string path, object request)
+        {
+            var result = await client.PostAsJsonAsync(path, request);
+            Assert.Equal(HttpStatusCode.Created, result.StatusCode);
+            return (await result.Content.ReadFromJsonAsync<T>())!;
+        }
+        async Task AssertInventory(decimal warehouseQty, decimal siteQty, decimal transitValue,
+            decimal warehouseValue, decimal siteValue)
+        {
+            var rows = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+                $"/api/stock/balances?materialId={materialId}"))!.Items;
+            Assert.Equal(warehouseQty, rows.Where(x => x.WarehouseId == warehouse.Id).Sum(x => x.Quantity));
+            Assert.Equal(siteQty, rows.Where(x => x.SiteId == siteId).Sum(x => x.Quantity));
+            Assert.Equal(warehouseQty + siteQty, rows.Sum(x => x.Quantity));
+            Assert.Equal(warehouseValue, rows.Where(x => x.WarehouseId == warehouse.Id).Sum(x => x.Value));
+            Assert.Equal(siteValue, rows.Where(x => x.SiteId == siteId).Sum(x => x.Value));
+            var company = (await client.GetFromJsonAsync<CompanyInventoryValueResponse>(
+                $"/api/stock/balances/company-value?materialId={materialId}"))!;
+            Assert.Equal(warehouseValue, company.WarehouseStockValue);
+            Assert.Equal(siteValue, company.SiteStockValue);
+            Assert.Equal(transitValue, company.InTransitValue);
+            Assert.Equal(warehouseValue + siteValue + transitValue, company.TotalInventoryValue);
+            Assert.Equal(transitValue == 0 ? 0 : 1, company.PendingTransferCount);
+            Assert.Equal(0m, company.ResolvedTransferLossValue);
+        }
+
+        var openingRequest = new OpeningStockVoucherRequest
+        {
+            WarehouseId = warehouse.Id, RequestId = Guid.NewGuid(),
+            Lines = [new() { MaterialId = materialId, Quantity = 100, UnitCost = openingRate }]
+        };
+        var opening = await Post<OpeningStockVoucherResponse>("/api/opening-stock/vouchers", openingRequest);
+        Assert.Equal(100m * openingRate, opening.Value);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/opening-stock/vouchers", openingRequest)).StatusCode);
+        await AssertInventory(100, 0, 0, 100m * openingRate, 0);
+
+        var draft = NewInvoice(supplierId, siteId, materials);
+        draft.SiteId = null;
+        draft.WarehouseId = warehouse.Id;
+        draft.Lines = [new() { MaterialId = materialId, Quantity = 50, UnitPrice = purchaseRate }];
+        var invoice = await Post<PurchaseInvoiceResponse>("/api/purchase-invoices", draft);
+        await AssertInventory(100, 0, 0, 100m * openingRate, 0);
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null)).StatusCode);
+        // Both datasets have a weighted average acquisition cost of 350.
+        await AssertInventory(150, 0, 0, 52500, 0);
+
+        var dispatchRequest = new MaterialTransferRequest
+        {
+            RequestId = Guid.NewGuid(), FromWarehouseId = warehouse.Id, ToSiteId = siteId,
+            MaterialId = materialId, Quantity = 40
+        };
+        var dispatch = await Post<MaterialTransferResponse>("/api/material-transfers", dispatchRequest);
+        Assert.Equal(14000m, dispatch.Value);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/material-transfers", dispatchRequest)).StatusCode);
+        await AssertInventory(110, 0, 14000, 38500, 0);
+        var receivePath = $"/api/material-transfers/{dispatch.Id}/receive";
+        var receive = new MaterialTransferReceiptRequest { RequestId = Guid.NewGuid(), Quantity = 30 };
+        var partialResponse = await client.PostAsJsonAsync(receivePath, receive);
+        partialResponse.EnsureSuccessStatusCode();
+        var partial = (await partialResponse.Content.ReadFromJsonAsync<MaterialTransferResponse>())!;
+        Assert.Equal(10m, partial.RemainingQuantity);
+        Assert.Equal(3500m, partial.RemainingValue);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(receivePath, receive)).StatusCode);
+        await AssertInventory(110, 30, 3500, 38500, 10500);
+        receive.RequestId = Guid.NewGuid();
+        receive.Quantity = 11;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(receivePath, receive)).StatusCode);
+        await AssertInventory(110, 30, 3500, 38500, 10500);
+        receive.Quantity = 10;
+        var finalResponse = await client.PostAsJsonAsync(receivePath, receive);
+        finalResponse.EnsureSuccessStatusCode();
+        var received = (await finalResponse.Content.ReadFromJsonAsync<MaterialTransferResponse>())!;
+        Assert.Equal(0m, received.RemainingQuantity);
+        Assert.Equal(40m, received.Events.Sum(x => x.Quantity));
+        Assert.Equal(14000m, received.Events.Sum(x => x.Value));
+        await AssertInventory(110, 40, 0, 38500, 14000);
+
+        var issue = new SiteMaterialIssueVoucherRequest
+        {
+            RequestId = Guid.NewGuid(), SiteId = siteId, WorkFront = "Foundation", IssuedTo = "Foreman",
+            Lines = [new() { MaterialId = materialId, Quantity = 15 },
+                new() { MaterialId = materials[1], Quantity = 1 }]
+        };
+        const string issuePath = "/api/site-material-issues/vouchers";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(issuePath, issue)).StatusCode);
+        await AssertInventory(110, 40, 0, 38500, 14000);
+        issue.Lines.RemoveAt(1);
+        var issued = await Post<SiteMaterialIssueVoucherResponse>(issuePath, issue);
+        Assert.Equal(5250m, issued.IssueCost);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(issuePath, issue)).StatusCode);
+        await AssertInventory(110, 25, 0, 38500, 8750);
+
+        var returnRequest = new PurchaseReturnVoucherRequest
+        {
+            RequestId = Guid.NewGuid(), PurchaseInvoiceId = invoice.Id, Reason = "Surplus",
+            Lines = [new() { PurchaseInvoiceLineId = Assert.Single(invoice.Lines).Id, Quantity = 10 }]
+        };
+        const string returnPath = "/api/purchase-returns/vouchers";
+        var returned = await Post<PurchaseReturnVoucherResponse>(returnPath, returnRequest);
+        Assert.Equal(10m * purchaseRate, returned.Amount);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(returnPath, returnRequest)).StatusCode);
+        // Stock uses the existing moving-average valuation after costed dispatch;
+        // supplier credit uses the original invoice price.
+        await AssertInventory(100, 25, 0, 35000, 8750);
+
+        var adjustment = new StockAdjustmentVoucherRequest
+        {
+            SiteId = siteId, RequestId = Guid.NewGuid(), Reason = "Physical shortage",
+            Lines = [new() { MaterialId = materialId, BookQuantity = 40, PhysicalQuantity = 20 }]
+        };
+        const string adjustmentPath = "/api/stock-adjustments/vouchers";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(adjustmentPath, adjustment)).StatusCode);
+        await AssertInventory(100, 25, 0, 35000, 8750);
+        adjustment.Lines[0].BookQuantity = 25;
+        var adjusted = await Post<StockAdjustmentVoucherResponse>(adjustmentPath, adjustment);
+        Assert.Equal(-5m, Assert.Single(adjusted.Lines).Difference);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(adjustmentPath, adjustment)).StatusCode);
+        await AssertInventory(100, 20, 0, 35000, 7000);
+
+        var sourceInvoice = (await client.GetFromJsonAsync<PurchaseInvoiceResponse>($"/api/purchase-invoices/{invoice.Id}"))!;
+        Assert.Equal(10m, Assert.Single(sourceInvoice.Lines).ReturnedQuantity);
+        Assert.Equal(40m * purchaseRate, sourceInvoice.Outstanding);
+        var ledger = (await client.GetFromJsonAsync<PagedResult<SupplierLedgerEntryResponse>>(
+            $"/api/supplier-ledger?supplierId={supplierId}"))!;
+        Assert.Equal(10m * purchaseRate, Assert.Single(ledger.Items.Where(x => x.Type == "Purchase Return")).Debit);
+    }
+
     private static PurchaseInvoiceDraftRequest NewInvoice(
         int supplierId, int siteId, int[] materials) => new()
     {
