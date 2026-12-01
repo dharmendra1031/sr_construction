@@ -72,6 +72,22 @@ async function run() {
     await page.locator("#recordDrawer").waitFor({ state: "visible" });
     await openPage(page, "projects", "Projects");
     await page.locator("#recordDrawer").waitFor({ state: "hidden" });
+    // Fresh database: missing master dependencies must provide an actionable route.
+    await openPage(page, "sites", "Construction Sites");
+    await page.locator("#createButton").click();
+    await page.locator("#siteProjectPrerequisite").getByRole("link", {name:"Open Projects"}).waitFor();
+    assert.equal(await page.locator('#recordForm button[type="submit"]').isDisabled(), true);
+    await page.locator("#siteProjectPrerequisite a").click();
+    await page.locator("#recordDrawer").waitFor({ state: "hidden" });
+    await page.locator(".page-title").getByText("Projects", {exact:true}).waitFor();
+    await page.locator("#createButton").click();
+    await page.locator("#projectClientPrerequisite").getByRole("link", {name:"Open Customer Management"}).waitFor();
+    assert.equal(await page.locator('#recordForm button[type="submit"]').isDisabled(), true);
+    assert.equal(await page.locator("#field_progress").inputValue(), "0");
+    await page.locator("#projectClientPrerequisite a").click();
+    await page.locator("#recordDrawer").waitFor({ state: "hidden" });
+    await page.locator(".page-title").getByText("Customer Management", {exact:true}).waitFor();
+
     const code = `E2E-${Date.now().toString(36).toUpperCase()}`;
     const projectName = "Browser Construction Project";
     await openPage(page,"customers","Customer Management");

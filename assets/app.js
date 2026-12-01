@@ -908,7 +908,7 @@ function showForm(s,row=null) {
     const column=s.columns.find(c=>c.key===name);
     const numeric=["budget","progress","rate","min"].includes(name);
     const required=!["contact","city"].includes(name) && !(key==="items" && name==="name") && !(key==="warehouses" && name==="supervisor");
-    const max=name==="code"?30:name==="location"?200:(name==="contact"||(key==="warehouses"&&name==="supervisor"))?120:name==="city"?100:150;
+    const max=name==="code"?30:name==="location"?200:["contact","manager","supervisor","stage"].includes(name)?120:name==="city"?100:150;
     return `<div class="${numeric?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"></div>`;
   }).join("");
   const form=document.getElementById("recordForm");form.reset();
@@ -917,9 +917,14 @@ function showForm(s,row=null) {
     if(element)element.value=row[name]??"";
   });
   else if(key==="items")form.elements.namedItem("min").value="0";
+  else if(key==="projects")form.elements.namedItem("progress").value="0";
   else if(key==="sites"&&state.project)form.elements.namedItem("projectId").value=state.project;
   const saveButton=form.querySelector('[type="submit"]');
-  saveButton.disabled=key==="items"||key==="projects";
+  const siteProject=form.querySelector("#field_projectId");
+  const missingProject=key==="sites" && siteProject.options.length===1;
+  saveButton.disabled=key==="items"||key==="projects"||missingProject;
+  if(missingProject)
+    siteProject.insertAdjacentHTML("afterend",'<div class="form-text" id="siteProjectPrerequisite">No active project is available. <a href="#projects">Open Projects</a> and create or activate a project first.</div>');
   drawer.show();
   if(key==="projects"){
     const select=form.querySelector("#field_customerId");
@@ -930,12 +935,12 @@ function showForm(s,row=null) {
       select.innerHTML='<option value="">Select existing client</option>'+options.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)}</option>`).join("");
       select.value=row?.customerId??"";
       select.disabled=false;saveButton.disabled=!options.length;
-      if(!options.length)select.insertAdjacentHTML("afterend",'<p class="form-text">Create a client in Customer Management first.</p>');
+      if(!options.length)select.insertAdjacentHTML("afterend",'<div class="form-text" id="projectClientPrerequisite">No active client is available. '+(canEdit("customers")?'<a href="#customers">Open Customer Management</a> and add or activate a client first.':'Ask an Admin or Accountant to add or activate a client in Customer Management.')+'</div>');
     }).catch(error=>{if(select.isConnected&&formRequestVersion===version)document.getElementById("recordFormError").textContent=error.message;});
   }
   if(key==="items"){
     const groupSelect=form.querySelector("#field_group");
-    window.SR_MATERIAL_MASTERS.prepareForm(form,row).catch(error=>{
+    window.SR_MATERIAL_MASTERS.prepareForm(form,row,["Admin","ProjectManager"].includes(state.user.role)).catch(error=>{
       if(form.querySelector("#field_group")!==groupSelect)return;
       document.getElementById("recordFormError").textContent=error.message;
       saveButton.disabled=true;

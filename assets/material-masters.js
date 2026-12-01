@@ -122,6 +122,11 @@
         (item.isActive || item.id === row?.parentId)) : [];
       if (parentLevel && !parents.length) {
         status("Create an active " + parentLevel.toLowerCase() + " first.", true);
+        const link = document.createElement("a");
+        link.href = parentLevel === "Group" ? "#materialGroups" : "#materialSubgroups";
+        link.textContent = "Open " + parentLevel.toLowerCase() + " master";
+        link.className = "ms-2";
+        panel.querySelector("#catalogNotice").append(link);
         return;
       }
       const parent = parentLevel ?
@@ -210,7 +215,7 @@
     }
   }
 
-  async function prepareForm(form, row) {
+  async function prepareForm(form, row, canManageCatalog = false) {
     const fields = form.querySelector("#recordFormFields");
     const originalGroup = fields.querySelector("#field_group");
     const submit = form.querySelector('[type="submit"]');
@@ -276,9 +281,22 @@
     if (row)
       fields.insertAdjacentHTML("beforeend",
         '<p class="small text-secondary mb-0">Base unit cannot be changed after stock has been posted. Unit selection does not convert quantities.</p>');
-    if (missing)
+    if (missing) {
+      const missingSteps = [];
+      const groups = activeClass("Group", null);
+      const subgroups = allClasses.filter(item => item.level === "Subgroup" && item.isActive &&
+        groups.some(group => group.id === item.parentId));
+      if (!groups.length) missingSteps.push(["materialGroups", "Group"]);
+      else if (!subgroups.length) missingSteps.push(["materialSubgroups", "Subgroup"]);
+      else if (!availableCategories) missingSteps.push(["materialCategories", "Category"]);
+      if (!allUnits.some(item => item.isActive)) missingSteps.push(["materialUnits", "Unit"]);
       fields.insertAdjacentHTML("beforeend",
-        '<p class="small text-danger mb-0">Create an active group, subgroup, category and unit from the Inventory sidebar first.</p>');
+        '<div class="col-12 small" id="materialPrerequisites"><p class="text-danger mb-1">Required material masters are missing.</p>' +
+        (canManageCatalog ? '<div class="d-flex flex-wrap gap-2">' + missingSteps.map(([page, label]) =>
+          '<a class="btn btn-sm btn-outline-primary" href="#' + page + '">Open ' + label + ' master</a>').join("") + '</div>' :
+          '<p class="mb-0">Ask an Admin or Project Manager to set up: ' +
+          missingSteps.map(([, label]) => escape(label)).join(", ") + '.</p>') + '</div>');
+    }
     submit.disabled = missing;
   }
 
