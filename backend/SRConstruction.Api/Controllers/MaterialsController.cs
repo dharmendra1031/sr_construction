@@ -71,6 +71,8 @@ public sealed class MaterialsController(ConstructionDbContext db, StockPostingSe
     public async Task<ActionResult<MaterialResponse>> Create(
         MaterialRequest request, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await stock.LockAsync("SRMaterialCatalog", cancellationToken);
         if (!ValidateText(request) || !await ValidateCatalogAsync(request, cancellationToken))
             return ValidationProblem(ModelState);
 
@@ -91,6 +93,7 @@ public sealed class MaterialsController(ConstructionDbContext db, StockPostingSe
             return Conflict("Material code already exists.");
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return CreatedAtAction(nameof(Get), new { id = material.Id }, Map(material));
     }
 
@@ -100,12 +103,18 @@ public sealed class MaterialsController(ConstructionDbContext db, StockPostingSe
         int id, MaterialRequest request, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await stock.LockAsync("SRMaterialCatalog", cancellationToken);
         if (!ValidateText(request) || !await ValidateCatalogAsync(request, cancellationToken))
             return ValidationProblem(ModelState);
 
         var material = await db.Materials.FindAsync([id], cancellationToken);
         if (material is null)
             return NotFound();
+
+        // Preserve existing managed mappings; unmapped legacy records remain supported.
+        if ((material.ClassificationId.HasValue || material.UnitId.HasValue) &&
+            (request.ClassificationId is null || request.UnitId is null))
+            return Conflict("Existing category and unit mappings cannot be removed.");
 
         var code = request.Code.Trim().ToUpperInvariant();
         if (await db.Materials.AnyAsync(x => x.Id != id && x.Code == code, cancellationToken))
@@ -142,9 +151,17 @@ public sealed class MaterialsController(ConstructionDbContext db, StockPostingSe
         int id, StatusRequest request, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await stock.LockAsync("SRMaterialCatalog", cancellationToken);
         var material = await db.Materials.FindAsync([id], cancellationToken);
         if (material is null)
             return NotFound();
+
+        if (request.IsActive && !material.IsActive && !await ValidateCatalogAsync(new MaterialRequest
+            {
+                Category = material.Category, Unit = material.Unit,
+                ClassificationId = material.ClassificationId, UnitId = material.UnitId
+            }, cancellationToken))
+            return Conflict("Activate the linked unit and category hierarchy before reactivating the material.");
 
         if (!request.IsActive && material.IsActive)
         {

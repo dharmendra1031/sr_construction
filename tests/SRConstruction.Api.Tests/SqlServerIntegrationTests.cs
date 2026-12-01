@@ -92,6 +92,30 @@ public sealed class SqlServerIntegrationTests
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", login.AccessToken);
 
+        var concurrentUnits = await Task.WhenAll(
+            client.PostAsJsonAsync("/api/material-catalog/units", new MaterialUnitRequest
+            {
+                Code = "SQL-CATALOG-U1", Name = "SQL Concurrent Unit", Symbol = "u", UnitType = "Count"
+            }),
+            client.PostAsJsonAsync("/api/material-catalog/units", new MaterialUnitRequest
+            {
+                Code = "SQL-CATALOG-U2", Name = "sql concurrent unit", Symbol = "u", UnitType = "Count"
+            }));
+        Assert.Single(concurrentUnits, x => x.StatusCode == HttpStatusCode.Created);
+        Assert.Single(concurrentUnits, x => x.StatusCode == HttpStatusCode.BadRequest);
+
+        var concurrentGroups = await Task.WhenAll(
+            client.PostAsJsonAsync("/api/material-catalog/classifications", new MaterialClassificationRequest
+            {
+                Code = "SQL-CATALOG-G1", Name = "SQL Concurrent Group", Level = "Group"
+            }),
+            client.PostAsJsonAsync("/api/material-catalog/classifications", new MaterialClassificationRequest
+            {
+                Code = "SQL-CATALOG-G2", Name = "sql concurrent group", Level = "Group"
+            }));
+        Assert.Single(concurrentGroups, x => x.StatusCode == HttpStatusCode.Created);
+        Assert.Single(concurrentGroups, x => x.StatusCode == HttpStatusCode.BadRequest);
+
         var mobileAttempts = await Task.WhenAll(
             client.PostAsJsonAsync("/api/customers", new CustomerRequest
             {

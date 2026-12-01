@@ -113,6 +113,61 @@ public sealed class MaterialCatalogApiTests : IClassFixture<ConstructionApiFacto
     }
 
     [Fact]
+    public async Task ManagedMaterial_CannotLoseMappingsOrReactivateWithInactiveMasters()
+    {
+        var group = await Classification("Group", null, Code("Civil"));
+        var subgroup = await Classification("Subgroup", group.Id, Code("Bind"));
+        var category = await Classification("Category", subgroup.Id, Code("Cement"));
+        var unitResponse = await _client.PostAsJsonAsync("/api/material-catalog/units",
+            new MaterialUnitRequest
+            {
+                Code = Code("BAG"), Name = Code("Bag"), Symbol = "bag", UnitType = "Count"
+            });
+        Assert.Equal(HttpStatusCode.Created, unitResponse.StatusCode);
+        var unit = (await unitResponse.Content.ReadFromJsonAsync<MaterialUnitResponse>())!;
+        var request = new MaterialRequest
+        {
+            Code = Code("MAT"), Name = "Mapped cement", Category = category.Name,
+            Unit = unit.Code, ClassificationId = category.Id, UnitId = unit.Id,
+            StandardRate = 350, ReorderLevel = 5
+        };
+        var created = await _client.PostAsJsonAsync("/api/materials", request);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var material = (await created.Content.ReadFromJsonAsync<MaterialResponse>())!;
+        request.ClassificationId = null;
+        request.UnitId = null;
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await _client.PutAsJsonAsync($"/api/materials/{material.Id}", request)).StatusCode);
+        var persisted = (await _client.GetFromJsonAsync<MaterialResponse>($"/api/materials/{material.Id}"))!;
+        Assert.Equal(category.Id, persisted.ClassificationId);
+        Assert.Equal(unit.Id, persisted.UnitId);
+
+        async Task<HttpStatusCode> Status(string path, bool active) =>
+            (await _client.PatchAsJsonAsync(path + "/status", new StatusRequest { IsActive = active })).StatusCode;
+
+        var materialPath = $"/api/materials/{material.Id}";
+        var unitPath = $"/api/material-catalog/units/{unit.Id}";
+        var categoryPath = $"/api/material-catalog/classifications/{category.Id}";
+        var subgroupPath = $"/api/material-catalog/classifications/{subgroup.Id}";
+        var groupPath = $"/api/material-catalog/classifications/{group.Id}";
+
+        Assert.Equal(HttpStatusCode.NoContent, await Status(materialPath, false));
+        Assert.Equal(HttpStatusCode.NoContent, await Status(unitPath, false));
+        Assert.Equal(HttpStatusCode.Conflict, await Status(materialPath, true));
+        Assert.Equal(HttpStatusCode.NoContent, await Status(unitPath, true));
+        Assert.Equal(HttpStatusCode.NoContent, await Status(categoryPath, false));
+        Assert.Equal(HttpStatusCode.NoContent, await Status(subgroupPath, false));
+        Assert.Equal(HttpStatusCode.NoContent, await Status(groupPath, false));
+        Assert.Equal(HttpStatusCode.Conflict, await Status(materialPath, true));
+        Assert.False((await _client.GetFromJsonAsync<MaterialResponse>(materialPath))!.IsActive);
+        Assert.Equal(HttpStatusCode.NoContent, await Status(groupPath, true));
+        Assert.Equal(HttpStatusCode.NoContent, await Status(subgroupPath, true));
+        Assert.Equal(HttpStatusCode.NoContent, await Status(categoryPath, true));
+        Assert.Equal(HttpStatusCode.NoContent, await Status(materialPath, true));
+        Assert.True((await _client.GetFromJsonAsync<MaterialResponse>(materialPath))!.IsActive);
+    }
+
+    [Fact]
     public async Task StoreKeeper_CanReadMasters_ButCannotAlterCatalog()
     {
         using var keeper = _factory.CreateAuthenticatedClient("StoreKeeper");

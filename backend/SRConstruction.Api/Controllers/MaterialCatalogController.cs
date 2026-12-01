@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -5,13 +6,14 @@ using Microsoft.EntityFrameworkCore;
 using SRConstruction.Api.Contracts;
 using SRConstruction.Api.Data;
 using SRConstruction.Api.Entities;
+using SRConstruction.Api.Services;
 
 namespace SRConstruction.Api.Controllers;
 
 [Authorize]
 [ApiController]
 [Route("api/material-catalog")]
-public sealed class MaterialCatalogController(ConstructionDbContext db) : ControllerBase
+public sealed class MaterialCatalogController(ConstructionDbContext db, StockPostingService stock) : ControllerBase
 {
     [HttpGet("classifications")]
     public async Task<ActionResult<PagedResult<MaterialClassificationResponse>>> Classifications(
@@ -44,12 +46,15 @@ public sealed class MaterialCatalogController(ConstructionDbContext db) : Contro
     public async Task<ActionResult<MaterialClassificationResponse>> CreateClassification(
         MaterialClassificationRequest request, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await stock.LockAsync("SRMaterialCatalog", ct);
         if (!await ValidateClassification(request, null, ct)) return ValidationProblem(ModelState);
         var row = new MaterialClassification();
         Apply(row, request);
         db.MaterialClassifications.Add(row);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (Duplicate(ex)) { return Conflict("Classification code already exists."); }
+        await transaction.CommitAsync(ct);
         return CreatedAtAction(nameof(Classification), new { id = row.Id }, Map(row));
     }
 
@@ -58,6 +63,8 @@ public sealed class MaterialCatalogController(ConstructionDbContext db) : Contro
     public async Task<ActionResult<MaterialClassificationResponse>> UpdateClassification(
         int id, MaterialClassificationRequest request, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await stock.LockAsync("SRMaterialCatalog", ct);
         var row = await db.MaterialClassifications.FindAsync([id], ct);
         if (row is null) return NotFound();
         if (row.Level != request.Level || row.ParentId != request.ParentId)
@@ -72,6 +79,7 @@ public sealed class MaterialCatalogController(ConstructionDbContext db) : Contro
         Apply(row, request);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (Duplicate(ex)) { return Conflict("Classification code already exists."); }
+        await transaction.CommitAsync(ct);
         return Ok(Map(row));
     }
 
@@ -79,6 +87,8 @@ public sealed class MaterialCatalogController(ConstructionDbContext db) : Contro
     [HttpPatch("classifications/{id:int}/status")]
     public async Task<IActionResult> ClassificationStatus(int id, StatusRequest request, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await stock.LockAsync("SRMaterialCatalog", ct);
         var row = await db.MaterialClassifications.FindAsync([id], ct);
         if (row is null) return NotFound();
         if (!request.IsActive
@@ -93,6 +103,7 @@ public sealed class MaterialCatalogController(ConstructionDbContext db) : Contro
         }
         row.IsActive = request.IsActive;
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return NoContent();
     }
 
@@ -125,12 +136,15 @@ public sealed class MaterialCatalogController(ConstructionDbContext db) : Contro
     public async Task<ActionResult<MaterialUnitResponse>> CreateUnit(
         MaterialUnitRequest request, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await stock.LockAsync("SRMaterialCatalog", ct);
         if (!await ValidateUnit(request, null, ct)) return ValidationProblem(ModelState);
         var row = new MaterialUnit();
         Apply(row, request);
         db.MaterialUnits.Add(row);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (Duplicate(ex)) { return Conflict("Unit code already exists."); }
+        await transaction.CommitAsync(ct);
         return CreatedAtAction(nameof(Unit), new { id = row.Id }, Map(row));
     }
 
@@ -139,6 +153,8 @@ public sealed class MaterialCatalogController(ConstructionDbContext db) : Contro
     public async Task<ActionResult<MaterialUnitResponse>> UpdateUnit(
         int id, MaterialUnitRequest request, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await stock.LockAsync("SRMaterialCatalog", ct);
         var row = await db.MaterialUnits.FindAsync([id], ct);
         if (row is null) return NotFound();
         if (row.Code != request.Code.Trim().ToUpperInvariant()
@@ -148,6 +164,7 @@ public sealed class MaterialCatalogController(ConstructionDbContext db) : Contro
         Apply(row, request);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (Duplicate(ex)) { return Conflict("Unit code already exists."); }
+        await transaction.CommitAsync(ct);
         return Ok(Map(row));
     }
 
@@ -155,12 +172,15 @@ public sealed class MaterialCatalogController(ConstructionDbContext db) : Contro
     [HttpPatch("units/{id:int}/status")]
     public async Task<IActionResult> UnitStatus(int id, StatusRequest request, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await stock.LockAsync("SRMaterialCatalog", ct);
         var row = await db.MaterialUnits.FindAsync([id], ct);
         if (row is null) return NotFound();
         if (!request.IsActive && await db.Materials.AnyAsync(x => x.UnitId == id && x.IsActive, ct))
             return Conflict("Unit is used by active materials.");
         row.IsActive = request.IsActive;
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return NoContent();
     }
 
