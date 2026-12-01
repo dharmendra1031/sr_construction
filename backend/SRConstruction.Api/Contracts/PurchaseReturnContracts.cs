@@ -4,6 +4,9 @@ namespace SRConstruction.Api.Contracts;
 
 public sealed class PurchaseReturnRequest
 {
+    // Optional for legacy callers; supply the same ID when retrying a posting.
+    public Guid? RequestId { get; set; }
+
     [Range(1, int.MaxValue)]
     public int PurchaseInvoiceLineId { get; set; }
 

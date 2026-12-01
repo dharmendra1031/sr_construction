@@ -1078,6 +1078,35 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
         Assert.Equal(10m * purchaseRate, Assert.Single(ledger.Items.Where(x => x.Type == "Purchase Return")).Debit);
     }
 
+    [Fact]
+    public async Task LegacyPurchaseReturn_WithRequestId_ReplaysWithoutDuplicateSupplierCredit()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (supplierId, siteId, materials) = await CreateMasters(client);
+        var draft = await client.PostAsJsonAsync("/api/purchase-invoices", NewInvoice(supplierId, siteId, materials));
+        Assert.Equal(HttpStatusCode.Created, draft.StatusCode);
+        var invoice = (await draft.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>())!;
+        (await client.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null)).EnsureSuccessStatusCode();
+        var request = new PurchaseReturnRequest { RequestId = Guid.NewGuid(),
+            PurchaseInvoiceLineId = invoice.Lines.Single(x => x.MaterialId == materials[0]).Id,
+            Quantity = 2, Reason = "Surplus" };
+        const string path = "/api/purchase-returns";
+        var first = await client.PostAsJsonAsync(path, request);
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        var id = (await first.Content.ReadFromJsonAsync<PurchaseReturnResponse>())!.Id;
+        var replay = await client.PostAsJsonAsync(path, request);
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal(id, (await replay.Content.ReadFromJsonAsync<PurchaseReturnResponse>())!.Id);
+        request.Quantity = 3;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(path, request)).StatusCode);
+        var saved = (await client.GetFromJsonAsync<PurchaseInvoiceResponse>($"/api/purchase-invoices/{invoice.Id}"))!;
+        Assert.Equal(2m, saved.Lines.Single(x => x.MaterialId == materials[0]).ReturnedQuantity);
+        Assert.Equal(1200m, saved.Outstanding);
+        var stock = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}&materialId={materials[0]}"))!;
+        Assert.Equal(8m, Assert.Single(stock.Items).Quantity);
+    }
+
     private static PurchaseInvoiceDraftRequest NewInvoice(
         int supplierId, int siteId, int[] materials) => new()
     {

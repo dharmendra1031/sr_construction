@@ -98,11 +98,13 @@ public sealed class OpeningStockController(
     [HttpPost]
     public async Task<ActionResult<OpeningStockResponse>> Create(OpeningStockRequest request, CancellationToken cancellationToken)
     {
-        var (error, rows, _) = await PostCore(request.SiteId, request.WarehouseId,
+        if (request.RequestId == Guid.Empty) return BadRequest("Request ID must not be empty.");
+        var (error, rows, replay) = await PostCore(request.SiteId, request.WarehouseId,
             [new OpeningStockLineRequest { MaterialId = request.MaterialId, Quantity = request.Quantity, UnitCost = request.UnitCost }],
-            null, cancellationToken);
+            request.RequestId, cancellationToken);
         if (error is not null) return error;
-        return CreatedAtAction(nameof(Get), new { id = rows![0].Id }, Map(rows[0]));
+        var result = Map(rows![0]);
+        return replay ? Ok(result) : CreatedAtAction(nameof(Get), new { id = result.Id }, result);
     }
 
     [Authorize(Roles = UserRoles.StockEditors)]

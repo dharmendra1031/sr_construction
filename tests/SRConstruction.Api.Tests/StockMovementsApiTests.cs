@@ -433,6 +433,63 @@ public sealed class StockMovementsApiTests : IClassFixture<ConstructionApiFactor
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, request)).StatusCode);
     }
 
+    [Fact]
+    public async Task LegacyStockPosting_WithRequestId_ReplaysWithoutChangingStock()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(client);
+        var opening = new OpeningStockRequest { SiteId = siteId, MaterialId = materialId,
+            Quantity = 30, UnitCost = 100, RequestId = Guid.NewGuid() };
+        const string openingPath = "/api/opening-stock";
+        var opened = await client.PostAsJsonAsync(openingPath, opening);
+        Assert.Equal(HttpStatusCode.Created, opened.StatusCode);
+        var openingId = (await opened.Content.ReadFromJsonAsync<OpeningStockResponse>())!.Id;
+        var openingReplay = await client.PostAsJsonAsync(openingPath, opening);
+        Assert.Equal(HttpStatusCode.OK, openingReplay.StatusCode);
+        Assert.Equal(openingId, (await openingReplay.Content.ReadFromJsonAsync<OpeningStockResponse>())!.Id);
+        opening.Quantity = 31;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(openingPath, opening)).StatusCode);
+
+        const string issuePath = "/api/site-material-issues";
+        var issue = new SiteMaterialIssueRequest { SiteId = siteId, MaterialId = materialId,
+            Quantity = 5, WorkFront = "Foundation", IssuedTo = "Foreman", RequestId = Guid.NewGuid() };
+        var issued = await client.PostAsJsonAsync(issuePath, issue);
+        Assert.Equal(HttpStatusCode.Created, issued.StatusCode);
+        var issueId = (await issued.Content.ReadFromJsonAsync<SiteMaterialIssueResponse>())!.Id;
+        var replay = await client.PostAsJsonAsync(issuePath, issue);
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal(issueId, (await replay.Content.ReadFromJsonAsync<SiteMaterialIssueResponse>())!.Id);
+        issue.Quantity = 6;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(issuePath, issue)).StatusCode);
+        issue.Quantity = 5;
+        issue.RequestId = Guid.Empty;
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(issuePath, issue)).StatusCode);
+
+        const string adjustmentPath = "/api/stock-adjustments";
+        var adjustment = new StockAdjustmentRequest { SiteId = siteId, MaterialId = materialId,
+            PhysicalQuantity = 22, Reason = "Count", RequestId = Guid.NewGuid() };
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(adjustmentPath, adjustment)).StatusCode);
+        adjustment.BookQuantity = 30;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(adjustmentPath, adjustment)).StatusCode);
+        adjustment.BookQuantity = 25;
+        var adjusted = await client.PostAsJsonAsync(adjustmentPath, adjustment);
+        Assert.Equal(HttpStatusCode.Created, adjusted.StatusCode);
+        var adjustmentId = (await adjusted.Content.ReadFromJsonAsync<StockAdjustmentResponse>())!.Id;
+
+        // A new issue is legitimate even when its business fields match an earlier one.
+        issue.RequestId = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(issuePath, issue)).StatusCode);
+        var adjustmentReplay = await client.PostAsJsonAsync(adjustmentPath, adjustment);
+        Assert.Equal(HttpStatusCode.OK, adjustmentReplay.StatusCode);
+        Assert.Equal(adjustmentId, (await adjustmentReplay.Content.ReadFromJsonAsync<StockAdjustmentResponse>())!.Id);
+        adjustment.PhysicalQuantity = 23;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(adjustmentPath, adjustment)).StatusCode);
+
+        var balance = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}&materialId={materialId}"))!;
+        Assert.Equal(17m, Assert.Single(balance.Items).Quantity);
+    }
+
     private static async Task<(int SiteId, int MaterialId)> CreateMasters(HttpClient client)
     {
         var id = Interlocked.Increment(ref _sequence);

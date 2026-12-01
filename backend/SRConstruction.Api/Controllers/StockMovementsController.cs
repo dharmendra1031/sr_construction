@@ -68,11 +68,16 @@ public sealed class StockMovementsController(
     [HttpPost("stock-adjustments")]
     public async Task<ActionResult<StockAdjustmentResponse>> PostAdjustment(StockAdjustmentRequest request, CancellationToken cancellationToken)
     {
-        var (error, rows, _) = await PostAdjustmentCore(request.SiteId, null, request.Reason,
-            [new StockAdjustmentLineRequest { MaterialId = request.MaterialId, PhysicalQuantity = request.PhysicalQuantity }],
-            null, cancellationToken);
+        if (request.RequestId == Guid.Empty) return BadRequest("Request ID must not be empty.");
+        if (request.RequestId.HasValue && !request.BookQuantity.HasValue)
+            return BadRequest("Book quantity is required for retry-safe adjustments.");
+        var (error, rows, replay) = await PostAdjustmentCore(request.SiteId, null, request.Reason,
+            [new StockAdjustmentLineRequest { MaterialId = request.MaterialId, PhysicalQuantity = request.PhysicalQuantity,
+                BookQuantity = request.BookQuantity ?? 0m }],
+            request.RequestId, cancellationToken);
         if (error is not null) return error;
-        return CreatedAtAction(nameof(GetAdjustment), new { id = rows![0].Id }, MapAdjustment(rows[0]));
+        var result = MapAdjustment(rows![0]);
+        return replay ? Ok(result) : CreatedAtAction(nameof(GetAdjustment), new { id = result.Id }, result);
     }
 
     [Authorize(Roles = UserRoles.StockEditors)]
@@ -250,12 +255,13 @@ public sealed class StockMovementsController(
     public async Task<ActionResult<SiteMaterialIssueResponse>> PostIssue(
         SiteMaterialIssueRequest request, CancellationToken cancellationToken)
     {
-        var (error, rows, _) = await PostIssueCore(request.SiteId, request.WorkFront, request.IssuedTo,
+        if (request.RequestId == Guid.Empty) return BadRequest("Request ID must not be empty.");
+        var (error, rows, replay) = await PostIssueCore(request.SiteId, request.WorkFront, request.IssuedTo,
             [new SiteMaterialIssueLineRequest { MaterialId = request.MaterialId, Quantity = request.Quantity }],
-            null, cancellationToken);
+            request.RequestId, cancellationToken);
         if (error is not null) return error;
-        var row = rows![0];
-        return CreatedAtAction(nameof(GetIssue), new { id = row.Id }, MapIssue(row));
+        var result = MapIssue(rows![0]);
+        return replay ? Ok(result) : CreatedAtAction(nameof(GetIssue), new { id = result.Id }, result);
     }
 
     [Authorize(Roles = UserRoles.StockEditors)]

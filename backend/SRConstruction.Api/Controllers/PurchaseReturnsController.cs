@@ -86,15 +86,17 @@ public sealed class PurchaseReturnsController(
     [HttpPost]
     public async Task<ActionResult<PurchaseReturnResponse>> Post(PurchaseReturnRequest request, CancellationToken cancellationToken)
     {
+        if (request.RequestId == Guid.Empty) return BadRequest("Request ID must not be empty.");
         var invoiceId = await db.PurchaseInvoiceLines.AsNoTracking()
             .Where(x => x.Id == request.PurchaseInvoiceLineId)
             .Select(x => (int?)x.PurchaseInvoiceId).FirstOrDefaultAsync(cancellationToken);
         if (invoiceId is null) return BadRequest("Purchase invoice line does not exist.");
-        var (error, rows, _) = await PostCore(invoiceId.Value, request.Reason,
+        var (error, rows, replay) = await PostCore(invoiceId.Value, request.Reason,
             [new PurchaseReturnLineRequest { PurchaseInvoiceLineId = request.PurchaseInvoiceLineId, Quantity = request.Quantity }],
-            null, cancellationToken);
+            request.RequestId, cancellationToken);
         if (error is not null) return error;
-        return CreatedAtAction(nameof(Get), new { id = rows![0].Id }, Map(rows[0]));
+        var result = Map(rows![0]);
+        return replay ? Ok(result) : CreatedAtAction(nameof(Get), new { id = result.Id }, result);
     }
 
     [Authorize(Roles = UserRoles.Admin)]
