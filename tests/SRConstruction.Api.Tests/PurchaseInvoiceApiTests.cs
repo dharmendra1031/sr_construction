@@ -274,7 +274,7 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
     }
 
     [Fact]
-    public async Task ReceiptPermissionAndInactiveMaterialAreChecked()
+    public async Task ReceiptPermissionAndPendingMaterialDraftProtection()
     {
         using var admin = _factory.CreateAuthenticatedClient();
         var (supplierId, siteId, materials) = await CreateMasters(admin);
@@ -293,14 +293,17 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
             (await viewer.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null))
                 .StatusCode);
 
-        await admin.PatchAsJsonAsync($"/api/materials/{materials[0]}/status",
-            new StatusRequest { IsActive = false });
         Assert.Equal(HttpStatusCode.Conflict,
-            (await admin.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null))
-                .StatusCode);
-
-        await admin.PatchAsJsonAsync($"/api/materials/{materials[0]}/status",
-            new StatusRequest { IsActive = true });
+            (await admin.PatchAsJsonAsync($"/api/materials/{materials[0]}/status",
+                new StatusRequest { IsActive = false })).StatusCode);
+        var material = (await admin.GetFromJsonAsync<MaterialResponse>($"/api/materials/{materials[0]}"))!;
+        Assert.True(material.IsActive);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await admin.PutAsJsonAsync($"/api/materials/{materials[0]}", new MaterialRequest
+            {
+                Code = material.Code, Name = material.Name, Category = material.Category,
+                Unit = "MT", StandardRate = material.StandardRate, ReorderLevel = material.ReorderLevel
+            })).StatusCode);
         using var store = _factory.CreateAuthenticatedClient(UserRoles.StoreKeeper);
         Assert.Equal(HttpStatusCode.Created,
             (await store.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null))

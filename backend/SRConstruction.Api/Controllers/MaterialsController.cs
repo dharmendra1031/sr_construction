@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -5,13 +6,14 @@ using Microsoft.EntityFrameworkCore;
 using SRConstruction.Api.Contracts;
 using SRConstruction.Api.Data;
 using SRConstruction.Api.Entities;
+using SRConstruction.Api.Services;
 
 namespace SRConstruction.Api.Controllers;
 
 [Authorize]
 [ApiController]
 [Route("api/materials")]
-public sealed class MaterialsController(ConstructionDbContext db) : ControllerBase
+public sealed class MaterialsController(ConstructionDbContext db, StockPostingService stock) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<PagedResult<MaterialResponse>>> List(
@@ -97,6 +99,7 @@ public sealed class MaterialsController(ConstructionDbContext db) : ControllerBa
     public async Task<ActionResult<MaterialResponse>> Update(
         int id, MaterialRequest request, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         if (!ValidateText(request) || !await ValidateCatalogAsync(request, cancellationToken))
             return ValidationProblem(ModelState);
 
@@ -113,9 +116,10 @@ public sealed class MaterialsController(ConstructionDbContext db) : ControllerBa
             (await db.OpeningStockEntries.AnyAsync(
                 x => x.MaterialId == id, cancellationToken) ||
              await db.PurchaseInvoiceLines.AnyAsync(
-                x => x.MaterialId == id && x.PurchaseInvoice.Receipt != null,
-                cancellationToken)))
-            return Conflict("Cannot change material unit after stock is posted.");
+                x => x.MaterialId == id, cancellationToken) ||
+             await db.StockMovements.AnyAsync(x => x.MaterialId == id, cancellationToken) ||
+             await db.MaterialTransfers.AnyAsync(x => x.MaterialId == id, cancellationToken)))
+            return Conflict("Cannot change material unit after purchase or stock activity, including pending drafts.");
 
         Apply(material, request);
 
@@ -128,6 +132,7 @@ public sealed class MaterialsController(ConstructionDbContext db) : ControllerBa
             return Conflict("Material code already exists.");
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return Ok(Map(material));
     }
 
@@ -136,12 +141,31 @@ public sealed class MaterialsController(ConstructionDbContext db) : ControllerBa
     public async Task<IActionResult> ChangeStatus(
         int id, StatusRequest request, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var material = await db.Materials.FindAsync([id], cancellationToken);
         if (material is null)
             return NotFound();
 
+        if (!request.IsActive && material.IsActive)
+        {
+            if (await db.PurchaseInvoiceLines.AnyAsync(x => x.MaterialId == id &&
+                    x.PurchaseInvoice.Receipt == null, cancellationToken))
+                return Conflict("Material has pending purchase invoices. Resolve them before deactivating.");
+            if (await db.MaterialTransfers.AnyAsync(x => x.MaterialId == id &&
+                    x.RemainingQuantity > 0, cancellationToken))
+                return Conflict("Material has pending transfers. Resolve them before deactivating.");
+
+            // Include inactive locations and check every balance separately.
+            var sites = await db.Sites.AsNoTracking().Select(x => x.Id).ToArrayAsync(cancellationToken);
+            var warehouses = await db.Warehouses.AsNoTracking().Select(x => x.Id).ToArrayAsync(cancellationToken);
+            var balances = await stock.ReadBalancesAsync(sites, [id], cancellationToken, warehouses);
+            if (balances.Values.Any(x => x.Quantity != 0m))
+                return Conflict("Material has remaining stock at a site or warehouse. Resolve stock before deactivating.");
+        }
+
         material.IsActive = request.IsActive;
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return NoContent();
     }
 

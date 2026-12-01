@@ -215,13 +215,10 @@ public sealed class StockMovementsApiTests : IClassFixture<ConstructionApiFactor
             PhysicalQuantity = 5, Reason = "Recount"
         };
 
-        await client.PatchAsJsonAsync($"/api/materials/{materialId}/status",
-            new StatusRequest { IsActive = false });
         Assert.Equal(HttpStatusCode.Conflict,
-            (await client.PostAsJsonAsync("/api/stock-adjustments", request)).StatusCode);
-
-        await client.PatchAsJsonAsync($"/api/materials/{materialId}/status",
-            new StatusRequest { IsActive = true });
+            (await client.PatchAsJsonAsync($"/api/materials/{materialId}/status",
+                new StatusRequest { IsActive = false })).StatusCode);
+        Assert.True((await client.GetFromJsonAsync<MaterialResponse>($"/api/materials/{materialId}"))!.IsActive);
         var issue = new SiteMaterialIssueRequest
         {
             SiteId = siteId, MaterialId = materialId, Quantity = 10,
@@ -229,6 +226,14 @@ public sealed class StockMovementsApiTests : IClassFixture<ConstructionApiFactor
         };
         Assert.Equal(HttpStatusCode.Created,
             (await client.PostAsJsonAsync("/api/site-material-issues", issue)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.PatchAsJsonAsync($"/api/materials/{materialId}/status",
+                new StatusRequest { IsActive = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/stock-adjustments", request)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.PatchAsJsonAsync($"/api/materials/{materialId}/status",
+                new StatusRequest { IsActive = true })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,
             (await client.PatchAsJsonAsync($"/api/sites/{siteId}/status",
                 new StatusRequest { IsActive = false })).StatusCode);

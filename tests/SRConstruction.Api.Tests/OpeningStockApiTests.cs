@@ -263,6 +263,9 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         Assert.Null(wh.SiteId);
         Assert.Equal(80m, wh.Quantity);
         Assert.Equal(28000m, wh.Value);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PatchAsJsonAsync($"/api/materials/{materialId}/status",
+                new StatusRequest { IsActive = false })).StatusCode);
         Assert.Equal(20m, Assert.Single(balances.Items, x => x.SiteId == siteId).Quantity);
         Assert.Equal(HttpStatusCode.Conflict,
             (await client.PatchAsJsonAsync($"/api/warehouses/{warehouse.Id}/status",
@@ -325,6 +328,10 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         Assert.Equal(17500m, company.InTransitValue);
         Assert.Equal(28000m, company.TotalInventoryValue);
         Assert.Equal(1, company.PendingTransferCount);
+        var materialStatus = await client.PatchAsJsonAsync($"/api/materials/{materialId}/status",
+            new StatusRequest { IsActive = false });
+        Assert.Equal(HttpStatusCode.Conflict, materialStatus.StatusCode);
+        Assert.Contains("pending transfers", await materialStatus.Content.ReadAsStringAsync());
         var target = toWarehouse ? $"/api/warehouses/{secondWarehouse}/status" : $"/api/sites/{secondSite.Id}/status";
         Assert.Equal(HttpStatusCode.Conflict, (await client.PatchAsJsonAsync(target, new StatusRequest { IsActive = false })).StatusCode);
         request.RequestId = Guid.NewGuid();
