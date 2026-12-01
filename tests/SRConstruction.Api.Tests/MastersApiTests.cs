@@ -19,7 +19,7 @@ public sealed class MastersApiTests : IClassFixture<ConstructionApiFactory>
     [Fact]
     public async Task CreateProject_AssignsNumericId()
     {
-        var response = await _client.PostAsJsonAsync("/api/projects", NewProject());
+        var response = await _client.PostAsJsonAsync("/api/projects", await NewProject());
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
         var project = await response.Content.ReadFromJsonAsync<ProjectResponse>();
@@ -33,7 +33,7 @@ public sealed class MastersApiTests : IClassFixture<ConstructionApiFactory>
     [Fact]
     public async Task CreateProject_DuplicateCode_ReturnsConflict()
     {
-        var request = NewProject();
+        var request = await NewProject();
         var first = await _client.PostAsJsonAsync("/api/projects", request);
         var second = await _client.PostAsJsonAsync("/api/projects", request);
 
@@ -44,7 +44,7 @@ public sealed class MastersApiTests : IClassFixture<ConstructionApiFactory>
     [Fact]
     public async Task ProjectList_SearchMatchesProjectCode()
     {
-        var request = NewProject();
+        var request = await NewProject();
         await _client.PostAsJsonAsync("/api/projects", request);
 
         var result = await _client.GetFromJsonAsync<PagedResult<ProjectResponse>>(
@@ -155,16 +155,16 @@ public sealed class MastersApiTests : IClassFixture<ConstructionApiFactory>
 
     private async Task<ProjectResponse> CreateProjectAsync()
     {
-        var response = await _client.PostAsJsonAsync("/api/projects", NewProject());
+        var response = await _client.PostAsJsonAsync("/api/projects", await NewProject());
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<ProjectResponse>())!;
     }
 
-    private static ProjectRequest NewProject() => new()
+    private async Task<ProjectRequest> NewProject() => new()
     {
         Code = NextCode("PRJ"),
         Name = "Tower Construction",
-        ClientName = "Northline Projects",
+        CustomerId = await ProjectClientTestData.CreateAsync(_client, "Northline Projects"),
         Location = "Kanpur",
         ManagerName = "Project Manager",
         ContractValue = 35000000,

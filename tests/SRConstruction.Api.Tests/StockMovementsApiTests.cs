@@ -434,7 +434,7 @@ public sealed class StockMovementsApiTests : IClassFixture<ConstructionApiFactor
         var projectResponse = await client.PostAsJsonAsync("/api/projects", new ProjectRequest
         {
             Code = $"MOV-PRJ-{id}", Name = "Construction Project",
-            ClientName = "Construction Client", Location = "Kanpur",
+            CustomerId = await ProjectClientTestData.CreateAsync(client, "Construction Client"), Location = "Kanpur",
             ManagerName = "Project Manager", ContractValue = 10000,
             ProgressPercentage = 0
         });

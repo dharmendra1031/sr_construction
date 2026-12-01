@@ -133,18 +133,18 @@ public sealed class InvoiceTaxPostingApiTests : IClassFixture<ConstructionApiFac
     public async Task IssuedRaBillPostsInterStateGstAndTdsEstimateWithoutDeduction()
     {
         using var admin = _factory.CreateAuthenticatedClient();
-        var project = await Create<ProjectResponse>(admin, "/api/projects",
-            new ProjectRequest
-            {
-                Code = Reference("TAX-PRJ"), Name = "Tax Test Project",
-                ClientName = "Project Client", Location = "Kanpur",
-                ManagerName = "Site Engineer", ContractValue = 100000
-            });
         var customer = await Create<CustomerResponse>(admin, "/api/customers",
             new CustomerRequest
             {
                 Code = Reference("TAX-CUST"), Name = "RA Tax Customer",
                 ContactName = "Accounts", City = "Kanpur"
+            });
+        var project = await Create<ProjectResponse>(admin, "/api/projects",
+            new ProjectRequest
+            {
+                Code = Reference("TAX-PRJ"), Name = "Tax Test Project",
+                CustomerId = customer.Id, Location = "Kanpur",
+                ManagerName = "Site Engineer", ContractValue = 100000
             });
         var draft = await Create<RaBillResponse>(admin, "/api/ra-bills",
             new RaBillDraftRequest
@@ -323,18 +323,18 @@ public sealed class InvoiceTaxPostingApiTests : IClassFixture<ConstructionApiFac
     public async Task MixedRateSalesCreditSplitsTaxButCannotDuplicateOrExceedLines()
     {
         using var admin = _factory.CreateAuthenticatedClient();
-        var project = await Create<ProjectResponse>(admin, "/api/projects",
-            new ProjectRequest
-            {
-                Code = Reference("ADJ-PRJ"), Name = "Mixed rate GST",
-                ClientName = "Contract Customer", Location = "Kanpur",
-                ManagerName = "Engineer", ContractValue = 100000
-            });
         var customer = await Create<CustomerResponse>(admin, "/api/customers",
             new CustomerRequest
             {
                 Code = Reference("ADJ-CUS"), Name = "Credit Customer",
                 ContactName = "Accounts", City = "Kanpur"
+            });
+        var project = await Create<ProjectResponse>(admin, "/api/projects",
+            new ProjectRequest
+            {
+                Code = Reference("ADJ-PRJ"), Name = "Mixed rate GST",
+                CustomerId = customer.Id, Location = "Kanpur",
+                ManagerName = "Engineer", ContractValue = 100000
             });
         var bill = await Create<RaBillResponse>(admin, "/api/ra-bills",
             new RaBillDraftRequest
@@ -427,7 +427,7 @@ public sealed class InvoiceTaxPostingApiTests : IClassFixture<ConstructionApiFac
             new ProjectRequest
             {
                 Code = Reference("TAX-PROJ"), Name = "Tax Procurement Site",
-                ClientName = "Test Client", Location = "Kanpur",
+                CustomerId = await ProjectClientTestData.CreateAsync(client, "Test Client"), Location = "Kanpur",
                 ManagerName = "Manager", ContractValue = 100000
             });
         var site = await Create<SiteResponse>(client, "/api/sites",

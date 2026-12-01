@@ -46,12 +46,12 @@ public sealed record RaBillResponse(
     DateOnly PeriodEnd, string Notes, string Status, decimal Amount,
     DateTime CreatedUtc, IReadOnlyList<RaBillLineResponse> Lines,
     int? CustomerId, string? IssuedCustomerName, DateTime? IssuedUtc,
-    decimal CreditedAmount, decimal? OpenAmount, int? ProjectCustomerId = null);
+    decimal CreditedAmount, decimal? OpenAmount, int ProjectCustomerId);
 
 public sealed class RaBillIssueRequest
 {
     [Range(1, int.MaxValue)]
-    public int CustomerId { get; set; }
+    public int? CustomerId { get; set; }
 
     public bool MeasurementVerified { get; set; }
 }

@@ -42,7 +42,7 @@ public sealed class SalesHistoryController(ConstructionDbContext db) : Controlle
         }
 
         var total = await query.CountAsync(cancellationToken);
-        var bills = await query.Include(x => x.Project)
+        var bills = await query.Include(x => x.Project).ThenInclude(x => x.Customer)
             .Include(x => x.Lines)
             .Include(x => x.Issue).ThenInclude(x => x!.CreditNotes)
             .Include(x => x.Issue).ThenInclude(x => x!.Receipts)

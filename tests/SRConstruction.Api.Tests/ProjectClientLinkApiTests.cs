@@ -27,7 +27,10 @@ public sealed class ProjectClientLinkApiTests : IClassFixture<ConstructionApiFac
         var customer = await AddClient("C-" + suffix);
         var other = await AddClient("O-" + suffix);
         var request = new ProjectRequest { Code = "P-" + suffix, Name = "Linked project", CustomerId = customer.Id,
-            ClientName = "Ignored manual name", Location = "Kanpur", ManagerName = "Manager" };
+            Location = "Kanpur", ManagerName = "Manager" };
+        request.CustomerId = 0;
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/projects", request)).StatusCode);
+        request.CustomerId = customer.Id;
         var response = await client.PostAsJsonAsync("/api/projects", request);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var project = (await response.Content.ReadFromJsonAsync<ProjectResponse>())!;
@@ -43,7 +46,7 @@ public sealed class ProjectClientLinkApiTests : IClassFixture<ConstructionApiFac
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"/api/ra-bills/{bill.Id}/issue",
             new RaBillIssueRequest { CustomerId = other.Id, MeasurementVerified = true })).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync($"/api/ra-bills/{bill.Id}/issue",
-            new RaBillIssueRequest { CustomerId = customer.Id, MeasurementVerified = true })).StatusCode);
+            new RaBillIssueRequest { MeasurementVerified = true })).StatusCode);
         request.CustomerId = other.Id;
         Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync($"/api/projects/{project.Id}", request)).StatusCode);
     }

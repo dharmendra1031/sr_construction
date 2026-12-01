@@ -143,8 +143,8 @@ public sealed class RaBillApiTests : IClassFixture<ConstructionApiFactory>
     public async Task AdminIssuesDraftOnceAgainstExplicitCustomer()
     {
         using var admin = _factory.CreateAuthenticatedClient();
-        var projectId = await CreateProject(admin);
         var customerId = await CreateCustomer(admin);
+        var projectId = await CreateProject(admin, customerId);
         var draft = await admin.PostAsJsonAsync("/api/ra-bills", NewDraft(projectId));
         draft.EnsureSuccessStatusCode();
         var bill = await draft.Content.ReadFromJsonAsync<RaBillResponse>();
@@ -197,8 +197,8 @@ public sealed class RaBillApiTests : IClassFixture<ConstructionApiFactory>
     public async Task IssuingRequiresAdminVerifiedMeasurementsAndPositiveAmount()
     {
         using var admin = _factory.CreateAuthenticatedClient();
-        var projectId = await CreateProject(admin);
         var customerId = await CreateCustomer(admin);
+        var projectId = await CreateProject(admin, customerId);
         var billResponse = await admin.PostAsJsonAsync("/api/ra-bills", NewDraft(projectId));
         var bill = await billResponse.Content.ReadFromJsonAsync<RaBillResponse>();
         Assert.NotNull(bill);
@@ -223,7 +223,7 @@ public sealed class RaBillApiTests : IClassFixture<ConstructionApiFactory>
             (await admin.PostAsJsonAsync(issueUrl, request)).StatusCode);
         request.MeasurementVerified = true;
         request.CustomerId = 99999999;
-        Assert.Equal(HttpStatusCode.BadRequest,
+        Assert.Equal(HttpStatusCode.Conflict,
             (await admin.PostAsJsonAsync(issueUrl, request)).StatusCode);
         request.CustomerId = customerId;
 
@@ -252,8 +252,8 @@ public sealed class RaBillApiTests : IClassFixture<ConstructionApiFactory>
     public async Task IssuedHistoryFiltersDateAndCustomer()
     {
         using var admin = _factory.CreateAuthenticatedClient();
-        var projectId = await CreateProject(admin);
         var customerId = await CreateCustomer(admin);
+        var projectId = await CreateProject(admin, customerId);
         var created = await admin.PostAsJsonAsync("/api/ra-bills", NewDraft(projectId));
         var bill = await created.Content.ReadFromJsonAsync<RaBillResponse>();
         Assert.NotNull(bill);
@@ -318,14 +318,14 @@ public sealed class RaBillApiTests : IClassFixture<ConstructionApiFactory>
         ]
     };
 
-    private static async Task<int> CreateProject(HttpClient client)
+    private static async Task<int> CreateProject(HttpClient client, int? customerId = null)
     {
         var sequence = Interlocked.Increment(ref _sequence);
         var response = await client.PostAsJsonAsync("/api/projects",
             new ProjectRequest
             {
                 Code = $"RA-PRJ-{sequence}", Name = "Residential Building",
-                ClientName = "Construction Owner",
+                CustomerId = customerId ?? await CreateCustomer(client),
                 Location = "Kanpur", ManagerName = "Site Manager",
                 ContractValue = 5000000, ProgressPercentage = 0
             });

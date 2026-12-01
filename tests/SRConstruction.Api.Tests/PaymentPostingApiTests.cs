@@ -634,16 +634,6 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
         HttpClient client, int? existingCustomerId = null)
     {
         var n = Interlocked.Increment(ref _sequence);
-        var projectResponse = await client.PostAsJsonAsync("/api/projects",
-            new ProjectRequest
-            {
-                Code = $"REC-PROJ-{n}", Name = "Receipt Project",
-                ClientName = "Owner", Location = "Kanpur",
-                ManagerName = "Engineer", ContractValue = 100000
-            });
-        projectResponse.EnsureSuccessStatusCode();
-        var project = (await projectResponse.Content.ReadFromJsonAsync<ProjectResponse>())!;
-
         var customerId = existingCustomerId ?? 0;
         if (existingCustomerId is null)
         {
@@ -656,6 +646,16 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
             customerResponse.EnsureSuccessStatusCode();
             customerId = (await customerResponse.Content.ReadFromJsonAsync<CustomerResponse>())!.Id;
         }
+
+        var projectResponse = await client.PostAsJsonAsync("/api/projects",
+            new ProjectRequest
+            {
+                Code = $"REC-PROJ-{n}", Name = "Receipt Project",
+                CustomerId = customerId, Location = "Kanpur",
+                ManagerName = "Engineer", ContractValue = 100000
+            });
+        projectResponse.EnsureSuccessStatusCode();
+        var project = (await projectResponse.Content.ReadFromJsonAsync<ProjectResponse>())!;
 
         var draftResponse = await client.PostAsJsonAsync("/api/ra-bills",
             new RaBillDraftRequest
@@ -762,7 +762,7 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
         var projectResponse = await client.PostAsJsonAsync("/api/projects",
             new ProjectRequest
             {
-                Code = $"REC-PRJ-{n}", Name = "Tower", ClientName = "Owner",
+                Code = $"REC-PRJ-{n}", Name = "Tower", CustomerId = await ProjectClientTestData.CreateAsync(client, "Owner"),
                 Location = "Kanpur", ManagerName = "Engineer", ContractValue = 100000
             });
         projectResponse.EnsureSuccessStatusCode();

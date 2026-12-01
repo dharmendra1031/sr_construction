@@ -452,7 +452,7 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
         var newProject = await client.PostAsJsonAsync("/api/projects", new ProjectRequest
         {
             Code = $"LOCK-PRJ-{Interlocked.Increment(ref _sequence)}",
-            Name = "Other Project", ClientName = "Client", Location = "Kanpur",
+            Name = "Other Project", CustomerId = await ProjectClientTestData.CreateAsync(client, "Client"), Location = "Kanpur",
             ManagerName = "Manager", ContractValue = 10000
         });
         newProject.EnsureSuccessStatusCode();
@@ -937,7 +937,7 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
             new ProjectRequest
             {
                 Code = $"PUR-PRJ-{sequence}", Name = "Housing Construction",
-                ClientName = "Owner", Location = "Kanpur",
+                CustomerId = await ProjectClientTestData.CreateAsync(client, "Owner"), Location = "Kanpur",
                 ManagerName = "Manager", ContractValue = 100000
             });
         projectResponse.EnsureSuccessStatusCode();

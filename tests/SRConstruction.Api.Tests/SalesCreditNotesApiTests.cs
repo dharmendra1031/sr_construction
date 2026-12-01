@@ -64,7 +64,8 @@ public sealed class SalesCreditNotesApiTests : IClassFixture<ConstructionApiFact
     public async Task CannotCreditDraftOrOverCreditIssuedAmount()
     {
         using var admin = _factory.CreateAuthenticatedClient();
-        var projectId = await CreateProject(admin);
+        var customerId = await CreateCustomer(admin);
+        var projectId = await CreateProject(admin, customerId);
         var draft = await admin.PostAsJsonAsync("/api/ra-bills", Draft(projectId));
         var bill = await draft.Content.ReadFromJsonAsync<RaBillResponse>();
         Assert.NotNull(bill);
@@ -73,7 +74,6 @@ public sealed class SalesCreditNotesApiTests : IClassFixture<ConstructionApiFact
         Assert.Equal(HttpStatusCode.Conflict,
             (await admin.PostAsJsonAsync("/api/sales-credit-notes", request)).StatusCode);
 
-        var customerId = await CreateCustomer(admin);
         Assert.Equal(HttpStatusCode.Created,
             (await admin.PostAsJsonAsync($"/api/ra-bills/{bill.Id}/issue",
                 new RaBillIssueRequest
@@ -161,8 +161,8 @@ public sealed class SalesCreditNotesApiTests : IClassFixture<ConstructionApiFact
     private static async Task<(RaBillResponse Bill, int CustomerId)> CreateIssuedRaBill(
         HttpClient client)
     {
-        var projectId = await CreateProject(client);
         var customerId = await CreateCustomer(client);
+        var projectId = await CreateProject(client, customerId);
         var saved = await client.PostAsJsonAsync("/api/ra-bills", Draft(projectId));
         saved.EnsureSuccessStatusCode();
         var bill = await saved.Content.ReadFromJsonAsync<RaBillResponse>();
@@ -190,13 +190,13 @@ public sealed class SalesCreditNotesApiTests : IClassFixture<ConstructionApiFact
         }]
     };
 
-    private static async Task<int> CreateProject(HttpClient client)
+    private static async Task<int> CreateProject(HttpClient client, int customerId)
     {
         var id = Interlocked.Increment(ref _sequence);
         var response = await client.PostAsJsonAsync("/api/projects", new ProjectRequest
         {
             Code = $"CR-PROJ-{id}", Name = "New Apartment",
-            ClientName = "Owner", Location = "Kanpur",
+            CustomerId = customerId, Location = "Kanpur",
             ManagerName = "Engineer", ContractValue = 200000
         });
         response.EnsureSuccessStatusCode();

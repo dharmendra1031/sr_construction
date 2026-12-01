@@ -104,11 +104,20 @@ public sealed class SqlServerIntegrationTests
         Assert.Single(mobileAttempts, x => x.StatusCode == HttpStatusCode.Created);
         Assert.Single(mobileAttempts, x => x.StatusCode == HttpStatusCode.Conflict);
 
+        var customer = await Create<CustomerResponse>(client, "/api/customers",
+            new CustomerRequest
+            {
+                Code = "SQL-CUSTOMER-01", Name = "SQL Construction Owner",
+                ContactName = "Accounts", Phone = "9000000001", City = "Kanpur"
+            });
+        Assert.True(customer.Id > 0);
+        Assert.Null(customer.ReceivableBalance);
+
         var project = await Create<ProjectResponse>(client, "/api/projects",
             new ProjectRequest
             {
                 Code = "SQL-PROJECT-01", Name = "SQL Construction",
-                ClientName = "SQL Test Client", Location = "Kanpur",
+                CustomerId = customer.Id, Location = "Kanpur",
                 ManagerName = "Site Manager", ContractValue = 1000000
             });
         var site = await Create<SiteResponse>(client, "/api/sites",
@@ -131,15 +140,6 @@ public sealed class SqlServerIntegrationTests
                 Code = "SQL-SUPPLIER-01", Name = "SQL Supplier",
                 ContactName = "Contact", Phone = "9000000000", City = "Kanpur"
             });
-
-        var customer = await Create<CustomerResponse>(client, "/api/customers",
-            new CustomerRequest
-            {
-                Code = "SQL-CUSTOMER-01", Name = "SQL Construction Owner",
-                ContactName = "Accounts", Phone = "9000000001", City = "Kanpur"
-            });
-        Assert.True(customer.Id > 0);
-        Assert.Null(customer.ReceivableBalance);
 
         await Create<OpeningStockResponse>(client, "/api/opening-stock",
             new OpeningStockRequest

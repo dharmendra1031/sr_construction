@@ -54,11 +54,12 @@ for (const screen of keys) {
 
 test("projects: writes use API property names", () => {
   const request = contract.createRequest("projects", {
-    code: "PRJ-01", name: "Tower A", client: "Client", location: "Kanpur",
+    code: "PRJ-01", name: "Tower A", customerId: "19", location: "Kanpur",
     manager: "Supervisor", budget: "120000", progress: "25"
   });
 
-  assert.equal(request.clientName, "Client");
+  assert.equal(request.customerId, 19);
+  assert.ok(!Object.hasOwn(request, "clientName"));
   assert.equal(request.managerName, "Supervisor");
   assert.equal(request.contractValue, 120000);
   assert.equal(request.progressPercentage, 25);

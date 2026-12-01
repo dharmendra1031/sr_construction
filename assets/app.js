@@ -756,7 +756,7 @@ function showForm(s,row=null) {
   document.getElementById("recordDrawerGroup").textContent=s.title;
   document.getElementById("recordDrawerTitle").textContent=row?"Edit "+s.title:s.action;
   document.getElementById("recordFormFields").innerHTML=fields.map(name=>{
-    if(name==="customerId")return `<div class="col-12"><label class="form-label" for="field_customerId">Client</label><select class="form-select" id="field_customerId" name="customerId" required disabled><option value="">Loading clients…</option></select>${row&&!row.customerId?`<p class="form-text">Previous client name: ${e(row.client)}. Verify the correct existing client before saving.</p>`:""}</div>`;
+    if(name==="customerId")return `<div class="col-12"><label class="form-label" for="field_customerId">Client</label><select class="form-select" id="field_customerId" name="customerId" required disabled><option value="">Loading clients…</option></select></div>`;
     if(name==="phone")return `<div class="col-12"><label class="form-label" for="field_phone">Mobile number</label><input class="form-control" id="field_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9." aria-describedby="mobileFormat"><div id="mobileFormat" class="form-text">10-digit Indian mobile number.</div></div>`;
     if(name==="projectId")return `<div class="col-12"><label class="form-label" for="field_projectId">Project</label><select class="form-select" id="field_projectId" name="projectId" required><option value="">Select a project</option>${state.projects.filter(p=>p.isActive||p.id===row?.projectId).map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div>`;
     if(key==="items"&&["group","subgroup","categoryId","unitId"].includes(name)){
@@ -1872,17 +1872,12 @@ async function showRaIssueForm(bill) {
   drawer.show();
   const formVersion=formRequestVersion;
   try {
-    const customers=(await loadActiveOptions("customers")).filter(x=>!bill.projectCustomerId||x.id===bill.projectCustomerId);
+    const customers=(await loadActiveOptions("customers")).filter(x=>x.id===bill.projectCustomerId);
     if(state.page!=="sales" || state.issueRaId!==bill.id||formRequestVersion!==formVersion)return;
-    fields.innerHTML=`<div class="col-12"><p class="fw-semibold mb-1">${e(bill.number)} · ${e(bill.project)}</p><p class="text-secondary small">Measured work: ${money.format(bill.amount)}</p></div><div class="col-12"><label class="form-label" for="raIssueCustomer">Bill-to customer</label><select class="form-select" name="customerId" id="raIssueCustomer" required><option value="">Select customer</option>${customers.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)}</option>`).join("")}</select></div><div class="col-12"><label><input class="form-check-input me-2" name="measurementVerified" type="checkbox" required>I verified the measured work and the customer. Issue this RA bill once.</label></div>`;
-    if(bill.projectCustomerId&&customers.length){
-      const select=fields.querySelector("#raIssueCustomer");
-      select.value=String(bill.projectCustomerId);
-      select.setAttribute("aria-label","Linked project client");
-    }
+    fields.innerHTML=`<div class="col-12"><p class="fw-semibold mb-1">${e(bill.number)} · ${e(bill.project)}</p><p class="text-secondary small">Measured work: ${money.format(bill.amount)}</p></div><div class="col-12"><label class="form-label">Bill-to client (from project)</label><p class="fw-semibold">${customers.length?e(customers[0].code+" · "+customers[0].name):"Unavailable"}</p><input type="hidden" name="customerId" id="raIssueCustomer" value="${customers.length?customers[0].id:""}"></div><div class="col-12"><label><input class="form-check-input me-2" name="measurementVerified" type="checkbox" required>I verified the measured work and the customer. Issue this RA bill once.</label></div>`;
     if(!customers.length)
       fields.insertAdjacentHTML("beforeend",
-        '<p class="text-danger small">Create an active customer before issuing.</p>');
+        '<p class="text-danger small">The linked project client must be active before issuing.</p>');
     submit.disabled=!customers.length;
   } catch(error){
     if(formRequestVersion!==formVersion)return;
@@ -2186,7 +2181,7 @@ function showRaDraftForm() {
   if(state.project)form.elements.namedItem("projectId").value=state.project;
   const clientInfo=document.createElement("p");clientInfo.className="col-12 form-text mb-1";clientInfo.setAttribute("role","status");
   const projectSelect=form.elements.namedItem("projectId");
-  const updateClient=()=>{const project=projects.find(x=>x.id===Number(projectSelect.value));clientInfo.textContent=project?`Client: ${project.clientName}${project.customerId?"":" (legacy project; client mapping required for verified linkage)"}`:"Select a project to view its client.";};
+  const updateClient=()=>{const project=projects.find(x=>x.id===Number(projectSelect.value));clientInfo.textContent=project?`Client: ${project.clientName}`:"Select a project to view its client.";};
   projectSelect.closest("div").insertAdjacentElement("afterend",clientInfo);projectSelect.addEventListener("change",updateClient);updateClient();
   const lines=fields.querySelector("#raLines");
   function updateDraftTotal(){
@@ -2473,7 +2468,7 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
         throw new Error("Confirm the measured work before issuing.");
       await api.issueRaBill(state.issueRaId,Number(fields.customerId));
       state.issueRaId=null;
-      closeRecordDrawer();toast("RA bill issued to the selected customer.");
+      closeRecordDrawer();toast("RA bill issued to the project client.");
       await refreshAfterSave("sales");
       return;
     }

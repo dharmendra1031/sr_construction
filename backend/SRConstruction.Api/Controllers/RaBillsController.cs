@@ -74,12 +74,14 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
             line.Rate != decimal.Round(line.Rate, 2)))
             return BadRequest("Work lines require a unit, quantity with up to 3 decimal places, and rate with up to 2 decimal places.");
 
-        var project = await db.Projects.AsNoTracking()
+        var project = await db.Projects.AsNoTracking().Include(x => x.Customer)
             .FirstOrDefaultAsync(x => x.Id == request.ProjectId, cancellationToken);
         if (project is null)
             return BadRequest("Project does not exist.");
         if (!project.IsActive)
             return Conflict("Project must be active.");
+        if (!project.Customer.IsActive)
+            return Conflict("Project client is inactive.");
 
         var billNumber = request.BillNumber.Trim().ToUpperInvariant();
         if (await db.RaBills.AnyAsync(
@@ -151,11 +153,11 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
         if (!bill.Project.IsActive)
             return Conflict("Project is inactive.");
 
-        if (bill.Project.CustomerId is int linkedId && linkedId != request.CustomerId)
+        if (request.CustomerId.HasValue && request.CustomerId.Value != bill.Project.CustomerId)
             return Conflict("RA bill customer must match the project client.");
 
         var customer = await db.Customers.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == request.CustomerId, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == bill.Project.CustomerId, cancellationToken);
         if (customer is null)
             return BadRequest("Customer does not exist.");
         if (!customer.IsActive)
@@ -204,7 +206,7 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
     }
 
     private static IQueryable<RaBill> WithDetails(IQueryable<RaBill> query) =>
-        query.Include(x => x.Project).Include(x => x.Lines)
+        query.Include(x => x.Project).ThenInclude(x => x.Customer).Include(x => x.Lines)
             .Include(x => x.Issue).ThenInclude(x => x!.CreditNotes)
             .Include(x => x.Issue).ThenInclude(x => x!.Receipts)
                 .ThenInclude(x => x.Reversal)
@@ -220,7 +222,7 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
 
         return new RaBillResponse(
             bill.Id, bill.ProjectId, bill.Project.Name,
-            bill.Project.ClientName, bill.BillNumber, bill.BillDate,
+            bill.Issue?.CustomerName ?? bill.Project.Customer.Name, bill.BillNumber, bill.BillDate,
             bill.PeriodStart, bill.PeriodEnd, bill.Notes,
             bill.Issue is null ? "Draft" : "Issued",
             bill.Issue?.Amount ?? lines.Sum(x => x.Amount), bill.CreatedUtc, lines,

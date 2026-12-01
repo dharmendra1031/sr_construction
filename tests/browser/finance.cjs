@@ -471,9 +471,8 @@ async function main() {
 
     await detail(page, billNumber);
     await nextAction(page, "issueRaBill");
-    const customerOption = await page.locator("#raIssueCustomer option")
-      .filter({ hasText: customerName }).getAttribute("value");
-    assert.equal(customerOption, String(customer.id));
+    assert.equal(await page.locator("#raIssueCustomer").getAttribute("type"), "hidden");
+    await page.locator("#recordForm").getByText(customerName, {exact:false}).first().waitFor();
     assert.equal(await page.locator("#raIssueCustomer").inputValue(), String(customer.id),
       "RA bill must preselect the linked project client");
     await page.locator('[name="measurementVerified"]').check();

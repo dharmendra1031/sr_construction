@@ -229,8 +229,7 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .UseIdentityColumn();
             entity.Property<string>("Code").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
             entity.Property<string>("Name").IsRequired().HasMaxLength(150).HasColumnType("nvarchar(150)");
-            entity.Property<string>("ClientName").IsRequired().HasMaxLength(150).HasColumnType("nvarchar(150)");
-            entity.Property<int?>("CustomerId").HasColumnType("int");
+            entity.Property<int>("CustomerId").HasColumnType("int");
             entity.HasIndex("CustomerId");
             entity.Property<string>("Location").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
             entity.Property<string>("ManagerName").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
@@ -1292,7 +1291,7 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("SRConstruction.Api.Entities.Project", entity =>
         {
-            entity.HasOne("SRConstruction.Api.Entities.Customer", "Customer").WithMany().HasForeignKey("CustomerId").OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne("SRConstruction.Api.Entities.Customer", "Customer").WithMany().HasForeignKey("CustomerId").OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.Navigation("Customer");
             entity.Navigation("Sites");
         });

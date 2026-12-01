@@ -29,7 +29,7 @@ public sealed class WarehouseApiTests : IClassFixture<ConstructionApiFactory>
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync("/api/warehouses", request)).StatusCode);
         var projectResponse = await admin.PostAsJsonAsync("/api/projects", new ProjectRequest
         {
-            Code = code, Name = "Project A", ClientName = "Owner", Location = "Kanpur",
+            Code = code, Name = "Project A", CustomerId = await ProjectClientTestData.CreateAsync(admin, "Owner"), Location = "Kanpur",
             ManagerName = "Manager", ContractValue = 100000
         });
         projectResponse.EnsureSuccessStatusCode();

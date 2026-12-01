@@ -213,7 +213,7 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         var newProject = await client.PostAsJsonAsync("/api/projects", new ProjectRequest
         {
             Code = $"MOVE-PRJ-{Interlocked.Increment(ref _sequence)}",
-            Name = "New Project", ClientName = "Client",
+            Name = "New Project", CustomerId = await ProjectClientTestData.CreateAsync(client, "Client"),
             Location = "Kanpur", ManagerName = "Manager",
             ContractValue = 1000, ProgressPercentage = 0
         });
@@ -523,7 +523,7 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         var projectResponse = await client.PostAsJsonAsync("/api/projects", new ProjectRequest
         {
             Code = $"STK-PRJ-{id}", Name = "Warehouse Project",
-            ClientName = "Construction Client", Location = "Kanpur",
+            CustomerId = await ProjectClientTestData.CreateAsync(client, "Construction Client"), Location = "Kanpur",
             ManagerName = "Project Manager", ContractValue = 10000,
             ProgressPercentage = 0
         });
