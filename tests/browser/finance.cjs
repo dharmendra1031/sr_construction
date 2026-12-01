@@ -111,13 +111,23 @@ async function main() {
     const invoiceNumber = `FIN-PUR-${runId}`;
     const billNumber = `FIN-RA-${runId}`;
 
-    const project = await createMaster(page, "projects", "Projects",
-      "/api/projects", {
-        code: `FIN-P-${runId}`, name: projectName,
-        client: "E2E Construction", location: "Kanpur",
-        manager: "Finance Tester", budget: 250000, progress: 0
+    const customer = await createMaster(page, "customers", "Customer Management",
+      "/api/customers", {
+        code: `FIN-C-${runId}`, name: customerName
       });
+
+    await open(page, "projects", "Projects");
+    await page.locator("#createButton").click();
+    await page.locator("#recordDrawer").waitFor({ state: "visible" });
+    await choose(page, "customerId", customer.code + " · " + customer.name);
+    await fill(page, {
+        code: `FIN-P-${runId}`, name: projectName,
+        location: "Kanpur", manager: "Finance Tester", budget: 250000, progress: 0
+    });
+    const project = await submit(page, "/api/projects");
     assert.ok(Number.isInteger(project.id) && project.id > 0);
+    assert.equal(project.customerId, customer.id);
+    assert.equal(project.clientName, customer.name);
 
     await open(page, "sites", "Construction Sites");
     await page.locator("#createButton").click();
@@ -187,10 +197,6 @@ async function main() {
     const supplier = await createMaster(page, "suppliers", "Supplier Management",
       "/api/suppliers", {
         code: `FIN-V-${runId}`, name: supplierName
-      });
-    const customer = await createMaster(page, "customers", "Customer Management",
-      "/api/customers", {
-        code: `FIN-C-${runId}`, name: customerName
       });
     await open(page, "opening", "Opening Stock");
     await page.locator("#createButton").click();
@@ -467,7 +473,9 @@ async function main() {
     await nextAction(page, "issueRaBill");
     const customerOption = await page.locator("#raIssueCustomer option")
       .filter({ hasText: customerName }).getAttribute("value");
-    await page.locator("#raIssueCustomer").selectOption(customerOption);
+    assert.equal(customerOption, String(customer.id));
+    assert.equal(await page.locator("#raIssueCustomer").inputValue(), String(customer.id),
+      "RA bill must preselect the linked project client");
     await page.locator('[name="measurementVerified"]').check();
     const issueResponse = page.waitForResponse(response =>
       response.request().method() === "POST" &&
