@@ -18,7 +18,7 @@ public sealed class AuthController(
     TimeProvider timeProvider) : ControllerBase
 {
     private static readonly DateTimeOffset LicenceExpiresAt =
-        new(2026, 11, 30, 18, 0, 0, TimeSpan.FromMinutes(330));
+        new(2026, 12, 30, 18, 0, 0, TimeSpan.FromMinutes(330));
 
     [AllowAnonymous]
     [EnableRateLimiting("login")]

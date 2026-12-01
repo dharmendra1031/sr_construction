@@ -69,7 +69,7 @@ public sealed class AuthenticationApiTests : IClassFixture<ConstructionApiFactor
     {
         using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
             services.Replace(ServiceDescriptor.Singleton<TimeProvider>(new FixedTimeProvider(
-                new DateTimeOffset(2026, 11, 30, 12, 30, 0, TimeSpan.Zero))))));
+                new DateTimeOffset(2026, 12, 30, 12, 30, 0, TimeSpan.Zero))))));
         using var client = factory.CreateClient();
         using var response = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest
         {
