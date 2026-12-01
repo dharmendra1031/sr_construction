@@ -71,6 +71,7 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
         if (!ValidateText(request))
             return ValidationProblem(ModelState);
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var project = await db.Projects.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == request.ProjectId, cancellationToken);
 
@@ -96,6 +97,7 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
             return Conflict("Site code already exists for this project.");
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return CreatedAtAction(nameof(Get), new { id = site.Id }, Map(site, project.Name));
     }
 
@@ -107,6 +109,7 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
         if (!ValidateText(request))
             return ValidationProblem(ModelState);
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var site = await db.Sites.FindAsync([id], cancellationToken);
         if (site is null)
             return NotFound();
@@ -128,10 +131,11 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
         if (site.ProjectId != request.ProjectId &&
             (await db.OpeningStockEntries.AnyAsync(
                 x => x.SiteId == id, cancellationToken) ||
-             await db.PurchaseReceipts.AnyAsync(
-                x => x.Invoice.SiteId == id, cancellationToken) ||
+             await db.PurchaseInvoices.AnyAsync(
+                x => x.SiteId == id, cancellationToken) ||
+             await db.StockMovements.AnyAsync(x => x.SiteId == id, cancellationToken) ||
              await db.MaterialTransfers.AnyAsync(x => x.FromSiteId == id || x.ToSiteId == id, cancellationToken)))
-            return Conflict("Cannot change project after site stock is posted.");
+            return Conflict("Cannot change project after site purchase or stock activity.");
 
         Apply(site, request);
 
@@ -144,6 +148,7 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
             return Conflict("Site code already exists for this project.");
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return Ok(Map(site, project.Name));
     }
 
@@ -161,6 +166,10 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
         if (!request.IsActive && site.IsActive &&
             await stock.HasOutstandingStockAsync(id, cancellationToken))
             return Conflict("Site has remaining material stock or pending transfers. Resolve them before deactivating the site.");
+
+        if (!request.IsActive && site.IsActive &&
+            await db.PurchaseInvoices.AnyAsync(x => x.SiteId == id && x.Receipt == null, cancellationToken))
+            return Conflict("Receive pending purchase invoices before deactivating the site.");
 
         if (request.IsActive && !await db.Projects
                 .AnyAsync(x => x.Id == site.ProjectId && x.IsActive, cancellationToken))

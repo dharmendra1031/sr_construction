@@ -56,6 +56,34 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
     }
 
     [Fact]
+    public async Task SiteWithPendingPurchaseDraftCannotDeactivateOrChangeProject()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (supplierId, siteId, materials) = await CreateMasters(client);
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/purchase-invoices", NewInvoice(supplierId, siteId, materials))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PatchAsJsonAsync($"/api/sites/{siteId}/status", new StatusRequest { IsActive = false })).StatusCode);
+        var site = (await client.GetFromJsonAsync<SiteResponse>($"/api/sites/{siteId}"))!;
+        Assert.True(site.IsActive);
+        var response = await client.PostAsJsonAsync("/api/projects", new ProjectRequest
+        {
+            Code = "PEND-" + Guid.NewGuid().ToString("N")[..16], Name = "Other Project",
+            CustomerId = await ProjectClientTestData.CreateAsync(client, "Other Client"),
+            Location = "Kanpur", ManagerName = "Manager"
+        });
+        response.EnsureSuccessStatusCode();
+        var project = (await response.Content.ReadFromJsonAsync<ProjectResponse>())!;
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PutAsJsonAsync($"/api/sites/{siteId}", new SiteRequest
+            {
+                ProjectId = project.Id, Code = site.Code, Name = site.Name, Location = site.Location,
+                SupervisorName = site.SupervisorName, WorkStage = site.WorkStage
+            })).StatusCode);
+        Assert.Equal(site.ProjectId, (await client.GetFromJsonAsync<SiteResponse>($"/api/sites/{siteId}"))!.ProjectId);
+    }
+
+    [Fact]
     public async Task DuplicateSupplierInvoiceNumberIsBlocked()
     {
         using var client = _factory.CreateAuthenticatedClient();

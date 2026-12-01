@@ -136,6 +136,7 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
     public async Task<IActionResult> ChangeStatus(
         int id, StatusRequest request, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var project = await db.Projects.FindAsync([id], cancellationToken);
         if (project is null)
             return NotFound();
@@ -144,8 +145,13 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
             await db.Sites.AnyAsync(x => x.ProjectId == id && x.IsActive, cancellationToken))
             return Conflict("Deactivate all project sites before deactivating the project.");
 
+        if (!request.IsActive && project.IsActive &&
+            await db.RaBills.AnyAsync(x => x.ProjectId == id && x.Issue == null, cancellationToken))
+            return Conflict("Issue pending RA bills before deactivating the project.");
+
         project.IsActive = request.IsActive;
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return NoContent();
     }
 

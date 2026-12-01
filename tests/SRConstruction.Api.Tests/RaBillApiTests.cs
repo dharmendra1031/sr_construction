@@ -53,6 +53,24 @@ public sealed class RaBillApiTests : IClassFixture<ConstructionApiFactory>
     }
 
     [Fact]
+    public async Task ProjectWithPendingRaDraftCannotDeactivate()
+    {
+        using var admin = _factory.CreateAuthenticatedClient();
+        var projectId = await CreateProject(admin);
+        var draft = await admin.PostAsJsonAsync("/api/ra-bills", NewDraft(projectId));
+        Assert.Equal(HttpStatusCode.Created, draft.StatusCode);
+        var status = new StatusRequest { IsActive = false };
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await admin.PatchAsJsonAsync($"/api/projects/{projectId}/status", status)).StatusCode);
+        var bill = (await draft.Content.ReadFromJsonAsync<RaBillResponse>())!;
+        Assert.Equal(HttpStatusCode.Created,
+            (await admin.PostAsJsonAsync($"/api/ra-bills/{bill.Id}/issue",
+                new RaBillIssueRequest { MeasurementVerified = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await admin.PatchAsJsonAsync($"/api/projects/{projectId}/status", status)).StatusCode);
+    }
+
+    [Fact]
     public async Task DuplicateProjectBillNumberIsRejected()
     {
         using var client = _factory.CreateAuthenticatedClient();

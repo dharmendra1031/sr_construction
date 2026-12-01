@@ -74,6 +74,7 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
             line.Rate != decimal.Round(line.Rate, 2)))
             return BadRequest("Work lines require a unit, quantity with up to 3 decimal places, and rate with up to 2 decimal places.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var project = await db.Projects.AsNoTracking().Include(x => x.Customer)
             .FirstOrDefaultAsync(x => x.Id == request.ProjectId, cancellationToken);
         if (project is null)
@@ -122,6 +123,7 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
             return Conflict("RA bill number already exists for this project.");
         }
 
+        await transaction.CommitAsync(cancellationToken);
         bill.Project = project;
         return CreatedAtAction(nameof(Get), new { id = bill.Id }, Map(bill));
     }

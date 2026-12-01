@@ -79,6 +79,7 @@ public sealed class PurchaseInvoicesController(
         if (materialIds.Distinct().Count() != materialIds.Length)
             return BadRequest("Each material must appear once per invoice.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var supplier = await db.Suppliers.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == request.SupplierId, cancellationToken);
         if (supplier is null)
@@ -156,6 +157,7 @@ public sealed class PurchaseInvoicesController(
             return Conflict("Supplier invoice number already exists.");
         }
 
+        await transaction.CommitAsync(cancellationToken);
         invoice.Supplier = supplier;
         invoice.Site = site;
         invoice.Warehouse = warehouse;
