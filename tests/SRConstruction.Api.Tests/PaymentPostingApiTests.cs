@@ -18,6 +18,66 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
     }
 
     [Fact]
+    public async Task ClosingCheckUsesOnlySelectedProjectAndRequiresSettlement()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (bill, customerId) = await IssueRaBill(client);
+        var (otherBill, _) = await IssueRaBill(client, customerId);
+        var url = $"/api/projects/{bill.ProjectId}/closing-check";
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PatchAsJsonAsync(
+            $"/api/projects/{bill.ProjectId}/status", new StatusRequest { IsActive = false })).StatusCode);
+        var before = (await client.GetFromJsonAsync<ProjectClosingCheckResponse>(url))!;
+        Assert.True(before.IsOperationallyCompleted);
+        Assert.False(before.CanClose);
+        Assert.Equal(1000m, before.ClientOutstanding);
+        Assert.Equal(1, before.UnsettledRaBillCount);
+        var account = await MoneyAccountApiTests.Create(client,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Cash, 100));
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/customer-receipts",
+            new CustomerReceiptRequest
+            {
+                RaBillId = bill.Id, MoneyAccountId = account.Id, Amount = 1000,
+                Reference = Reference("CLOSE-RCPT"), ReceiptDate = new DateOnly(2026, 11, 14)
+            })).StatusCode);
+        var after = (await client.GetFromJsonAsync<ProjectClosingCheckResponse>(url))!;
+        Assert.True(after.CanClose);
+        Assert.Equal(0m, after.ClientOutstanding);
+        Assert.Empty(after.Blockers);
+        var other = (await client.GetFromJsonAsync<ProjectClosingCheckResponse>(
+            $"/api/projects/{otherBill.ProjectId}/closing-check"))!;
+        Assert.Equal(1000m, other.ClientOutstanding);
+        Assert.False(other.CanClose);
+        using var viewer = _factory.CreateAuthenticatedClient(UserRoles.Viewer);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync(url)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ClosingCheckSeparatesSupplierPayableFromPendingFunding()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var payment = await RecordSupplierPayment(client);
+        await RecordSupplierPayment(client, payment.SupplierId);
+        var invoice = (await client.GetFromJsonAsync<PurchaseInvoiceResponse>(
+            $"/api/purchase-invoices/{payment.PurchaseInvoiceId}"))!;
+        var url = $"/api/projects/{invoice.ProjectId}/closing-check";
+        var before = (await client.GetFromJsonAsync<ProjectClosingCheckResponse>(url))!;
+        Assert.False(before.CanClose);
+        Assert.Equal(1, before.ActiveSiteCount);
+        Assert.Equal(1, before.SiteStockOrTransitCount);
+        Assert.Equal(800m, before.SupplierOutstanding);
+        Assert.Equal(200m, before.UnfundedPaymentAmount);
+        Assert.Equal(1, before.UnfundedPaymentCount);
+        var account = await MoneyAccountApiTests.Create(client,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Cash, 500));
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/supplier-payment-allocations",
+            new SupplierPaymentAllocationRequest { PurchasePaymentId = payment.Id, MoneyAccountId = account.Id })).StatusCode);
+        var after = (await client.GetFromJsonAsync<ProjectClosingCheckResponse>(url))!;
+        Assert.Equal(800m, after.SupplierOutstanding);
+        Assert.Equal(0m, after.UnfundedPaymentAmount);
+        Assert.False(after.CanClose);
+    }
+
+    [Fact]
     public async Task CustomerReceiptsReduceOpenBillAndIncreaseCashBalance()
     {
         using var client = _factory.CreateAuthenticatedClient();

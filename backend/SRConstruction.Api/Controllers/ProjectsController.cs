@@ -6,13 +6,14 @@ using Microsoft.EntityFrameworkCore;
 using SRConstruction.Api.Contracts;
 using SRConstruction.Api.Data;
 using SRConstruction.Api.Entities;
+using SRConstruction.Api.Services;
 
 namespace SRConstruction.Api.Controllers;
 
 [Authorize]
 [ApiController]
 [Route("api/projects")]
-public sealed class ProjectsController(ConstructionDbContext db) : ControllerBase
+public sealed class ProjectsController(ConstructionDbContext db, StockPostingService stock) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<PagedResult<ProjectResponse>>> List(
@@ -157,6 +158,20 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return NoContent();
+    }
+
+    [Authorize(Roles = UserRoles.Admin)]
+    [HttpGet("{id:int}/closing-check")]
+    public async Task<ActionResult<ProjectClosingCheckResponse>> ClosingCheck(
+        int id, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
+        var project = await db.Projects.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (project is null) return NotFound();
+        var result = await ProjectClosingCheck.ReadAsync(db, stock, project, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return Ok(result);
     }
 
     private bool ValidateText(ProjectRequest request)

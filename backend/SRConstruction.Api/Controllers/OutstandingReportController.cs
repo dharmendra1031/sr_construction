@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SRConstruction.Api.Contracts;
 using SRConstruction.Api.Data;
+using SRConstruction.Api.Services;
 
 namespace SRConstruction.Api.Controllers;
 
@@ -64,10 +65,7 @@ public sealed class OutstandingReportController(ConstructionDbContext db) : Cont
                 var paid = bills.Sum(x => x.Receipts
                     .Where(r => r.Reversal is null).Sum(r => r.Amount));
                 var billed = bills.Sum(x => x.Amount);
-                var openDocuments = bills.Count(x =>
-                    x.Amount - x.CreditNotes.Sum(c => c.Amount) -
-                    x.Receipts.Where(r => r.Reversal is null)
-                        .Sum(r => r.Amount) > 0);
+                var openDocuments = bills.Count(x => FinancialOutstanding.Receivable(x) > 0);
                 var lastActivity = bills.SelectMany(x =>
                         new[] { x.IssuedUtc }
                             .Concat(x.CreditNotes.Select(c => c.PostedUtc))
@@ -114,13 +112,7 @@ public sealed class OutstandingReportController(ConstructionDbContext db) : Cont
                     line.Returns.Sum(r => r.Amount)));
                 var paid = received.Sum(x => x.Payments.Where(pay => pay.Reversal == null).Sum(pay => pay.Amount));
                 var tds = received.Sum(x => x.Withholding?.Amount ?? 0m);
-                var openDocuments = received.Count(x =>
-                    x.Lines.Sum(line => decimal.Round(
-                        line.Quantity * line.UnitPrice, 2,
-                        MidpointRounding.AwayFromZero) -
-                        line.Returns.Sum(r => r.Amount)) -
-                    x.Payments.Where(pay => pay.Reversal == null).Sum(pay => pay.Amount) -
-                    (x.Withholding?.Amount ?? 0m) > 0);
+                var openDocuments = received.Count(x => FinancialOutstanding.Payable(x) > 0);
                 var lastActivity = received.SelectMany(x =>
                         new[] { x.Receipt!.ReceivedUtc }
                             .Concat(x.Lines.SelectMany(line =>

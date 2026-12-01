@@ -92,3 +92,11 @@ public sealed record MaterialResponse(
     int Id, string Code, string Name, string Category, string Unit,
     decimal StandardRate, decimal ReorderLevel, bool IsActive,
     int? ClassificationId = null, int? UnitId = null);
+
+public sealed record ProjectClosingCheckResponse(
+    int ProjectId, bool IsOperationallyCompleted, int ActiveSiteCount,
+    int SiteStockOrTransitCount, int PendingPurchaseCount, int PendingRaBillCount,
+    decimal ClientOutstanding, int UnsettledRaBillCount,
+    decimal SupplierOutstanding, int UnsettledPurchaseCount,
+    decimal UnfundedPaymentAmount, int UnfundedPaymentCount,
+    bool CanClose, IReadOnlyList<string> Blockers);
