@@ -1,3 +1,4 @@
+using SRConstruction.Api.Entities;
 using System.Net;
 using System.Net.Http.Json;
 using SRConstruction.Api.Contracts;
@@ -9,10 +10,12 @@ public sealed class MastersApiTests : IClassFixture<ConstructionApiFactory>
 {
     private static int _sequence;
     private readonly HttpClient _client;
+    private readonly ConstructionApiFactory _factory;
 
     public MastersApiTests(ConstructionApiFactory factory)
     {
         factory.Initialize();
+        _factory = factory;
         _client = factory.CreateAuthenticatedClient();
     }
 
@@ -84,6 +87,20 @@ public sealed class MastersApiTests : IClassFixture<ConstructionApiFactory>
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
         Assert.Equal(HttpStatusCode.Created, other.StatusCode);
+    }
+
+    [Fact]
+    public async Task CompletedProjectCanOnlyBeReopenedByAdmin()
+    {
+        var project = await CreateProjectAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PatchAsJsonAsync(
+            $"/api/projects/{project.Id}/status", new StatusRequest { IsActive = false })).StatusCode);
+        using var manager = _factory.CreateAuthenticatedClient(UserRoles.ProjectManager);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.PatchAsJsonAsync(
+            $"/api/projects/{project.Id}/status", new StatusRequest { IsActive = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PatchAsJsonAsync(
+            $"/api/projects/{project.Id}/status", new StatusRequest { IsActive = true })).StatusCode);
+        Assert.True((await _client.GetFromJsonAsync<ProjectResponse>($"/api/projects/{project.Id}"))!.IsActive);
     }
 
     [Fact]

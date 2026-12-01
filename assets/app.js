@@ -131,7 +131,7 @@ function list() {
     ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="purchase"?"Invoice no. or supplier":["sales","salesHistory"].includes(state.page)?"RA bill no. or project or customer":state.page==="purchaseHistory"?"Invoice, supplier or material":state.page==="salesReturns"?"Credit or RA bill":state.page==="outstanding"?"Party name or code":state.page==="purchasePayments"?"Supplier, invoice or payment reference":state.page==="customerReceipts"?"Customer, bill or receipt reference":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="purchase"?"Draft and received invoices":state.page==="sales"?"Draft and issued RA bills":state.page==="salesHistory"?"Issued RA bills; credits and receipts adjust outstanding":state.page==="purchaseHistory"?(state.historyMode==="invoice"?"Matching invoices · full invoice values":"Received material lines · returns netted"):state.page==="salesReturns"?"Credits reduce the bill amount due":state.page==="outstanding"?"Amounts to receive and pay":state.page==="purchasePayments"?"Account pending = Cash/Bank balance not yet updated":state.page==="customerReceipts"?"Recorded customer receipts":"Received invoices less recorded payments"}</span>`
     : report
     ? `<span class="text-secondary small">${({materialTransfers:"Dispatch and receipt register · transit is not available stock",opening:"Posted opening vouchers · one opening per location and material",valuation:"Current stock after movements; weighted-average cost includes opening stock, purchases and returns",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",customerLedger:"Customer: "+state.ledgerCustomerName+" · bills less credits and collected receipts",supplierLedger:"Supplier: "+state.ledgerSupplierName+" · received purchases, returns and recorded payments",dayBook:"Recorded Cash/Bank movements only",purchasePayments:"Account pending = Cash/Bank balance not yet updated",moneyTransfers:"Transfers between your own accounts",customerReceipts:"Receipts and audited reversals · no bank refund is initiated",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
-    : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="Inactive" ${state.status==="Inactive"?"selected":""}>Inactive</option></select>`;
+    : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="${state.page==="projects"?"Completed":"Inactive"}" ${["Inactive","Completed"].includes(state.status)?"selected":""}>${state.page==="projects"?"Completed":"Inactive"}</option></select>`;
   const transactionStatuses={materialTransfers:[["Pending","In transit / partial"],["Closed","Received / resolved"]],purchase:[["Draft","Awaiting materials"],["Received","Received"]],sales:[["Draft","Draft"],["Issued","Issued"]],purchasePayments:[["Unallocated","Account pending"],["Funded","Account updated"],["Reversed","Reversed"]]};
   const transactionStatus=transactionStatuses[state.page]
     ? '<label class="small text-secondary">Status <select class="form-select form-select-sm" id="statusFilter"><option value="">All statuses</option>'+transactionStatuses[state.page].map(([id,label])=>'<option value="'+id+'"'+(state.status===id?' selected':'')+'>'+label+'</option>').join("")+'</select></label>' : "";
@@ -545,9 +545,11 @@ function details(r,s) {
     });
   }
   if(["projects","sites","warehouses","items","suppliers","customers"].includes(state.page) && canEdit(state.page)){
-    footer.insertAdjacentHTML("beforeend",`<button type="button" class="btn btn-outline-primary master-action" id="editRecord">Edit</button><button type="button" class="btn btn-outline-secondary master-action" id="statusRecord">${r.status==="Active"?"Deactivate":"Activate"}</button>`);
-    footer.querySelector("#editRecord").addEventListener("click",()=>{afterDetailsClose(()=>showForm(s,r));});
-    footer.querySelector("#statusRecord").addEventListener("click",async()=>{
+    const projectMaster=state.page==="projects", completed=projectMaster&&r.status==="Completed";
+    if(!completed)footer.insertAdjacentHTML("beforeend",'<button type="button" class="btn btn-outline-primary master-action" id="editRecord">Edit</button>');
+    if(!completed||state.user?.role==="Admin")footer.insertAdjacentHTML("beforeend",`<button type="button" class="btn btn-outline-secondary master-action" id="statusRecord">${projectMaster?(completed?"Reopen project":"Complete project"):(r.status==="Active"?"Deactivate":"Activate")}</button>`);
+    footer.querySelector("#editRecord")?.addEventListener("click",()=>{afterDetailsClose(()=>showForm(s,r));});
+    footer.querySelector("#statusRecord")?.addEventListener("click",async()=>{
       const button=footer.querySelector("#statusRecord");button.disabled=true;
       try {
         await api.setStatus(state.page,r.id,r.status!=="Active");
@@ -2162,8 +2164,7 @@ function showRaDraftForm() {
   state.issueRaId=null;
   state.creditRaId=null;
   state.collectRaId=null;
-  const projects=state.projects.filter(p=>p.isActive &&
-    (!state.project || p.id===Number(state.project)));
+  const projects=state.projects.filter(p=>!state.project || p.id===Number(state.project));
   setSaveLabel("Save RA draft");
   document.getElementById("recordDrawerGroup").textContent="RA Billing";
   document.getElementById("recordDrawerTitle").textContent="New RA measurement draft";

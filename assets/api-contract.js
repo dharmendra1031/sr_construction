@@ -75,7 +75,7 @@
       manager: item.managerName,
       progress: item.progressPercentage,
       budget: item.contractValue,
-      status: status(item.isActive)
+      status: item.isActive ? "Active" : "Completed"
     }),
     warehouses: item => ({
       id: item.id, code: item.code, name: item.name, location: item.location,

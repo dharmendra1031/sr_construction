@@ -105,6 +105,9 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
         if (project is null)
             return NotFound();
 
+        if (!project.IsActive)
+            return Conflict("Reopen the completed project before editing its master details.");
+
         var code = request.Code.Trim().ToUpperInvariant();
         if (await db.Projects.AnyAsync(x => x.Id != id && x.Code == code, cancellationToken))
             return Conflict("Project code already exists.");
@@ -143,11 +146,12 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
 
         if (!request.IsActive &&
             await db.Sites.AnyAsync(x => x.ProjectId == id && x.IsActive, cancellationToken))
-            return Conflict("Deactivate all project sites before deactivating the project.");
+            return Conflict("Close all construction sites before completing the project.");
 
-        if (!request.IsActive && project.IsActive &&
-            await db.RaBills.AnyAsync(x => x.ProjectId == id && x.Issue == null, cancellationToken))
-            return Conflict("Issue pending RA bills before deactivating the project.");
+        // IsActive controls site operations, not financial settlement.
+        // Completed projects can still create and issue final RA bills.
+        if (request.IsActive && !project.IsActive && !User.IsInRole(UserRoles.Admin))
+            return Forbid();
 
         project.IsActive = request.IsActive;
         await db.SaveChangesAsync(cancellationToken);

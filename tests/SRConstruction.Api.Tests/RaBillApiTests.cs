@@ -53,21 +53,26 @@ public sealed class RaBillApiTests : IClassFixture<ConstructionApiFactory>
     }
 
     [Fact]
-    public async Task ProjectWithPendingRaDraftCannotDeactivate()
+    public async Task OperationalCompletionPermitsPendingRaBillAndFinalBilling()
     {
         using var admin = _factory.CreateAuthenticatedClient();
         var projectId = await CreateProject(admin);
         var draft = await admin.PostAsJsonAsync("/api/ra-bills", NewDraft(projectId));
         Assert.Equal(HttpStatusCode.Created, draft.StatusCode);
         var status = new StatusRequest { IsActive = false };
-        Assert.Equal(HttpStatusCode.Conflict,
+        Assert.Equal(HttpStatusCode.NoContent,
             (await admin.PatchAsJsonAsync($"/api/projects/{projectId}/status", status)).StatusCode);
+        Assert.False((await admin.GetFromJsonAsync<ProjectResponse>($"/api/projects/{projectId}"))!.IsActive);
         var bill = (await draft.Content.ReadFromJsonAsync<RaBillResponse>())!;
         Assert.Equal(HttpStatusCode.Created,
             (await admin.PostAsJsonAsync($"/api/ra-bills/{bill.Id}/issue",
                 new RaBillIssueRequest { MeasurementVerified = true })).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent,
-            (await admin.PatchAsJsonAsync($"/api/projects/{projectId}/status", status)).StatusCode);
+        var finalDraft = await admin.PostAsJsonAsync("/api/ra-bills", NewDraft(projectId));
+        Assert.Equal(HttpStatusCode.Created, finalDraft.StatusCode);
+        var finalBill = (await finalDraft.Content.ReadFromJsonAsync<RaBillResponse>())!;
+        Assert.Equal(HttpStatusCode.Created,
+            (await admin.PostAsJsonAsync($"/api/ra-bills/{finalBill.Id}/issue",
+                new RaBillIssueRequest { MeasurementVerified = true })).StatusCode);
     }
 
     [Fact]
@@ -140,7 +145,7 @@ public sealed class RaBillApiTests : IClassFixture<ConstructionApiFactory>
     }
 
     [Fact]
-    public async Task InactiveOrMissingProjectsCannotBeBilled()
+    public async Task MissingProjectsCannotBeBilledAndCompletedProjectsCanBeBilled()
     {
         using var client = _factory.CreateAuthenticatedClient();
         var projectId = await CreateProject(client);
@@ -152,7 +157,7 @@ public sealed class RaBillApiTests : IClassFixture<ConstructionApiFactory>
         request.ProjectId = projectId;
         await client.PatchAsJsonAsync($"/api/projects/{projectId}/status",
             new StatusRequest { IsActive = false });
-        Assert.Equal(HttpStatusCode.Conflict,
+        Assert.Equal(HttpStatusCode.Created,
             (await client.PostAsJsonAsync("/api/ra-bills", request)).StatusCode);
     }
 
