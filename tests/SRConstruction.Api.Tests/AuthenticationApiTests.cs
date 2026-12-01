@@ -90,7 +90,7 @@ public sealed class AuthenticationApiTests : IClassFixture<ConstructionApiFactor
 
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/projects")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,
-            (await client.PostAsJsonAsync("/api/projects", NewProject())).StatusCode);
+            (await client.PostAsJsonAsync("/api/projects", await NewProject())).StatusCode);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class AuthenticationApiTests : IClassFixture<ConstructionApiFactor
         Assert.Equal(HttpStatusCode.Created,
             (await client.PostAsJsonAsync("/api/materials", material)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,
-            (await client.PostAsJsonAsync("/api/projects", NewProject())).StatusCode);
+            (await client.PostAsJsonAsync("/api/projects", await NewProject())).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,
             (await client.GetAsync("/api/users")).StatusCode);
     }
@@ -183,14 +183,19 @@ public sealed class AuthenticationApiTests : IClassFixture<ConstructionApiFactor
 
     private static int _counter;
 
-    private static ProjectRequest NewProject() => new()
+    private async Task<ProjectRequest> NewProject()
     {
-        Code = $"PRJ-AUTH-{Interlocked.Increment(ref _counter)}",
-        Name = "Tower A",
-        ClientName = "SR Client",
-        Location = "Kanpur",
-        ManagerName = "Site Manager",
-        ContractValue = 9000000,
-        ProgressPercentage = 0
-    };
+        using var admin = _factory.CreateAuthenticatedClient();
+        var customerId = await ProjectClientTestData.CreateAsync(admin, "SR Client");
+        return new ProjectRequest
+        {
+            Code = $"PRJ-AUTH-{Interlocked.Increment(ref _counter)}",
+            Name = "Tower A",
+            CustomerId = customerId,
+            Location = "Kanpur",
+            ManagerName = "Site Manager",
+            ContractValue = 9000000,
+            ProgressPercentage = 0
+        };
+    }
 }
