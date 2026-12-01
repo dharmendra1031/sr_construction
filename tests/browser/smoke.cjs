@@ -103,7 +103,15 @@ async function run() {
     await page.locator("#recordDrawer").waitFor({ state: "visible" });
     await page.locator('#recordForm [name="code"]').fill(code);
     await page.locator('#recordForm [name="name"]').fill(projectName);
+    await page.locator("#projectClientSearch").fill("NO-CLIENT-"+code);
+    await page.locator("#projectClientSearchStatus").getByText("No matching clients.",{exact:true}).waitFor();
+    assert.equal(await page.locator("#field_customerId option").count(),1);
+    await page.locator("#projectClientSearch").fill(code+"-C");
     await page.locator('#recordForm [name="customerId"]').selectOption({label:code+"-C · =1+1"});
+    const selectedClient=await page.locator("#field_customerId").inputValue();
+    await page.locator("#projectClientSearch").fill("NO-CLIENT-"+code);
+    assert.equal(await page.locator("#field_customerId").inputValue(),selectedClient);
+    await page.locator("#projectClientSearch").fill("");
     await page.locator('#recordForm [name="location"]').fill("Kanpur");
     await page.locator('#recordForm [name="manager"]').fill("Site Manager");
     await page.locator('#recordForm [name="budget"]').fill("100000");
@@ -130,9 +138,12 @@ async function run() {
     await page.locator("#clearListFilters").click();
     await page.locator("#results tbody tr").filter({ hasText: code }).waitFor();
 
-    await openPage(page, "sites", "Construction Sites");
+    await page.locator("#results tbody tr").filter({hasText:code}).locator("button[data-record]").click();
+    await page.locator("#projectSitesLink").click();
+    await page.locator(".page-title").getByText("Construction Sites",{exact:true}).waitFor();
+    assert.equal(await page.locator("#activeProject option:checked").innerText(),projectName);
     await page.locator("#createButton").click();
-    await page.locator('#recordForm [name="projectId"]').selectOption({ label: projectName });
+    assert.equal(await page.locator('#recordForm [name="projectId"] option:checked').innerText(),projectName);
     await page.locator('#recordForm [name="code"]').fill("E2E-SITE");
     await page.locator('#recordForm [name="site"]').fill("Browser Site");
     await page.locator('#recordForm [name="location"]').fill("Kanpur");

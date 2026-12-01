@@ -564,6 +564,14 @@ function details(r,s) {
       } catch(error) {toast(error.message);button.disabled=false;}
     });
   }
+  if(state.page==="projects"){
+    footer.insertAdjacentHTML("beforeend",'<button type="button" class="btn btn-outline-primary master-action" id="projectSitesLink">View project sites</button>');
+    footer.querySelector("#projectSitesLink").addEventListener("click",()=>{
+      state.project=String(r.id);projectControl.value=state.project;
+      modal.hide();
+      location.hash="#sites";
+    });
+  }
   if(state.page==="projects"&&state.user?.role==="Admin"){
     const button=document.createElement("button");
     button.type="button";button.id="reviewProjectClosing";button.className="btn btn-outline-primary master-action";
@@ -886,19 +894,19 @@ function showForm(s,row=null) {
   document.querySelector(".form-preview-message").textContent="Check the details before saving.";
   const key=state.page;
   const fields={
-    projects:["code","name","customerId","location","manager","budget","progress"],
+    projects:["customerId","code","name","location","manager","budget","progress"],
     sites:["projectId","code","site","location","supervisor","stage"],
     warehouses:["code","name","location","supervisor"],
     items:["code","name","group","subgroup","categoryId","unitId","rate","min"],
     suppliers:["code","name","contact","phone","city"],
     customers:["code","name","contact","phone","city"]
   }[key];
-  const labelsMap={projectId:"Project",min:"Minimum stock",budget:"Contract value",progress:"Progress (%)"};
+  const labelsMap={projectId:"Project",min:"Minimum stock",budget:"Contract value (₹)",progress:"Progress (%)"};
   if(key==="items")labelsMap.name="Description (optional)";
   document.getElementById("recordDrawerGroup").textContent=s.title;
   document.getElementById("recordDrawerTitle").textContent=row?"Edit "+s.title:s.action;
   document.getElementById("recordFormFields").innerHTML=fields.map(name=>{
-    if(name==="customerId")return `<div class="col-12"><label class="form-label" for="field_customerId">Client</label><select class="form-select" id="field_customerId" name="customerId" required disabled><option value="">Loading clients…</option></select></div>`;
+    if(name==="customerId")return `<div class="col-12"><label class="form-label" for="projectClientSearch">Find client by code or name</label><input class="form-control mb-2" id="projectClientSearch" type="search" autocomplete="off" placeholder="Search clients" aria-controls="field_customerId" disabled><label class="form-label" for="field_customerId">Client *</label><select class="form-select" id="field_customerId" name="customerId" required disabled><option value="">Loading clients…</option></select><p id="projectClientSearchStatus" class="form-text mb-0" role="status"></p></div>`;
     if(name==="phone")return `<div class="col-12"><label class="form-label" for="field_phone">Mobile number</label><input class="form-control" id="field_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9." aria-describedby="mobileFormat"><div id="mobileFormat" class="form-text">10-digit Indian mobile number.</div></div>`;
     if(name==="projectId")return `<div class="col-12"><label class="form-label" for="field_projectId">Project</label><select class="form-select" id="field_projectId" name="projectId" required><option value="">Select a project</option>${state.projects.filter(p=>p.isActive||p.id===row?.projectId).map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div>`;
     if(key==="items"&&["group","subgroup","categoryId","unitId"].includes(name)){
@@ -909,7 +917,7 @@ function showForm(s,row=null) {
     const numeric=["budget","progress","rate","min"].includes(name);
     const required=!["contact","city"].includes(name) && !(key==="items" && name==="name") && !(key==="warehouses" && name==="supervisor");
     const max=name==="code"?30:name==="location"?200:["contact","manager","supervisor","stage"].includes(name)?120:name==="city"?100:150;
-    return `<div class="${numeric?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"></div>`;
+    return `<div class="${numeric||key==="projects"?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${key==="projects"&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"></div>`;
   }).join("");
   const form=document.getElementById("recordForm");form.reset();
   if(row)fields.forEach(name=>{
@@ -935,6 +943,18 @@ function showForm(s,row=null) {
       select.innerHTML='<option value="">Select existing client</option>'+options.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)}</option>`).join("");
       select.value=row?.customerId??"";
       select.disabled=false;saveButton.disabled=!options.length;
+      const search=form.querySelector("#projectClientSearch");
+      const status=form.querySelector("#projectClientSearchStatus");
+      search.disabled=!options.length;
+      search.addEventListener("input",()=>{
+        const selected=select.value;
+        const term=search.value.trim().toLowerCase();
+        const matches=options.filter(x=>[x.code,x.name].some(value=>String(value??"").toLowerCase().includes(term)));
+        const visible=options.filter(x=>String(x.id)===selected||matches.includes(x));
+        select.innerHTML='<option value="">Select existing client</option>'+visible.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)}</option>`).join("");
+        select.value=selected;
+        status.textContent=term?(matches.length?matches.length+" matching client(s).":"No matching clients.")+(selected?" Current selection retained.":""):"";
+      });
       if(!options.length)select.insertAdjacentHTML("afterend",'<div class="form-text" id="projectClientPrerequisite">No active client is available. '+(canEdit("customers")?'<a href="#customers">Open Customer Management</a> and add or activate a client first.':'Ask an Admin or Accountant to add or activate a client in Customer Management.')+'</div>');
     }).catch(error=>{if(select.isConnected&&formRequestVersion===version)document.getElementById("recordFormError").textContent=error.message;});
   }
@@ -2749,7 +2769,7 @@ recordForm.addEventListener("focusin",event=>{
   });
 });
 function markFormDirty(event){
-  if(!event.target.matches("#returnSourceSearch, #returnSourceInvoice"))formDirty=true;
+  if(!event.target.matches("#returnSourceSearch, #returnSourceInvoice, #projectClientSearch"))formDirty=true;
 }
 recordForm.addEventListener("input",markFormDirty);
 recordForm.addEventListener("change",markFormDirty);
