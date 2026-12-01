@@ -744,7 +744,7 @@ function showForm(s,row=null) {
   document.querySelector(".form-preview-message").textContent="Check the details before saving.";
   const key=state.page;
   const fields={
-    projects:["code","name","client","location","manager","budget","progress"],
+    projects:["code","name","customerId","location","manager","budget","progress"],
     sites:["projectId","code","site","location","supervisor","stage"],
     warehouses:["code","name","location","supervisor"],
     items:["code","name","group","subgroup","categoryId","unitId","rate","min"],
@@ -756,6 +756,7 @@ function showForm(s,row=null) {
   document.getElementById("recordDrawerGroup").textContent=s.title;
   document.getElementById("recordDrawerTitle").textContent=row?"Edit "+s.title:s.action;
   document.getElementById("recordFormFields").innerHTML=fields.map(name=>{
+    if(name==="customerId")return `<div class="col-12"><label class="form-label" for="field_customerId">Client</label><select class="form-select" id="field_customerId" name="customerId" required disabled><option value="">Loading clients…</option></select>${row&&!row.customerId?`<p class="form-text">Previous client name: ${e(row.client)}. Verify the correct existing client before saving.</p>`:""}</div>`;
     if(name==="phone")return `<div class="col-12"><label class="form-label" for="field_phone">Mobile number</label><input class="form-control" id="field_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9." aria-describedby="mobileFormat"><div id="mobileFormat" class="form-text">10-digit Indian mobile number.</div></div>`;
     if(name==="projectId")return `<div class="col-12"><label class="form-label" for="field_projectId">Project</label><select class="form-select" id="field_projectId" name="projectId" required><option value="">Select a project</option>${state.projects.filter(p=>p.isActive||p.id===row?.projectId).map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div>`;
     if(key==="items"&&["group","subgroup","categoryId","unitId"].includes(name)){
@@ -776,8 +777,20 @@ function showForm(s,row=null) {
   else if(key==="items")form.elements.namedItem("min").value="0";
   else if(key==="sites"&&state.project)form.elements.namedItem("projectId").value=state.project;
   const saveButton=form.querySelector('[type="submit"]');
-  saveButton.disabled=key==="items";
+  saveButton.disabled=key==="items"||key==="projects";
   drawer.show();
+  if(key==="projects"){
+    const select=form.querySelector("#field_customerId");
+    const version=formRequestVersion;
+    loadActiveOptions("customers",{},true).then(customers=>{
+      if(formRequestVersion!==version||!select.isConnected||state.page!==key)return;
+      const options=customers.filter(x=>x.isActive||x.id===row?.customerId);
+      select.innerHTML='<option value="">Select existing client</option>'+options.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)}</option>`).join("");
+      select.value=row?.customerId??"";
+      select.disabled=false;saveButton.disabled=!options.length;
+      if(!options.length)select.insertAdjacentHTML("afterend",'<p class="form-text">Create a client in Customer Management first.</p>');
+    }).catch(error=>{if(select.isConnected&&formRequestVersion===version)document.getElementById("recordFormError").textContent=error.message;});
+  }
   if(key==="items"){
     const groupSelect=form.querySelector("#field_group");
     window.SR_MATERIAL_MASTERS.prepareForm(form,row).catch(error=>{
@@ -1859,9 +1872,14 @@ async function showRaIssueForm(bill) {
   drawer.show();
   const formVersion=formRequestVersion;
   try {
-    const customers=await loadActiveOptions("customers");
+    const customers=(await loadActiveOptions("customers")).filter(x=>!bill.projectCustomerId||x.id===bill.projectCustomerId);
     if(state.page!=="sales" || state.issueRaId!==bill.id||formRequestVersion!==formVersion)return;
     fields.innerHTML=`<div class="col-12"><p class="fw-semibold mb-1">${e(bill.number)} · ${e(bill.project)}</p><p class="text-secondary small">Measured work: ${money.format(bill.amount)}</p></div><div class="col-12"><label class="form-label" for="raIssueCustomer">Bill-to customer</label><select class="form-select" name="customerId" id="raIssueCustomer" required><option value="">Select customer</option>${customers.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)}</option>`).join("")}</select></div><div class="col-12"><label><input class="form-check-input me-2" name="measurementVerified" type="checkbox" required>I verified the measured work and the customer. Issue this RA bill once.</label></div>`;
+    if(bill.projectCustomerId&&customers.length){
+      const select=fields.querySelector("#raIssueCustomer");
+      select.value=String(bill.projectCustomerId);
+      select.setAttribute("aria-label","Linked project client");
+    }
     if(!customers.length)
       fields.insertAdjacentHTML("beforeend",
         '<p class="text-danger small">Create an active customer before issuing.</p>');
@@ -2166,6 +2184,10 @@ function showRaDraftForm() {
   for(const key of ["billDate","periodStart","periodEnd"])
     form.elements.namedItem(key).value=date;
   if(state.project)form.elements.namedItem("projectId").value=state.project;
+  const clientInfo=document.createElement("p");clientInfo.className="col-12 form-text mb-1";clientInfo.setAttribute("role","status");
+  const projectSelect=form.elements.namedItem("projectId");
+  const updateClient=()=>{const project=projects.find(x=>x.id===Number(projectSelect.value));clientInfo.textContent=project?`Client: ${project.clientName}${project.customerId?"":" (legacy project; client mapping required for verified linkage)"}`:"Select a project to view its client.";};
+  projectSelect.closest("div").insertAdjacentElement("afterend",clientInfo);projectSelect.addEventListener("change",updateClient);updateClient();
   const lines=fields.querySelector("#raLines");
   function updateDraftTotal(){
     const amount=[...lines.querySelectorAll(".ra-line")].reduce((sum,row)=>{

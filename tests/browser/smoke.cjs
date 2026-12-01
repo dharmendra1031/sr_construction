@@ -74,12 +74,20 @@ async function run() {
     await page.locator("#recordDrawer").waitFor({ state: "hidden" });
     const code = `E2E-${Date.now().toString(36).toUpperCase()}`;
     const projectName = "Browser Construction Project";
+    await openPage(page,"customers","Customer Management");
+    await page.locator("#createButton").click();
+    await page.locator('#recordForm [name="code"]').fill(code+"-C");
+    await page.locator('#recordForm [name="name"]').fill("=1+1");
+    await page.locator('#recordForm [name="phone"]').fill("9"+String(Date.now()).slice(-9));
+    await page.locator('#recordForm button[type="submit"]').click();
+    await page.locator("#results tbody tr").filter({hasText:code+"-C"}).waitFor();
+    await openPage(page,"projects","Projects");
 
     await page.locator("#createButton").click();
     await page.locator("#recordDrawer").waitFor({ state: "visible" });
     await page.locator('#recordForm [name="code"]').fill(code);
     await page.locator('#recordForm [name="name"]').fill(projectName);
-    await page.locator('#recordForm [name="client"]').fill("=1+1");
+    await page.locator('#recordForm [name="customerId"]').selectOption({label:code+"-C · =1+1"});
     await page.locator('#recordForm [name="location"]').fill("Kanpur");
     await page.locator('#recordForm [name="manager"]').fill("Site Manager");
     await page.locator('#recordForm [name="budget"]').fill("100000");
@@ -139,7 +147,7 @@ async function run() {
     await page.locator("#createButton").click();
     await page.locator('#recordForm [name="code"]').fill(code);
     await page.locator('#recordForm [name="name"]').fill("Conflicting project");
-    await page.locator('#recordForm [name="client"]').fill("Existing client");
+    await page.locator('#recordForm [name="customerId"]').selectOption({label:code+"-C · =1+1"});
     await page.locator('#recordForm [name="location"]').fill("Kanpur");
     await page.locator('#recordForm [name="manager"]').fill("Tester");
     await page.locator('#recordForm [name="budget"]').fill("100");

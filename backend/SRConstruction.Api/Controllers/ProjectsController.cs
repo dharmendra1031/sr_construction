@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -29,7 +30,7 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
             var term = search.Trim();
             query = query.Where(x => x.Code.Contains(term) ||
                                      x.Name.Contains(term) ||
-                                     x.ClientName.Contains(term));
+                                     (x.Customer != null ? x.Customer.Name : x.ClientName).Contains(term));
         }
 
         if (active.HasValue)
@@ -40,8 +41,8 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
             .ThenBy(x => x.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(x => new ProjectResponse(x.Id, x.Code, x.Name, x.ClientName,
-                x.Location, x.ManagerName, x.ContractValue, x.ProgressPercentage, x.IsActive))
+            .Select(x => new ProjectResponse(x.Id, x.Code, x.Name, x.Customer != null ? x.Customer.Name : x.ClientName,
+                x.Location, x.ManagerName, x.ContractValue, x.ProgressPercentage, x.IsActive, x.CustomerId))
             .ToListAsync(cancellationToken);
 
         return Ok(new PagedResult<ProjectResponse>(items, total, page, pageSize));
@@ -52,8 +53,8 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
     {
         var project = await db.Projects.AsNoTracking()
             .Where(x => x.Id == id)
-            .Select(x => new ProjectResponse(x.Id, x.Code, x.Name, x.ClientName,
-                x.Location, x.ManagerName, x.ContractValue, x.ProgressPercentage, x.IsActive))
+            .Select(x => new ProjectResponse(x.Id, x.Code, x.Name, x.Customer != null ? x.Customer.Name : x.ClientName,
+                x.Location, x.ManagerName, x.ContractValue, x.ProgressPercentage, x.IsActive, x.CustomerId))
             .FirstOrDefaultAsync(cancellationToken);
 
         return project is null ? NotFound() : Ok(project);
@@ -71,8 +72,13 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
         if (await db.Projects.AnyAsync(x => x.Code == code, cancellationToken))
             return Conflict("Project code already exists.");
 
+        var customer = request.CustomerId is int customerId
+            ? await db.Customers.FindAsync([customerId], cancellationToken) : null;
+        if (request.CustomerId.HasValue && (customer is null || !customer.IsActive))
+            return Conflict("Select an existing active client.");
+
         var project = new Project();
-        Apply(project, request);
+        Apply(project, request, customer);
         db.Projects.Add(project);
 
         try
@@ -95,6 +101,7 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
         if (!ValidateText(request))
             return ValidationProblem(ModelState);
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var project = await db.Projects.FindAsync([id], cancellationToken);
         if (project is null)
             return NotFound();
@@ -103,7 +110,25 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
         if (await db.Projects.AnyAsync(x => x.Id != id && x.Code == code, cancellationToken))
             return Conflict("Project code already exists.");
 
-        Apply(project, request);
+        // Keep the established link when a legacy API client omits CustomerId.
+        var selectedId = request.CustomerId ?? project.CustomerId;
+        var customer = selectedId is int customerId
+            ? await db.Customers.FindAsync([customerId], cancellationToken) : null;
+        if (selectedId.HasValue && (customer is null || (!customer.IsActive && selectedId != project.CustomerId)))
+            return Conflict("Select an existing active client.");
+        if (selectedId != project.CustomerId)
+        {
+            var issuedCustomers = await db.RaBillIssues.Where(x => x.RaBill.ProjectId == id)
+                .Select(x => x.CustomerId).Distinct().ToListAsync(cancellationToken);
+            if (project.CustomerId.HasValue && issuedCustomers.Count > 0 ||
+                issuedCustomers.Any(x => x != selectedId))
+                return Conflict("Client cannot be changed after billing. Review historical invoices before linking.");
+        }
+        else if (!selectedId.HasValue && project.ClientName != request.ClientName.Trim() &&
+            await db.RaBillIssues.AnyAsync(x => x.RaBill.ProjectId == id, cancellationToken))
+            return Conflict("Client cannot be changed after billing.");
+
+        Apply(project, request, customer);
 
         try
         {
@@ -114,6 +139,7 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
             return Conflict("Project code already exists.");
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return Ok(Map(project));
     }
 
@@ -141,7 +167,7 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
             ModelState.AddModelError(nameof(request.Code), "Project code is required.");
         if (string.IsNullOrWhiteSpace(request.Name))
             ModelState.AddModelError(nameof(request.Name), "Project name is required.");
-        if (string.IsNullOrWhiteSpace(request.ClientName))
+        if (!request.CustomerId.HasValue && string.IsNullOrWhiteSpace(request.ClientName))
             ModelState.AddModelError(nameof(request.ClientName), "Client name is required.");
         if (string.IsNullOrWhiteSpace(request.Location))
             ModelState.AddModelError(nameof(request.Location), "Location is required.");
@@ -150,11 +176,13 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
         return ModelState.IsValid;
     }
 
-    private static void Apply(Project project, ProjectRequest request)
+    private static void Apply(Project project, ProjectRequest request, Customer? customer)
     {
         project.Code = request.Code.Trim().ToUpperInvariant();
         project.Name = request.Name.Trim();
-        project.ClientName = request.ClientName.Trim();
+        project.CustomerId = customer?.Id;
+        project.Customer = customer;
+        project.ClientName = customer?.Name ?? request.ClientName.Trim();
         project.Location = request.Location.Trim();
         project.ManagerName = request.ManagerName.Trim();
         project.ContractValue = request.ContractValue;
@@ -164,7 +192,7 @@ public sealed class ProjectsController(ConstructionDbContext db) : ControllerBas
     private static ProjectResponse Map(Project project) =>
         new(project.Id, project.Code, project.Name, project.ClientName,
             project.Location, project.ManagerName, project.ContractValue,
-            project.ProgressPercentage, project.IsActive);
+            project.ProgressPercentage, project.IsActive, project.CustomerId);
 
     private static bool IsDuplicateKey(DbUpdateException exception) =>
         exception.InnerException is SqlException { Number: 2601 or 2627 };

@@ -151,6 +151,9 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
         if (!bill.Project.IsActive)
             return Conflict("Project is inactive.");
 
+        if (bill.Project.CustomerId is int linkedId && linkedId != request.CustomerId)
+            return Conflict("RA bill customer must match the project client.");
+
         var customer = await db.Customers.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == request.CustomerId, cancellationToken);
         if (customer is null)
@@ -227,6 +230,6 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
             bill.Issue is null ? null :
                 bill.Issue.Amount - bill.Issue.CreditNotes.Sum(x => x.Amount)
                     - bill.Issue.Receipts.Where(x => x.Reversal is null)
-                        .Sum(x => x.Amount));
+                        .Sum(x => x.Amount), bill.Project.CustomerId);
     }
 }

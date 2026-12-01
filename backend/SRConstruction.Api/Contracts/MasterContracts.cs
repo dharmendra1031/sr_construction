@@ -10,7 +10,10 @@ public sealed class ProjectRequest
     [Required, MaxLength(150)]
     public string Name { get; set; } = "";
 
-    [Required, MaxLength(150)]
+    [Range(1, int.MaxValue)]
+    public int? CustomerId { get; set; }
+
+    [MaxLength(150)]
     public string ClientName { get; set; } = "";
 
     [Required, MaxLength(200)]
@@ -82,7 +85,7 @@ public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page,
 public sealed record ProjectResponse(
     int Id, string Code, string Name, string ClientName,
     string Location, string ManagerName, decimal ContractValue,
-    decimal ProgressPercentage, bool IsActive);
+    decimal ProgressPercentage, bool IsActive, int? CustomerId = null);
 
 public sealed record SiteResponse(
     int Id, int ProjectId, string ProjectName, string Code, string Name,

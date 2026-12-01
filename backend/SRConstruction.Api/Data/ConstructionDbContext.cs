@@ -84,6 +84,8 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             entity.Property(x => x.Code).HasMaxLength(30).IsRequired();
             entity.Property(x => x.Name).HasMaxLength(150).IsRequired();
             entity.Property(x => x.ClientName).HasMaxLength(150).IsRequired();
+            entity.HasIndex(x => x.CustomerId);
+            entity.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
             entity.Property(x => x.Location).HasMaxLength(200).IsRequired();
             entity.Property(x => x.ManagerName).HasMaxLength(120).IsRequired();
             entity.Property(x => x.ContractValue).HasPrecision(18, 2);

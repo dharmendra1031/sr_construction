@@ -5,6 +5,8 @@ public sealed class Project
     public int Id { get; set; }
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
+    public int? CustomerId { get; set; }
+    public Customer? Customer { get; set; }
     public string ClientName { get; set; } = "";
     public string Location { get; set; } = "";
     public string ManagerName { get; set; } = "";
