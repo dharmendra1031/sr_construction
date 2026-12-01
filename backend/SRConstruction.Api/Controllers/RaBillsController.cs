@@ -79,6 +79,8 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
             .FirstOrDefaultAsync(x => x.Id == request.ProjectId, cancellationToken);
         if (project is null)
             return BadRequest("Project does not exist.");
+        if (project.FinanciallyClosedUtc.HasValue)
+            return Conflict("Project is financially closed.");
         if (!project.Customer.IsActive)
             return Conflict("Project client is inactive.");
 
@@ -148,6 +150,8 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (bill is null)
             return NotFound();
+        if (bill.Project.FinanciallyClosedUtc.HasValue)
+            return Conflict("Project is financially closed.");
         if (bill.Issue is not null)
             return Conflict("RA bill has already been issued.");
         if (request.CustomerId.HasValue && request.CustomerId.Value != bill.Project.CustomerId)

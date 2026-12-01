@@ -235,6 +235,7 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Property<string>("ManagerName").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
             entity.Property<decimal>("ContractValue").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
             entity.Property<decimal>("ProgressPercentage").HasPrecision(5, 2).HasColumnType("decimal(5,2)");
+            entity.Property<DateTime?>("FinanciallyClosedUtc").HasColumnType("datetime2");
             entity.Property<bool>("IsActive").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(true);
             entity.HasKey("Id");
             entity.HasIndex("Code").IsUnique();
@@ -242,6 +243,7 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             {
                 table.HasCheckConstraint("CK_Projects_ContractValue", "[ContractValue] >= 0");
                 table.HasCheckConstraint("CK_Projects_Progress", "[ProgressPercentage] >= 0 AND [ProgressPercentage] <= 100");
+                table.HasCheckConstraint("CK_Projects_FinanciallyClosed", "[FinanciallyClosedUtc] IS NULL OR [IsActive] = 0");
             });
         });
 

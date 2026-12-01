@@ -82,7 +82,7 @@ public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page,
 public sealed record ProjectResponse(
     int Id, string Code, string Name, string ClientName,
     string Location, string ManagerName, decimal ContractValue,
-    decimal ProgressPercentage, bool IsActive, int CustomerId);
+    decimal ProgressPercentage, bool IsActive, int CustomerId, DateTime? FinanciallyClosedUtc = null);
 
 public sealed record SiteResponse(
     int Id, int ProjectId, string ProjectName, string Code, string Name,

@@ -43,7 +43,7 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(x => new ProjectResponse(x.Id, x.Code, x.Name, x.Customer.Name,
-                x.Location, x.ManagerName, x.ContractValue, x.ProgressPercentage, x.IsActive, x.CustomerId))
+                x.Location, x.ManagerName, x.ContractValue, x.ProgressPercentage, x.IsActive, x.CustomerId, x.FinanciallyClosedUtc))
             .ToListAsync(cancellationToken);
 
         return Ok(new PagedResult<ProjectResponse>(items, total, page, pageSize));
@@ -55,7 +55,7 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
         var project = await db.Projects.AsNoTracking()
             .Where(x => x.Id == id)
             .Select(x => new ProjectResponse(x.Id, x.Code, x.Name, x.Customer.Name,
-                x.Location, x.ManagerName, x.ContractValue, x.ProgressPercentage, x.IsActive, x.CustomerId))
+                x.Location, x.ManagerName, x.ContractValue, x.ProgressPercentage, x.IsActive, x.CustomerId, x.FinanciallyClosedUtc))
             .FirstOrDefaultAsync(cancellationToken);
 
         return project is null ? NotFound() : Ok(project);
@@ -145,6 +145,9 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
         if (project is null)
             return NotFound();
 
+        if (project.FinanciallyClosedUtc.HasValue)
+            return Conflict("Financially closed project must be reopened through the financial reopening action.");
+
         if (!request.IsActive &&
             await db.Sites.AnyAsync(x => x.ProjectId == id && x.IsActive, cancellationToken))
             return Conflict("Close all construction sites before completing the project.");
@@ -202,7 +205,7 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
     private static ProjectResponse Map(Project project) =>
         new(project.Id, project.Code, project.Name, project.Customer.Name,
             project.Location, project.ManagerName, project.ContractValue,
-            project.ProgressPercentage, project.IsActive, project.CustomerId);
+            project.ProgressPercentage, project.IsActive, project.CustomerId, project.FinanciallyClosedUtc);
 
     private static bool IsDuplicateKey(DbUpdateException exception) =>
         exception.InnerException is SqlException { Number: 2601 or 2627 };

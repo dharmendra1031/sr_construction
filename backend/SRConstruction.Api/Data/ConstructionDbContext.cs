@@ -77,6 +77,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             {
                 table.HasCheckConstraint("CK_Projects_ContractValue", "[ContractValue] >= 0");
                 table.HasCheckConstraint("CK_Projects_Progress", "[ProgressPercentage] >= 0 AND [ProgressPercentage] <= 100");
+                table.HasCheckConstraint("CK_Projects_FinanciallyClosed", "[FinanciallyClosedUtc] IS NULL OR [IsActive] = 0");
             });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).ValueGeneratedOnAdd();

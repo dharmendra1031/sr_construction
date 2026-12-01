@@ -12,6 +12,7 @@ public sealed class Project
     public decimal ContractValue { get; set; }
     public decimal ProgressPercentage { get; set; }
     public bool IsActive { get; set; } = true;
+    public DateTime? FinanciallyClosedUtc { get; set; }
 
     public ICollection<Site> Sites { get; set; } = new List<Site>();
 }
