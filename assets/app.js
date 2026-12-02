@@ -9,7 +9,7 @@ const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",minim
 const number=new Intl.NumberFormat("en-IN",{maximumFractionDigits:3});
 const api=window.SR_API, contract=window.SR_API_CONTRACT;
 const liveScreens=new Set(Object.keys(contract.routes));
-const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",dayBookAccountId:"",outstandingType:"All",reverseReceiptId:null,reverseSupplierPaymentId:null,site:"",material:"",historySupplier:"",historyMode:"invoice"};
+const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",dayBookAccountId:"",outstandingType:"All",reverseReceiptId:null,reverseSupplierPaymentId:null,site:"",transferTo:"",material:"",historySupplier:"",historyMode:"invoice"};
 let requestVersion=0, searchTimer, formRequestVersion=0, formDirty=false, formSaving=false, allowDrawerClose=false;
 let relatedSearch=null, pendingStockSite=null, pendingDayBookAccount=null, pendingFundingPayment=null, pendingDashboardFilter=null;
 Object.values(screens).forEach(screen=>{screen.rows=[]});
@@ -81,10 +81,11 @@ function table() {
     return;
   }
   const start=(state.current-1)*20;
-  const scopedProject=["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","purchaseReturns","sales","salesHistory"].includes(state.page);
+  const scopedProject=["materialTransfers","sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","purchaseReturns","sales","salesHistory"].includes(state.page);
   const filtersActive=Boolean(state.query.trim()||state.status||state.historyFrom||state.historyTo||
     (state.page==="outstanding"&&state.outstandingType!=="All")||
     (state.page==="dayBook"&&state.dayBookAccountId)||(scopedProject&&state.project)||
+    (state.page==="materialTransfers"&&(state.site||state.transferTo||state.material))||
     (["valuation","purchaseHistory"].includes(state.page)&&(state.site||state.material||state.historySupplier)));
   const chooseLedger=["customerLedger","supplierLedger"].includes(state.page) &&
     !(state.page==="customerLedger"?state.ledgerCustomerId:state.ledgerSupplierId);
@@ -116,7 +117,7 @@ function clearListFilters(){
   clearTimeout(searchTimer);
   state.query="";state.status="";state.historyFrom="";state.historyTo="";
   state.outstandingType="All";state.dayBookAccountId="";state.project="";
-  state.site="";state.material="";state.historySupplier="";
+  state.site="";state.transferTo="";state.material="";state.historySupplier="";
   projectControl.value="";state.current=1;
   list();
   if(!["customerLedger","supplierLedger"].includes(state.page)||(state.page==="customerLedger"?state.ledgerCustomerId:state.ledgerSupplierId))loadMaster();
@@ -127,8 +128,8 @@ function list() {
     history.columns=state.historyMode==="invoice"?history.invoiceColumns:history.materialColumns;
   }
   const s=screens[state.page], report=["materialTransfers","opening","valuation","adjustment","siteIssues","purchaseReturns","purchasePayments","supplierOutstanding","customerLedger","customerReceipts","moneyTransfers","supplierLedger","dayBook"].includes(state.page);
-  const filters=["purchase","supplierOutstanding","sales","salesHistory","purchaseHistory","purchaseReturns","salesReturns","outstanding","purchasePayments","customerReceipts"].includes(state.page)
-    ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="purchase"?"Invoice no. or supplier":["sales","salesHistory"].includes(state.page)?"RA bill no. or project or customer":state.page==="purchaseHistory"?"Invoice, supplier or material":state.page==="purchaseReturns"?"Return no., invoice, supplier or material":state.page==="salesReturns"?"Credit or RA bill":state.page==="outstanding"?"Party name or code":state.page==="purchasePayments"?"Supplier, invoice or payment reference":state.page==="customerReceipts"?"Customer, bill or receipt reference":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="purchase"?"Draft, received and cancelled invoices":state.page==="sales"?"Draft and issued RA bills":state.page==="salesHistory"?"Issued RA bills; credits and receipts adjust outstanding":state.page==="purchaseHistory"?(state.historyMode==="invoice"?"Matching invoices · full invoice values":"Received material lines · returns netted"):state.page==="purchaseReturns"?"Posted vouchers · original location stock and supplier payable reduced":state.page==="salesReturns"?"Credits reduce the bill amount due":state.page==="outstanding"?"Amounts to receive and pay":state.page==="purchasePayments"?"Account pending = Cash/Bank balance not yet updated":state.page==="customerReceipts"?"Recorded customer receipts":"Received invoices less recorded payments"}</span>`
+  const filters=["materialTransfers","purchase","supplierOutstanding","sales","salesHistory","purchaseHistory","purchaseReturns","salesReturns","outstanding","purchasePayments","customerReceipts"].includes(state.page)
+    ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="materialTransfers"?"MV- or MT- number, or material":state.page==="purchase"?"Invoice no. or supplier":["sales","salesHistory"].includes(state.page)?"RA bill no. or project or customer":state.page==="purchaseHistory"?"Invoice, supplier or material":state.page==="purchaseReturns"?"Return no., invoice, supplier or material":state.page==="salesReturns"?"Credit or RA bill":state.page==="outstanding"?"Party name or code":state.page==="purchasePayments"?"Supplier, invoice or payment reference":state.page==="customerReceipts"?"Customer, bill or receipt reference":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="materialTransfers"?"Project matches either endpoint; transit is not available stock":state.page==="purchase"?"Draft, received and cancelled invoices":state.page==="sales"?"Draft and issued RA bills":state.page==="salesHistory"?"Issued RA bills; credits and receipts adjust outstanding":state.page==="purchaseHistory"?(state.historyMode==="invoice"?"Matching invoices · full invoice values":"Received material lines · returns netted"):state.page==="purchaseReturns"?"Posted vouchers · original location stock and supplier payable reduced":state.page==="salesReturns"?"Credits reduce the bill amount due":state.page==="outstanding"?"Amounts to receive and pay":state.page==="purchasePayments"?"Account pending = Cash/Bank balance not yet updated":state.page==="customerReceipts"?"Recorded customer receipts":"Received invoices less recorded payments"}</span>`
     : report
     ? `<span class="text-secondary small">${({materialTransfers:"Dispatch and receipt register · transit is not available stock",opening:"Posted opening vouchers · one opening per location and material",valuation:"Current stock after movements; weighted-average cost includes opening stock, purchases and returns",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",customerLedger:"Customer: "+state.ledgerCustomerName+" · bills less credits and collected receipts",supplierLedger:"Supplier: "+state.ledgerSupplierName+" · received purchases, returns and recorded payments",dayBook:"Recorded Cash/Bank movements only",purchasePayments:"Account pending = Cash/Bank balance not yet updated",moneyTransfers:"Transfers between your own accounts",customerReceipts:"Receipts and audited reversals · no bank refund is initiated",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
     : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="${state.page==="projects"?"Completed":"Inactive"}" ${["Inactive","Completed"].includes(state.status)?"selected":""}>${state.page==="projects"?"Completed":"Inactive"}</option>${state.page==="projects"?'<option value="Closed"'+(state.status==="Closed"?' selected':'')+'>Closed</option>':""}</select>`;
@@ -143,6 +144,10 @@ function list() {
       '<label class="small text-secondary">Material <select id="stockMaterial" class="form-select form-select-sm" aria-label="Filter by material"><option value="">Loading materials…</option></select></label>' +
       (state.project?'<span class="small text-secondary">Project scope: warehouses are excluded. Select All projects to view warehouse stock.</span>':"") +
       (state.page==="purchaseHistory"?'<label class="small text-secondary">Supplier <select id="historySupplier" class="form-select form-select-sm" aria-label="Filter by supplier"><option value="">Loading suppliers…</option></select></label>':"") : "";
+  const transferFilters=state.page==="materialTransfers"?
+    '<label class="small text-secondary">From <select id="transferFromFilter" class="form-select form-select-sm"><option value="">Loading locations…</option></select></label>'+
+    '<label class="small text-secondary">To <select id="transferToFilter" class="form-select form-select-sm"><option value="">Loading locations…</option></select></label>'+
+    '<label class="small text-secondary">Material <select id="transferMaterialFilter" class="form-select form-select-sm"><option value="">Loading materials…</option></select></label>':"";
   const historyView=state.page==="purchaseHistory"?'<label class="small text-secondary">View <select class="form-select form-select-sm" id="purchaseHistoryView"><option value="invoice"'+(state.historyMode==="invoice"?' selected':'')+'>Invoice wise</option><option value="material"'+(state.historyMode==="material"?' selected':'')+'>Material wise</option></select></label>':"";
   const ledgerFilter=["customerLedger","supplierLedger"].includes(state.page)
     ? '<label class="small text-secondary">Party <select id="ledgerParty" class="form-select form-select-sm" aria-label="Select party for ledger"><option value="">Loading parties…</option></select></label>' : "";
@@ -151,7 +156,7 @@ function list() {
   const dateFilters=["purchaseHistory","salesHistory","dayBook"].includes(state.page)
     ? `<label class="small text-secondary">From <input type="date" class="form-control form-control-sm" id="historyFrom" value="${e(state.historyFrom)}"></label><label class="small text-secondary">To <input type="date" class="form-control form-control-sm" id="historyTo" value="${e(state.historyTo)}"></label>`
     : "";
-  content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar">${filters}${transactionStatus}${outstandingFilter}${stockFilters}${historyView}${ledgerFilter}${accountFilter}${dateFilters}<div class="toolbar-spacer"></div><button type="button" class="btn btn-sm btn-outline-secondary" id="resetFilters">Clear filters</button></div><div id="results"></div></section>`;
+  content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar">${filters}${transactionStatus}${outstandingFilter}${stockFilters}${transferFilters}${historyView}${ledgerFilter}${accountFilter}${dateFilters}<div class="toolbar-spacer"></div><button type="button" class="btn btn-sm btn-outline-secondary" id="resetFilters">Clear filters</button></div><div id="results"></div></section>`;
   renderSectionTabs();
   if(state.page==="projects" && state.user?.role==="Admin"){
     const panel=document.createElement("section");
@@ -188,6 +193,7 @@ function list() {
     populateLedgerParties(state.page);
   if(state.page==="dayBook")populateDayBookAccounts();
   if(["valuation","purchaseHistory"].includes(state.page))populateStockFilters(state.page);
+  if(state.page==="materialTransfers")populateTransferFilters();
   document.getElementById("exportButton")?.addEventListener("click",exportCsv);
   document.getElementById("createButton")?.addEventListener("click",()=>{
     if(state.page==="opening")showOpeningForm();
@@ -203,6 +209,36 @@ function list() {
   });
   table();
 }
+async function populateTransferFilters(){
+  const from=document.getElementById("transferFromFilter"),to=document.getElementById("transferToFilter"),
+    material=document.getElementById("transferMaterialFilter");
+  const controls=[from,to,material];
+  controls.forEach(x=>x.disabled=true);
+  const current=()=>state.page==="materialTransfers"&&from.isConnected;
+  try{
+    const [locations,materials]=await Promise.all([
+      loadActiveOptions("stockLocations",{},true),loadActiveOptions("items",{},true)
+    ]);
+    if(!current())return;
+    const options='<option value="">All locations</option>'+locations.map(x=>
+      '<option value="'+(x.locationType==="Warehouse"?"warehouse:":"")+x.id+'">'+
+        e((x.locationType==="Warehouse"?"Warehouse":x.projectName)+" / "+x.name)+'</option>').join("");
+    from.innerHTML=to.innerHTML=options;
+    material.innerHTML='<option value="">All materials</option>'+materials.map(x=>
+      '<option value="'+x.id+'">'+e(x.code+" · "+x.name)+'</option>').join("");
+    for(const [control,key] of [[from,"site"],[to,"transferTo"],[material,"material"]]){
+      control.value=state[key];
+      control.disabled=false;
+      control.addEventListener("change",()=>{state[key]=control.value;state.current=1;loadMaster();});
+    }
+  }catch(error){
+    if(!current())return;
+    controls.forEach(x=>x.innerHTML='<option value="">Unable to load filters</option>');
+    const notice=document.createElement("span");notice.className="text-danger small";
+    notice.setAttribute("role","alert");notice.textContent=error.message;from.after(notice);
+  }
+}
+
 async function populateStockFilters(page){
   const siteSelect=document.getElementById("stockSite");
   const materialSelect=document.getElementById("stockMaterial");
@@ -1180,7 +1216,7 @@ function render(reopenCurrentScreen = false) {
     pendingDayBookAccount=null;
     state.total=0;state.loading=false;state.error="";
     state.site=next==="valuation"&&pendingStockSite?String(pendingStockSite):"";
-    state.material="";state.historySupplier="";
+    state.transferTo="";state.material="";state.historySupplier="";
     pendingStockSite=null;
   }
   if(pendingDashboardFilter){
@@ -1200,7 +1236,7 @@ function render(reopenCurrentScreen = false) {
   document.getElementById("topbarLocation").textContent=labels.get(next)?next==="overview"?"Dashboard":`${labels.get(next).group} / ${labels.get(next).label}`:"Dashboard";
   document.title=(labels.get(next)?.label||"Overview")+" | SR Construction";
   document.getElementById("pageStatus").textContent=screens[next]?.title||"Dashboard";
-  document.querySelector(".topbar-project").hidden=!["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","purchaseReturns","sales","salesHistory"].includes(next);
+  document.querySelector(".topbar-project").hidden=!["materialTransfers","sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","purchaseReturns","sales","salesHistory"].includes(next);
   if(next==="overview")overview();
   else if(next==="bankReconciliation"&&data.bankReconciliationEnabled)window.SR_BANK_RECONCILIATION.mount(content,state.user);
   else if(next==="taxRegister"&&data.taxEnabled)window.SR_INVOICE_TAX.mount(content,state.user);
@@ -1344,7 +1380,13 @@ function listParams(page, pageNumber=state.current, pageSize=20) {
     if(state.site.startsWith("warehouse:"))params.warehouseId=Number(state.site.split(":")[1]);
     else params.siteId=Number(state.site);
   }
-  if(["valuation","purchaseHistory"].includes(page)&&state.material)params.materialId=Number(state.material);
+  if(["valuation","purchaseHistory","materialTransfers"].includes(page)&&state.material)params.materialId=Number(state.material);
+  if(page==="materialTransfers"){
+    for(const [value,prefix] of [[state.site,"from"],[state.transferTo,"to"]]){
+      if(value.startsWith("warehouse:"))params[prefix+"WarehouseId"]=Number(value.split(":")[1]);
+      else if(value)params[prefix+"SiteId"]=Number(value);
+    }
+  }
   if(page==="purchaseHistory"){
     params.view=state.historyMode;
     if(state.historySupplier)params.supplierId=Number(state.historySupplier);
@@ -1353,7 +1395,7 @@ function listParams(page, pageNumber=state.current, pageSize=20) {
   if(page==="supplierLedger")params.supplierId=state.ledgerSupplierId;
   if(page==="dayBook"&&state.dayBookAccountId)params.moneyAccountId=Number(state.dayBookAccountId);
   if(page==="cash"||page==="bank")params.type=page==="cash"?"Cash":"Bank";
-  if(["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","purchaseReturns","sales","salesHistory"].includes(page)&&state.project)params.projectId=Number(state.project);
+  if(["materialTransfers","sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","purchaseReturns","sales","salesHistory"].includes(page)&&state.project)params.projectId=Number(state.project);
   return params;
 }
 
@@ -2908,9 +2950,9 @@ recordDrawer.addEventListener("hidden.bs.offcanvas",()=>{
 });
 document.getElementById("helpButton").addEventListener("click",()=>window.open(location.port==="5500"?"user-manual/README.md":"user-manual.txt","_blank","noopener,noreferrer"));
 projectControl.addEventListener("change",event=>{
-  state.project=event.target.value;state.site="";state.current=1;
-  if(["valuation","purchaseHistory"].includes(state.page))list();
-  if(["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","purchaseReturns","sales","salesHistory"].includes(state.page))loadMaster();
+  state.project=event.target.value;state.site="";state.transferTo="";state.current=1;
+  if(["valuation","purchaseHistory","materialTransfers"].includes(state.page))list();
+  if(["materialTransfers","sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","purchaseReturns","sales","salesHistory"].includes(state.page))loadMaster();
 });
 window.addEventListener("hashchange",render);
 if(!location.hash)location.hash="#overview";

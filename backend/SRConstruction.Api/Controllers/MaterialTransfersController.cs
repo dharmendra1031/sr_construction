@@ -33,12 +33,20 @@ public sealed class MaterialTransfersController(ConstructionDbContext db, StockP
 
     [HttpGet("register")]
     public async Task<ActionResult<PagedResult<MaterialTransferRegisterResponse>>> Register(
-        [FromQuery] bool? pending, [FromQuery] int? materialId, [FromQuery] int page = 1,
+        [FromQuery] bool? pending, [FromQuery] int? materialId, [FromQuery] int? projectId,
+        [FromQuery] int? fromSiteId, [FromQuery] int? fromWarehouseId,
+        [FromQuery] int? toSiteId, [FromQuery] int? toWarehouseId,
+        [FromQuery] string? search, [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
     {
         if (page < 1 || pageSize is < 1 or > 100 || materialId is <= 0 ||
             (long)(page - 1) * pageSize > int.MaxValue)
             return BadRequest("Invalid filter or pagination.");
+        if (projectId is <= 0 || fromSiteId is <= 0 || fromWarehouseId is <= 0 ||
+            toSiteId is <= 0 || toWarehouseId is <= 0 ||
+            (fromSiteId.HasValue && fromWarehouseId.HasValue) ||
+            (toSiteId.HasValue && toWarehouseId.HasValue))
+            return BadRequest("Invalid transfer location filters.");
         // Page representative lines, not individual materials. Legacy IDs and
         // voucher IDs belong to different namespaces and must never be merged.
         var all = db.MaterialTransfers.AsNoTracking();
@@ -50,6 +58,28 @@ public sealed class MaterialTransfersController(ConstructionDbContext db, StockP
         if (materialId.HasValue)
             roots = roots.Where(x => x.VoucherId == null ? x.MaterialId == materialId :
                 all.Any(y => y.VoucherId == x.VoucherId && y.MaterialId == materialId));
+        if (fromSiteId.HasValue) roots = roots.Where(x => x.FromSiteId == fromSiteId);
+        if (fromWarehouseId.HasValue) roots = roots.Where(x => x.FromWarehouseId == fromWarehouseId);
+        if (toSiteId.HasValue) roots = roots.Where(x => x.ToSiteId == toSiteId);
+        if (toWarehouseId.HasValue) roots = roots.Where(x => x.ToWarehouseId == toWarehouseId);
+        if (projectId.HasValue) roots = roots.Where(x =>
+            (x.FromSite != null && x.FromSite.ProjectId == projectId.Value) ||
+            (x.ToSite != null && x.ToSite.ProjectId == projectId.Value));
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            if (term.StartsWith("MV-", StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(term[3..], out var voucherNumber) && voucherNumber > 0)
+                roots = roots.Where(x => x.VoucherId == voucherNumber);
+            else if (term.StartsWith("MT-", StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(term[3..], out var transferNumber) && transferNumber > 0)
+                roots = roots.Where(x => x.VoucherId == null && x.Id == transferNumber);
+            else
+                roots = roots.Where(x => x.VoucherId == null
+                    ? x.Material.Name.Contains(term) || x.Material.Code.Contains(term)
+                    : all.Any(y => y.VoucherId == x.VoucherId &&
+                        (y.Material.Name.Contains(term) || y.Material.Code.Contains(term))));
+        }
         var total = await roots.CountAsync(cancellationToken);
         var selected = await roots.OrderByDescending(x => x.Id).Skip((page - 1) * pageSize)
             .Take(pageSize).Select(x => new { x.Id, x.VoucherId }).ToListAsync(cancellationToken);

@@ -312,6 +312,19 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         Assert.Equal(17500m, transfer.RemainingValue);
         Assert.Equal(50m, transfer.RemainingQuantity);
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/material-transfers", request)).StatusCode);
+        var fromFilter = fromWarehouse ? $"fromWarehouseId={firstWarehouse}" : $"fromSiteId={siteId}";
+        var toFilter = toWarehouse ? $"toWarehouseId={secondWarehouse}" : $"toSiteId={secondSite.Id}";
+        var registerUrl = $"/api/material-transfers/register?materialId={materialId}&{fromFilter}&{toFilter}&search=MT-{transfer.Id:D6}";
+        var filtered = (await client.GetFromJsonAsync<PagedResult<MaterialTransferRegisterResponse>>(registerUrl))!;
+        Assert.Equal(1, filtered.Total);
+        Assert.Equal(transfer.Id, Assert.Single(filtered.Items).Id);
+        var scoped = (await client.GetFromJsonAsync<PagedResult<MaterialTransferRegisterResponse>>(
+            registerUrl + $"&projectId={site.ProjectId}"))!;
+        Assert.Equal(fromWarehouse && toWarehouse ? 0 : 1, scoped.Total);
+        var wrong = (await client.GetFromJsonAsync<PagedResult<MaterialTransferRegisterResponse>>(
+            $"/api/material-transfers/register?materialId={materialId}&search=MV-{transfer.Id:D6}"))!;
+        Assert.Empty(wrong.Items);
+
         async Task<decimal> Balance(int? sid, int? wid)
         {
             var filter = sid.HasValue ? $"siteId={sid}" : $"warehouseId={wid}";

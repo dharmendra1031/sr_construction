@@ -363,6 +363,25 @@ public sealed class StockMovementsApiTests : IClassFixture<ConstructionApiFactor
         Assert.Equal(500m, row.Value);
         Assert.Equal(300m, row.RemainingValue);
         Assert.Equal(200m, row.ReceivedValue);
+        var sourceSite = (await client.GetFromJsonAsync<SiteResponse>($"/api/sites/{source}"))!;
+        var destinationSite = (await client.GetFromJsonAsync<SiteResponse>($"/api/sites/{destination}"))!;
+        foreach (var filter in new[] { $"search=MV-{voucher.Id:D6}", $"fromSiteId={source}&toSiteId={destination}",
+            $"projectId={sourceSite.ProjectId}", $"projectId={destinationSite.ProjectId}" })
+        {
+            var filtered = (await client.GetFromJsonAsync<PagedResult<MaterialTransferRegisterResponse>>(
+                url + "&" + filter + "&pending=true&pageSize=1"))!;
+            Assert.Equal(1, filtered.Total);
+            Assert.Equal(voucher.Id, Assert.Single(filtered.Items).VoucherId);
+            Assert.Equal(2, filtered.Items[0].LineCount);
+            Assert.Equal(500m, filtered.Items[0].Value);
+        }
+        foreach (var filter in new[] { $"fromSiteId={destination}", $"toSiteId={source}",
+            $"projectId={int.MaxValue}", "search=NO-SUCH-TRANSFER" })
+        {
+            var excluded = (await client.GetFromJsonAsync<PagedResult<MaterialTransferRegisterResponse>>(url + "&" + filter))!;
+            Assert.Empty(excluded.Items);
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(url + $"&fromSiteId={source}&fromWarehouseId=1")).StatusCode);
         var closed = (await client.GetFromJsonAsync<PagedResult<MaterialTransferRegisterResponse>>(url + "&pending=false"))!;
         Assert.Empty(closed.Items);
         line = voucher.Lines.Single(x => x.MaterialId == second);
