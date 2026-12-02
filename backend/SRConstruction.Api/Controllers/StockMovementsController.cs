@@ -295,8 +295,15 @@ public sealed class StockMovementsController(
         issuedTo = issuedTo.Trim();
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         if (requestId.HasValue)
-        {
             await stock.LockAsync($"SRIssueRequest:{requestId}", cancellationToken);
+
+        // Acquire material locks before SERIALIZABLE request lookups, whose
+        // key-range locks can otherwise block another voucher's insert.
+        foreach (var line in lines.OrderBy(x => x.MaterialId))
+            await stock.LockStockAsync(siteId, line.MaterialId, cancellationToken);
+
+        if (requestId.HasValue)
+        {
             var existing = await db.StockMovements.AsNoTracking().SingleOrDefaultAsync(
                 x => x.IssueRequestId == requestId, cancellationToken);
             if (existing is not null)
@@ -311,10 +318,6 @@ public sealed class StockMovementsController(
                 return (null, previous, true);
             }
         }
-
-        // Lock every material in a consistent order before reading any balance.
-        foreach (var line in lines.OrderBy(x => x.MaterialId))
-            await stock.LockStockAsync(siteId, line.MaterialId, cancellationToken);
 
         var rows = new List<StockMovement>();
         var postedUtc = DateTime.UtcNow;

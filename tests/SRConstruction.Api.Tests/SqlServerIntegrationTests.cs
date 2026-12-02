@@ -754,6 +754,109 @@ public sealed class SqlServerIntegrationTests
         }
 
         await VerifyTransferConcurrency(client, customer.Id);
+        await VerifyIssueVoucherConcurrency(client, customer.Id);
+    }
+
+    private static async Task VerifyIssueVoucherConcurrency(HttpClient client, int customerId)
+    {
+        const string route = "/api/site-material-issues/vouchers";
+        var project = await Create<ProjectResponse>(client, "/api/projects", new ProjectRequest
+        {
+            Code = "SQL-ISSUE-RACE", Name = "Issue concurrency project", CustomerId = customerId,
+            Location = "Kanpur", ManagerName = "Manager", ContractValue = 100000
+        });
+        var site = await Create<SiteResponse>(client, "/api/sites", new SiteRequest
+        {
+            ProjectId = project.Id, Code = "SQL-ISSUE-SITE", Name = "Issue race site",
+            Location = "Kanpur", SupervisorName = "Supervisor", WorkStage = "Foundation"
+        });
+        var warehouse = await Create<WarehouseResponse>(client, "/api/warehouses", new WarehouseRequest
+        {
+            Code = "SQL-ISSUE-WH", Name = "Issue race warehouse", Location = "Kanpur"
+        });
+        async Task<MaterialResponse> NewMaterial(string suffix, decimal rate) =>
+            await Create<MaterialResponse>(client, "/api/materials", new MaterialRequest
+            {
+                Code = "SQL-ISSUE-M-" + suffix, Name = "Issue race material " + suffix,
+                Category = "Civil", Unit = "Bag", StandardRate = rate, ReorderLevel = 0
+            });
+        var first = await NewMaterial("1", 350);
+        var second = await NewMaterial("2", 125);
+        foreach (var (id, rate) in new[] { (first.Id, 350m), (second.Id, 125m) })
+            await Create<OpeningStockResponse>(client, "/api/opening-stock", new OpeningStockRequest
+            {
+                SiteId = site.Id, MaterialId = id, Quantity = 80, UnitCost = rate
+            });
+
+        SiteMaterialIssueVoucherRequest Issue(decimal qty) => new()
+        {
+            SiteId = site.Id, RequestId = Guid.NewGuid(), WorkFront = "Floor 1", IssuedTo = "Foreman",
+            Lines = [new() { MaterialId = first.Id, Quantity = qty }, new() { MaterialId = second.Id, Quantity = qty }]
+        };
+        async Task CheckStock(decimal qty)
+        {
+            foreach (var (id, rate) in new[] { (first.Id, 350m), (second.Id, 125m) })
+            {
+                var balance = await StockBalance(client, site.Id, id);
+                Assert.Equal(qty, balance.Quantity);
+                Assert.Equal(qty * rate, balance.Value);
+            }
+        }
+        var requests = new[] { Issue(50), Issue(50) };
+        var attempts = await Task.WhenAll(requests.Select(x => client.PostAsJsonAsync(route, x)));
+        Assert.Single(attempts, x => x.StatusCode == HttpStatusCode.Created);
+        Assert.Single(attempts, x => x.StatusCode == HttpStatusCode.Conflict);
+        var winner = Array.FindIndex(attempts, x => x.StatusCode == HttpStatusCode.Created);
+        var posted = (await attempts[winner].Content.ReadFromJsonAsync<SiteMaterialIssueVoucherResponse>())!;
+        Assert.Equal(2, posted.Lines.Count);
+        Assert.Equal(23750m, posted.IssueCost);
+        await CheckStock(30);
+
+        // Retry the same posted voucher without deducting either material again.
+        var replays = await Task.WhenAll(client.PostAsJsonAsync(route, requests[winner]),
+            client.PostAsJsonAsync(route, requests[winner]));
+        foreach (var replay in replays)
+        {
+            Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+            Assert.Equal(posted.Id, (await replay.Content.ReadFromJsonAsync<SiteMaterialIssueVoucherResponse>())!.Id);
+        }
+        await CheckStock(30);
+        // A rejected second line must not deduct the valid first line.
+        var invalid = Issue(5);
+        invalid.Lines[1].Quantity = 31;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(route, invalid)).StatusCode);
+        await CheckStock(30);
+
+        // Issue and transfer share the same stock locks and must not oversell.
+        var transfer = new MaterialTransferVoucherRequest
+        {
+            RequestId = Guid.NewGuid(), FromSiteId = site.Id, ToWarehouseId = warehouse.Id,
+            Lines = [new() { MaterialId = first.Id, Quantity = 20 }, new() { MaterialId = second.Id, Quantity = 20 }]
+        };
+        var mixed = await Task.WhenAll(client.PostAsJsonAsync(route, Issue(20)),
+            client.PostAsJsonAsync("/api/material-transfers/vouchers", transfer));
+        Assert.Single(mixed, x => x.StatusCode == HttpStatusCode.Created);
+        Assert.Single(mixed, x => x.StatusCode == HttpStatusCode.Conflict);
+        await CheckStock(10);
+        var issueWins = mixed[0].StatusCode == HttpStatusCode.Created;
+        var history = (await client.GetFromJsonAsync<PagedResult<SiteMaterialIssueVoucherResponse>>(
+            route + $"?siteId={site.Id}"))!;
+        Assert.Equal(issueWins ? 2 : 1, history.Total);
+        Assert.All(history.Items, x => Assert.Equal(2, x.Lines.Count));
+        var summary = (await client.GetFromJsonAsync<SiteIssueCostSummary>(
+            $"/api/site-material-issues/summary?siteId={site.Id}"))!;
+        Assert.Equal(issueWins ? 33250m : 23750m, summary.PostedIssueCost);
+        Assert.Equal(issueWins ? 2 : 1, summary.VoucherCount);
+        Assert.Equal(summary.VoucherCount, summary.FullyValuedVoucherCount);
+        Assert.Equal(0, summary.IncompleteVoucherCount);
+        foreach (var (id, rate) in new[] { (first.Id, 350m), (second.Id, 125m) })
+        {
+            var company = (await client.GetFromJsonAsync<CompanyInventoryValueResponse>(
+                $"/api/stock/balances/company-value?materialId={id}"))!;
+            Assert.Equal((issueWins ? 0 : 20) * rate, company.InTransitValue);
+            Assert.Equal((issueWins ? 10 : 30) * rate, company.TotalInventoryValue);
+            Assert.Equal(0m, company.ResolvedTransferLossValue);
+        }
     }
 
     private static async Task VerifyTransferConcurrency(HttpClient client, int customerId)
