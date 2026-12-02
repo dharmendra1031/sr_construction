@@ -2865,6 +2865,14 @@ document.addEventListener("submit",event=>{
     event.stopPropagation();
   }
 },true);
+// Prevent accidental numeric changes while scrolling. Delegation covers
+// every current and dynamically added number input, including modal fields.
+// Blur rather than cancel the wheel event so native scrolling remains available.
+document.addEventListener("wheel",event=>{
+  const field=document.activeElement;
+  if(event.deltaY!==0 && !event.ctrlKey && field?.matches('input[type="number"]') &&
+      event.target===field)field.blur();
+},{capture:true,passive:true});
 document.addEventListener("keydown",event=>{
   if(!["Enter","ArrowUp"].includes(event.key) || event.defaultPrevented || event.isComposing ||
       event.shiftKey || event.ctrlKey || event.altKey || event.metaKey)return;

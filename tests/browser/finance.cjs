@@ -30,6 +30,20 @@ async function fill(page, fields) {
     await page.locator(`#recordForm [name="${name}"]`).fill(String(value));
 }
 
+async function verifyNumberWheel(page, name) {
+  const selector = '#recordForm [name="' + name + '"]';
+  const field = page.locator(selector).first();
+  const original = await field.inputValue();
+  for (const delta of [120, -120]) {
+    await field.hover();
+    await field.focus();
+    assert.equal(await field.evaluate(el => el === document.activeElement), true);
+    await page.mouse.wheel(0, delta);
+    await page.waitForFunction(selector => document.activeElement !== document.querySelector(selector), selector);
+    assert.equal(await field.inputValue(), original, name + " must not change on mouse wheel");
+  }
+}
+
 async function choose(page, name, label) {
   await page.locator(`#recordForm [name="${name}"]`).selectOption({ label });
 }
@@ -289,6 +303,8 @@ async function main() {
     assert.match(await page.locator('#purchaseLines [name="lineMaterialId"] option:checked').innerText(),new RegExp(unit.code));
     assert.match(await page.locator(".purchase-qty-label").innerText(),new RegExp(unit.code));
     await fill(page, { lineQuantity: 10, lineUnitPrice: 100 });
+    await verifyNumberWheel(page, "lineQuantity");
+    await verifyNumberWheel(page, "lineUnitPrice");
     await page.locator(".purchase-line-total").getByText(/1,000/).waitFor();
     assert.equal(await page.locator(".remove-purchase-line").isDisabled(),true);
     await page.locator("#addPurchaseLine").click();
@@ -402,6 +418,7 @@ async function main() {
     await page.locator("#field_materialId").selectOption(String(material.id));
     await page.locator("#stockAvailable").getByText("Available stock: 10 " + unit.code).waitFor();
     await page.locator('#recordForm [name="physicalQuantity"]').fill("8.125");
+    await verifyNumberWheel(page, "physicalQuantity");
     await page.locator("#stockAvailable").getByText(/Difference: -1\.875/).waitFor();
     await page.setViewportSize({width:390,height:844});
     assert.equal(await page.locator("#recordDrawer .drawer-body").evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,"Stock adjustment form must fit mobile");
@@ -423,6 +440,7 @@ async function main() {
     await page.locator("#field_materialId").selectOption(String(material.id));
     await page.locator("#stockAvailable").getByText("Available stock: 10 " + unit.code).waitFor();
     await page.locator('#recordForm [name="quantity"]').fill("2.125");
+    await verifyNumberWheel(page, "quantity");
     await page.locator("#stockAvailable").getByText(/Remaining: 7\.875/).waitFor();
     await page.setViewportSize({width:390,height:844});
     assert.equal(await page.locator("#recordDrawer .drawer-body").evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,"Material issue form must fit mobile");
@@ -447,6 +465,7 @@ async function main() {
       reference: `FIN-PAY-${runId}`
     });
     await choose(page, "method", "Bank transfer");
+    await verifyNumberWheel(page, "amount");
     const payment = await submit(page, "/api/purchase-payments");
     assert.equal(payment.amount, 200);
 
@@ -560,6 +579,8 @@ async function main() {
       workDescription: "Foundation work", workUnit: "Sqm",
       workQuantity: 5, workRate: 300
     });
+    await verifyNumberWheel(page, "workQuantity");
+    await verifyNumberWheel(page, "workRate");
     const raLayout=await page.locator(".ra-grid").evaluate(grid=>({columns:getComputedStyle(grid).gridTemplateColumns.split(" ").length,overflow:grid.scrollWidth>grid.clientWidth+1}));
     assert.equal(raLayout.columns,6);assert.equal(raLayout.overflow,false);
     await page.setViewportSize({width:390,height:844});
