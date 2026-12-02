@@ -766,7 +766,186 @@ public sealed class SqlServerIntegrationTests
             await VerifyBackupRestore(client, connectionString);
             // VerifyBackupRestore has already checked the disposable CI environment.
             await VerifyLargeStockReadPerformance(client, factory, login.User.Id);
+            await VerifyLargeFinancialReadPerformance(client, factory, login.User.Id);
         }
+    }
+
+    private static async Task VerifyLargeFinancialReadPerformance(HttpClient client,
+        WebApplicationFactory<Program> factory, int userId)
+    {
+        const int count = 10000;
+        const int size = 100;
+        const string prefix = "SQL-FIN-PERF";
+        var date = new DateOnly(2026, 11, 25);
+        var start = new DateTime(2026, 11, 25, 0, 0, 0, DateTimeKind.Utc);
+        async Task<decimal> Summary(string path)
+        {
+            using var response = await client.GetAsync(path);
+            response.EnsureSuccessStatusCode();
+            using var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return json.RootElement.GetProperty("amount").GetDecimal();
+        }
+        const string customerSummary = "/api/outstanding-report/summary?type=Customer";
+        const string supplierSummary = "/api/outstanding-report/summary?type=Supplier";
+        const string bankSummary = "/api/money-accounts/summary?type=Bank";
+        var beforeCustomer = await Summary(customerSummary);
+        var beforeSupplier = await Summary(supplierSummary);
+        var beforeBank = await Summary(bankSummary);
+        int customerId, supplierId, projectId, accountId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ConstructionDbContext>();
+            var customer = new Customer { Code = prefix + "-C", Name = prefix + " Customer" };
+            var supplier = new Supplier { Code = prefix + "-S", Name = prefix + " Supplier" };
+            var warehouse = new Warehouse { Code = prefix + "-W", Name = "Financial benchmark warehouse", Location = "Kanpur" };
+            var material = new Material { Code = prefix + "-M", Name = "Benchmark material", Category = "Civil", Unit = "Bag", StandardRate = 500m };
+            var account = new MoneyAccount { Code = prefix + "-B", Name = "Financial benchmark bank",
+                Type = MoneyAccountType.Bank, BankName = "Synthetic bank", OpeningDate = date,
+                OpeningBalance = 1000m, CreatedByUserId = userId, CreatedUtc = start };
+            db.AddRange(customer, supplier, warehouse, material, account);
+            await db.SaveChangesAsync();
+            var project = new Project { Code = prefix + "-P", Name = "Financial benchmark project",
+                CustomerId = customer.Id, Location = "Kanpur", ManagerName = "Benchmark",
+                ContractValue = count * 1000m };
+            db.Projects.Add(project);
+            await db.SaveChangesAsync();
+            customerId = customer.Id; supplierId = supplier.Id; projectId = project.Id; accountId = account.Id;
+            // Synthetic committed graphs isolate read performance from individual posting latency.
+            // Each document is distinct, has one line and one partial funded payment or receipt.
+            foreach (var batch in Enumerable.Range(1, count).Chunk(200))
+            {
+                foreach (var i in batch)
+                {
+                    var number = i.ToString("D5");
+                    var time = start.AddSeconds(i * 4);
+                    db.PurchaseInvoices.Add(new PurchaseInvoice
+                    {
+                        SupplierId = supplierId, WarehouseId = warehouse.Id, InvoiceNumber = prefix + "-PI-" + number,
+                        InvoiceDate = date, CreatedByUserId = userId, CreatedUtc = time,
+                        Lines = [new PurchaseInvoiceLine { MaterialId = material.Id, Quantity = 1m, UnitPrice = 500m, Unit = "Bag" }],
+                        Receipt = new PurchaseReceipt { ReceivedByUserId = userId, ReceivedUtc = time },
+                        Payments = [new PurchasePayment {
+                            Amount = 300m, PaymentDate = date, Method = "BankTransfer",
+                            Reference = prefix + "-SP-" + number, RecordedUtc = time.AddSeconds(3), RecordedByUserId = userId,
+                            Allocation = new SupplierPaymentAllocation { MoneyAccountId = accountId,
+                                AllocatedUtc = time.AddSeconds(3), AllocatedByUserId = userId }
+                        }]
+                    });
+                    db.RaBills.Add(new RaBill
+                    {
+                        ProjectId = projectId, BillNumber = prefix + "-RA-" + number, BillDate = date,
+                        PeriodStart = date, PeriodEnd = date, CreatedByUserId = userId, CreatedUtc = time,
+                        Lines = [new RaBillLine { Description = "Measured work", Unit = "Sqm", Quantity = 1m, Rate = 1000m }],
+                        Issue = new RaBillIssue { CustomerId = customerId, CustomerName = customer.Name,
+                            Amount = 1000m, IssuedByUserId = userId, IssuedUtc = time.AddSeconds(1),
+                            Receipts = [new CustomerReceipt { MoneyAccountId = accountId,
+                                Reference = prefix + "-CR-" + number, ReceiptDate = date, Amount = 600m,
+                                PostedByUserId = userId, PostedUtc = time.AddSeconds(2) }]
+                        }
+                    });
+                }
+                await db.SaveChangesAsync();
+                db.ChangeTracker.Clear();
+            }
+        }
+
+        async Task Measure<T>(string label, string path, Action<T> verify)
+        {
+            verify((await client.GetFromJsonAsync<T>(path))!);
+            var timings = new List<double>();
+            for (var i = 0; i < 5; i++)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var result = (await client.GetFromJsonAsync<T>(path))!;
+                sw.Stop();
+                verify(result);
+                timings.Add(sw.Elapsed.TotalMilliseconds);
+            }
+            timings.Sort();
+            Console.WriteLine(FormattableString.Invariant(
+                $"SR_FIN_PERF {label}: documents_per_type={count}, samples=5, median_ms={timings[2]:F2}, max_ms={timings[^1]:F2}"));
+        }
+        void Page<T>(PagedResult<T> rows, int total)
+        {
+            Assert.Equal(total, rows.Total);
+            Assert.Equal(size, rows.Items.Count);
+        }
+        foreach (var page in new[] { 1, count / size })
+        {
+            var query = $"&page={page}&pageSize={size}";
+            await Measure<PagedResult<PurchaseInvoiceResponse>>($"purchase_page_{page}",
+                $"/api/purchase-invoices?supplierId={supplierId}&status=Received" + query, rows =>
+                {
+                    Page(rows, count);
+                    Assert.All(rows.Items, x => { Assert.Equal(500m, x.Amount); Assert.Equal(200m, x.Outstanding!.Value); });
+                });
+            await Measure<PagedResult<RaBillResponse>>($"ra_page_{page}",
+                $"/api/ra-bills?projectId={projectId}&status=Issued" + query, rows =>
+                {
+                    Page(rows, count);
+                    Assert.All(rows.Items, x => { Assert.Equal(1000m, x.Amount); Assert.Equal(400m, x.OpenAmount!.Value); });
+                });
+            await Measure<PagedResult<CustomerReceiptVoucherResponse>>($"receipts_page_{page}",
+                $"/api/customer-receipts/vouchers?customerId={customerId}" + query, rows =>
+                {
+                    Page(rows, count);
+                    Assert.All(rows.Items, x => { Assert.Equal(600m, x.Amount); Assert.Equal(1, x.LineCount); });
+                });
+            await Measure<PagedResult<PurchasePaymentVoucherResponse>>($"payments_page_{page}",
+                $"/api/purchase-payments/vouchers?search={prefix}-SP-&status=Funded" + query, rows =>
+                {
+                    Page(rows, count);
+                    Assert.All(rows.Items, x => { Assert.Equal(300m, x.Amount); Assert.Equal(1, x.LineCount); });
+                });
+        }
+        foreach (var page in new[] { 1, 2 * count / size })
+        {
+            var query = $"&page={page}&pageSize={size}";
+            await Measure<PagedResult<CustomerLedgerEntryResponse>>($"customer_ledger_page_{page}",
+                $"/api/customer-ledger?customerId={customerId}" + query, rows =>
+                {
+                    Page(rows, 2 * count);
+                    Assert.Equal(size / 2 * 1000m, rows.Items.Sum(x => x.Debit));
+                    Assert.Equal(size / 2 * 600m, rows.Items.Sum(x => x.Credit));
+                    Assert.Equal(page * size / 2 * 400m, rows.Items.Last().Balance);
+                });
+            await Measure<PagedResult<SupplierLedgerEntryResponse>>($"supplier_ledger_page_{page}",
+                $"/api/supplier-ledger?supplierId={supplierId}" + query, rows =>
+                {
+                    Page(rows, 2 * count);
+                    Assert.Equal(size / 2 * 500m, rows.Items.Sum(x => x.Credit));
+                    Assert.Equal(size / 2 * 300m, rows.Items.Sum(x => x.Debit));
+                    Assert.Equal(page * size / 2 * 200m, rows.Items.Last().Balance);
+                });
+            await Measure<PagedResult<DayBookEntryResponse>>($"day_book_page_{page}",
+                $"/api/day-book?moneyAccountId={accountId}" + query, rows =>
+                {
+                    Page(rows, 2 * count);
+                    Assert.Equal(size / 2 * 600m, rows.Items.Sum(x => x.Debit));
+                    Assert.Equal(size / 2 * 300m, rows.Items.Sum(x => x.Credit));
+                });
+        }
+        foreach (var type in new[] { "Customer", "Supplier" })
+        {
+            await Measure<PagedResult<OutstandingReportResponse>>($"outstanding_{type}",
+                $"/api/outstanding-report?type={type}&search={prefix}", rows =>
+                {
+                    Assert.Equal(1, rows.Total);
+                    var row = Assert.Single(rows.Items);
+                    Assert.Equal(count, row.OpenDocuments);
+                    Assert.Equal(count * (type == "Customer" ? 1000m : 500m), row.Billed);
+                    Assert.Equal(count * (type == "Customer" ? 600m : 300m), row.Paid);
+                    Assert.Equal(count * (type == "Customer" ? 400m : 200m), row.Outstanding);
+                });
+        }
+        await Measure<System.Text.Json.JsonElement>("dashboard_customer", customerSummary,
+            x => Assert.Equal(beforeCustomer + count * 400m, x.GetProperty("amount").GetDecimal()));
+        await Measure<System.Text.Json.JsonElement>("dashboard_supplier", supplierSummary,
+            x => Assert.Equal(beforeSupplier + count * 200m, x.GetProperty("amount").GetDecimal()));
+        await Measure<System.Text.Json.JsonElement>("dashboard_bank", bankSummary,
+            x => Assert.Equal(beforeBank + 1000m + count * 300m, x.GetProperty("amount").GetDecimal()));
+        await Measure<MoneyAccountResponse>("bank_balance", $"/api/money-accounts/{accountId}",
+            x => Assert.Equal(1000m + count * 300m, x.Balance));
     }
 
     private static async Task VerifyLargeStockReadPerformance(HttpClient client,
