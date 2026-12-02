@@ -762,7 +762,96 @@ public sealed class SqlServerIntegrationTests
         await VerifyDashboardFinancialTotals(client);
         await VerifyConcurrentStaffAdministration(client, factory);
         if (Environment.GetEnvironmentVariable("SR_SQL_TEST_BACKUP_RESTORE") == "1")
+        {
             await VerifyBackupRestore(client, connectionString);
+            // VerifyBackupRestore has already checked the disposable CI environment.
+            await VerifyLargeStockReadPerformance(client, factory, login.User.Id);
+        }
+    }
+
+    private static async Task VerifyLargeStockReadPerformance(HttpClient client,
+        WebApplicationFactory<Program> factory, int userId)
+    {
+        const int count = 10000;
+        const int size = 100;
+        const string prefix = "SQL-PERF-MAT-";
+        var warehouse = await Create<WarehouseResponse>(client, "/api/warehouses", new WarehouseRequest
+        {
+            Code = "SQL-PERF-WH", Name = "Performance fixture warehouse", Location = "Kanpur"
+        });
+        const string companyPath = "/api/stock/balances/company-value";
+        var before = (await client.GetFromJsonAsync<CompanyInventoryValueResponse>(companyPath))!;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ConstructionDbContext>();
+            // Seed valid synthetic legacy master/stock rows in batches; do not benchmark seeding.
+            foreach (var batch in Enumerable.Range(1, count).Chunk(500))
+            {
+                var materials = batch.Select(i => new Material
+                {
+                    Code = prefix + i.ToString("D5"), Name = prefix + i.ToString("D5"),
+                    Category = "Civil", Unit = "Bag", StandardRate = 10m, ReorderLevel = 0m
+                }).ToArray();
+                db.Materials.AddRange(materials);
+                await db.SaveChangesAsync();
+                db.OpeningStockEntries.AddRange(materials.Select(m => new OpeningStockEntry
+                {
+                    WarehouseId = warehouse.Id, MaterialId = m.Id,
+                    Quantity = 5m, UnitCost = 10m, PostedByUserId = userId
+                }));
+                await db.SaveChangesAsync();
+                db.ChangeTracker.Clear();
+            }
+        }
+        // Warm up once, then record five measured request/JSON-deserialization samples.
+        async Task Measure<T>(string label, string path, Action<T> verify)
+        {
+            verify((await client.GetFromJsonAsync<T>(path))!);
+            var timings = new List<double>();
+            for (var i = 0; i < 5; i++)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var result = (await client.GetFromJsonAsync<T>(path))!;
+                sw.Stop();
+                verify(result);
+                timings.Add(sw.Elapsed.TotalMilliseconds);
+            }
+            timings.Sort();
+            Console.WriteLine(FormattableString.Invariant(
+                $"SR_PERF {label}: materials={count}, samples=5, median_ms={timings[2]:F2}, max_ms={timings[^1]:F2}"));
+        }
+        foreach (var page in new[] { 1, count / size })
+        {
+            await Measure<PagedResult<MaterialResponse>>($"material_page_{page}",
+                $"/api/materials?search={prefix}&page={page}&pageSize={size}", rows =>
+                {
+                    Assert.Equal(count, rows.Total);
+                    Assert.Equal(size, rows.Items.Count);
+                    Assert.Equal(prefix + ((page - 1) * size + 1).ToString("D5"), rows.Items.First().Code);
+                    Assert.Equal(prefix + (page * size).ToString("D5"), rows.Items.Last().Code);
+                });
+            await Measure<PagedResult<SiteStockBalanceResponse>>($"warehouse_stock_page_{page}",
+                $"/api/stock/balances?warehouseId={warehouse.Id}&page={page}&pageSize={size}", rows =>
+                {
+                    Assert.Equal(count, rows.Total);
+                    Assert.Equal(size, rows.Items.Count);
+                    Assert.All(rows.Items, row =>
+                    {
+                        Assert.Equal(5m, row.Quantity);
+                        Assert.Equal(50m, row.Value);
+                    });
+                    Assert.Equal(size, rows.Items.Select(x => x.MaterialId).Distinct().Count());
+                });
+        }
+        await Measure<CompanyInventoryValueResponse>("company_inventory_value", companyPath, value =>
+        {
+            Assert.Equal(before.SiteStockValue, value.SiteStockValue);
+            Assert.Equal(before.WarehouseStockValue + count * 50m, value.WarehouseStockValue);
+            Assert.Equal(before.InTransitValue, value.InTransitValue);
+            Assert.Equal(before.TotalInventoryValue + count * 50m, value.TotalInventoryValue);
+            Assert.Equal(before.ResolvedTransferLossValue, value.ResolvedTransferLossValue);
+            Assert.Equal(before.PendingTransferCount, value.PendingTransferCount);
+        });
     }
 
     private static async Task VerifyConcurrentStaffAdministration(HttpClient admin, WebApplicationFactory<Program> factory)
@@ -832,7 +921,17 @@ public sealed class SqlServerIntegrationTests
             {
                 using var response = await client.GetAsync(path);
                 response.EnsureSuccessStatusCode();
-                result.Add(System.Text.Json.Nodes.JsonNode.Parse(await response.Content.ReadAsStringAsync()));
+                var snapshot = System.Text.Json.Nodes.JsonNode.Parse(await response.Content.ReadAsStringAsync());
+                if (path == "/api/stock/balances/company-value")
+                {
+                    // The API creates a new read timestamp per request, not a persisted value.
+                    // Validate the timestamp separately; compare EVERY remaining field.
+                    var inventory = Assert.IsType<System.Text.Json.Nodes.JsonObject>(snapshot);
+                    Assert.True(DateTimeOffset.TryParse(inventory["calculatedUtc"]?.GetValue<string>(), out var calculated));
+                    Assert.NotEqual(default(DateTimeOffset), calculated);
+                    Assert.True(inventory.Remove("calculatedUtc"));
+                }
+                result.Add(snapshot);
             }
             return result.ToArray();
         }

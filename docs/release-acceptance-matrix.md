@@ -47,3 +47,9 @@ Supporting existing workflows: project/site and financial closure, warehouse, ma
 | Owner acceptance | Pending | Confirm actual workflows and approved licence duration; existing expiry 30 December 2026 18:00 IST |
 
 The backup regression runs only on the explicitly opted-in disposable GitHub Actions SQL Server, not on a customer's server. Production recovery and Windows/IIS sign-off are separate mandatory checks. No schema or business rule changes are made by this acceptance batch.
+
+## Follow-up: backup assertion and performance baseline
+
+The first restore run ([381e54c](https://github.com/dharmendra1031/sr_construction/actions/runs/46848460895)) reached restored login and financial summaries, but the stock JSON comparison included `calculatedUtc`, which is generated independently for each read. The correction validates that timestamp and compares all other stock fields unchanged. A full successful rerun remains mandatory.
+
+The isolated SQL CI suite now also seeds 10,000 synthetic material masters and warehouse stock positions after restore acceptance, checks first/last pages and reconciles the additional ₹500,000 of stock value. It records five warm request timings per endpoint (median and maximum) with `SR_PERF` log lines. This is a baseline, not an SLA or production hardware benchmark; financial-history volume, concurrent user load and query execution plans are still pending.
