@@ -1074,6 +1074,23 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
         var register = (await client.GetFromJsonAsync<PagedResult<PurchaseReturnVoucherResponse>>($"{url}?purchaseInvoiceId={invoice.Id}&pageSize=1"))!;
         Assert.Equal(1, register.Total);
         Assert.Equal(2, Assert.Single(register.Items).Lines.Count);
+        var site = (await client.GetFromJsonAsync<SiteResponse>($"/api/sites/{siteId}"))!;
+        foreach (var filter in new[] { $"search=RET-{voucher.Id:D6}", $"search={invoice.InvoiceNumber}",
+            "search=Material%202", $"projectId={site.ProjectId}" })
+        {
+            var filtered = (await client.GetFromJsonAsync<PagedResult<PurchaseReturnVoucherResponse>>(
+                $"{url}?purchaseInvoiceId={invoice.Id}&{filter}&pageSize=1"))!;
+            Assert.Equal(1, filtered.Total);
+            Assert.Equal(voucher.Id, Assert.Single(filtered.Items).Id);
+            Assert.Equal(2, filtered.Items[0].Lines.Count);
+            Assert.Equal(500m, filtered.Items[0].Amount);
+        }
+        var excluded = (await client.GetFromJsonAsync<PagedResult<PurchaseReturnVoucherResponse>>(
+            $"{url}?purchaseInvoiceId={invoice.Id}&projectId={int.MaxValue}"))!;
+        Assert.Empty(excluded.Items);
+        var notFound = (await client.GetFromJsonAsync<PagedResult<PurchaseReturnVoucherResponse>>(
+            $"{url}?purchaseInvoiceId={invoice.Id}&search=NO-SUCH-RETURN"))!;
+        Assert.Empty(notFound.Items);
         var ledger = (await client.GetFromJsonAsync<PagedResult<SupplierLedgerEntryResponse>>($"/api/supplier-ledger?supplierId={supplierId}"))!;
         Assert.Equal(500m, Assert.Single(ledger.Items.Where(x => x.Type == "Purchase Return")).Debit);
     }

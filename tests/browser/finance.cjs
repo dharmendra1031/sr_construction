@@ -1251,22 +1251,25 @@ async function main() {
 
     // P0 UX: a return/credit starts directly on its own register, using
     // existing backend posting rules; decimal amounts must stay visible.
+    const extraReturnMaterialResponse=await post("/api/materials",{code:"RET-M-"+runId,name:"Return test material "+runId,classificationId:category.id,unitId:unit.id,category:material.category,unit:material.unit,standardRate:50,reorderLevel:0});
+    assert.equal(extraReturnMaterialResponse.status(),201);
+    const extraReturnMaterial=await extraReturnMaterialResponse.json();
     const uxPurchaseNumber = "UX-PUR-" + runId;
     const uxPurchaseResponse = await post("/api/purchase-invoices", {
       supplierId: supplier.id, siteId: site.id,
       invoiceDate: date, invoiceNumber: uxPurchaseNumber,
-      lines: [{ materialId: material.id, quantity: 2, unitPrice: 123.45 }]
+      lines: [{ materialId: material.id, quantity: 2, unitPrice: 123.45 }, { materialId: extraReturnMaterial.id, quantity: 2, unitPrice: 50 }]
     });
     assert.equal(uxPurchaseResponse.status(), 201);
     const uxPurchase = await uxPurchaseResponse.json();
-    assert.equal(uxPurchase.amount, 246.9);
+    assert.equal(uxPurchase.amount, 346.9);
     assert.equal((await post("/api/purchase-invoices/" + uxPurchase.id +
       "/receive", {})).status(), 201);
 
     await open(page, "purchase", "Purchase Invoices");
     await detail(page, uxPurchaseNumber);
     const uxAmounts = await page.locator('[aria-label="Purchase invoice amounts"]').innerText();
-    assert.match(uxAmounts, /246\.90/);
+    assert.match(uxAmounts, /346\.90/);
     assert.match(uxAmounts, /Supplier outstanding/);
     await page.locator("#detailModal .btn-close").click();
 
@@ -1280,12 +1283,26 @@ async function main() {
     await page.locator("#returnSourceNext").click();
     const returnQty = page.locator('[data-return-line="'+uxPurchase.lines[0].id+'"] .return-voucher-qty');
     await returnQty.fill("1");
+    const extraLine=uxPurchase.lines.find(x=>x.materialId===extraReturnMaterial.id);
+    await page.locator('[data-return-line="'+extraLine.id+'"] .return-voucher-qty').fill("1");
+    assert.match(await page.locator("#recordFormFields").innerText(),/Return from:/);
     await fill(page, { reason: "Returned after inspection" });
-    await page.locator("#returnImpact").getByText(/123\.45/).waitFor();
+    await page.locator("#returnImpact").getByText(/173\.45/).waitFor();
     const uxReturned = await submit(page, "/api/purchase-returns/vouchers");
-    assert.equal(uxReturned.amount, 123.45);
+    assert.equal(uxReturned.amount, 173.45);
+    assert.equal(uxReturned.lines.length,2);
     assert.equal((await request("/api/purchase-invoices/" + uxPurchase.id)).outstanding,
-      123.45);
+      173.45);
+    const returnNumber="RET-"+String(uxReturned.id).padStart(6,"0");
+    await page.locator("#tableSearch").fill(returnNumber);
+    await detail(page,returnNumber);
+    assert.equal(await page.locator("#detailModalBody table tbody tr").count(),2);
+    await page.locator("#detailModal .btn-close").click();
+    await page.locator("#detailModal").waitFor({state:"hidden"});
+    await page.locator("#tableSearch").fill(extraReturnMaterial.name);
+    await page.waitForFunction(number=>document.querySelector("#results tbody")?.textContent.includes(number),returnNumber);
+    await page.locator("#tableSearch").fill("");
+
 
     const uxBillNumber = "UX-RA-" + runId;
     const uxBillResponse = await post("/api/ra-bills", {

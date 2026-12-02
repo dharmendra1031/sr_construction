@@ -28,7 +28,7 @@
     purchase:{title:"Purchase Invoices",subtitle:"Supplier invoice drafts, received materials, returns and outstanding.",action:"New draft invoice",
       columns:columns(["number","Invoice no."],["date","Date"],["supplier","Supplier"],["project","Project / site"],["material","Material"],["amount","Invoice value","money"],["balance","Balance","money"],["status","Status","status"]),rows:[]},
     purchaseReturns:{title:"Purchase Returns",subtitle:"Posted supplier returns linked to received purchase invoices.",action:"Return material",
-      columns:columns(["number","Return no."],["date","Date"],["supplier","Supplier"],["site","Site"],["reference","Purchase invoice"],["lineCount","Materials","number"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
+      columns:columns(["number","Return no."],["date","Date"],["supplier","Supplier"],["site","Stock location"],["reference","Purchase invoice"],["lineCount","Materials","number"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
     purchasePayments:{title:"Purchase Payments",subtitle:"Record supplier payments and select the account used to pay.",action:"Record payment",
       columns:columns(["number","Payment no."],["date","Payment date"],["supplier","Supplier"],["reference","Against invoice(s)"],["mode","Mode"],["amount","Amount paid","money"],["status","Status","status"]),rows:[]},
     supplierOutstanding:{title:"Supplier Outstanding",subtitle:"Supplier bills, payments, returns and recorded deductions.",action:null,

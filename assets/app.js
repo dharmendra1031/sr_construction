@@ -81,7 +81,7 @@ function table() {
     return;
   }
   const start=(state.current-1)*20;
-  const scopedProject=["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales","salesHistory"].includes(state.page);
+  const scopedProject=["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","purchaseReturns","sales","salesHistory"].includes(state.page);
   const filtersActive=Boolean(state.query.trim()||state.status||state.historyFrom||state.historyTo||
     (state.page==="outstanding"&&state.outstandingType!=="All")||
     (state.page==="dayBook"&&state.dayBookAccountId)||(scopedProject&&state.project)||
@@ -127,8 +127,8 @@ function list() {
     history.columns=state.historyMode==="invoice"?history.invoiceColumns:history.materialColumns;
   }
   const s=screens[state.page], report=["materialTransfers","opening","valuation","adjustment","siteIssues","purchaseReturns","purchasePayments","supplierOutstanding","customerLedger","customerReceipts","moneyTransfers","supplierLedger","dayBook"].includes(state.page);
-  const filters=["purchase","supplierOutstanding","sales","salesHistory","purchaseHistory","salesReturns","outstanding","purchasePayments","customerReceipts"].includes(state.page)
-    ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="purchase"?"Invoice no. or supplier":["sales","salesHistory"].includes(state.page)?"RA bill no. or project or customer":state.page==="purchaseHistory"?"Invoice, supplier or material":state.page==="salesReturns"?"Credit or RA bill":state.page==="outstanding"?"Party name or code":state.page==="purchasePayments"?"Supplier, invoice or payment reference":state.page==="customerReceipts"?"Customer, bill or receipt reference":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="purchase"?"Draft and received invoices":state.page==="sales"?"Draft and issued RA bills":state.page==="salesHistory"?"Issued RA bills; credits and receipts adjust outstanding":state.page==="purchaseHistory"?(state.historyMode==="invoice"?"Matching invoices · full invoice values":"Received material lines · returns netted"):state.page==="salesReturns"?"Credits reduce the bill amount due":state.page==="outstanding"?"Amounts to receive and pay":state.page==="purchasePayments"?"Account pending = Cash/Bank balance not yet updated":state.page==="customerReceipts"?"Recorded customer receipts":"Received invoices less recorded payments"}</span>`
+  const filters=["purchase","supplierOutstanding","sales","salesHistory","purchaseHistory","purchaseReturns","salesReturns","outstanding","purchasePayments","customerReceipts"].includes(state.page)
+    ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="purchase"?"Invoice no. or supplier":["sales","salesHistory"].includes(state.page)?"RA bill no. or project or customer":state.page==="purchaseHistory"?"Invoice, supplier or material":state.page==="purchaseReturns"?"Return no., invoice, supplier or material":state.page==="salesReturns"?"Credit or RA bill":state.page==="outstanding"?"Party name or code":state.page==="purchasePayments"?"Supplier, invoice or payment reference":state.page==="customerReceipts"?"Customer, bill or receipt reference":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="purchase"?"Draft, received and cancelled invoices":state.page==="sales"?"Draft and issued RA bills":state.page==="salesHistory"?"Issued RA bills; credits and receipts adjust outstanding":state.page==="purchaseHistory"?(state.historyMode==="invoice"?"Matching invoices · full invoice values":"Received material lines · returns netted"):state.page==="purchaseReturns"?"Posted vouchers · original location stock and supplier payable reduced":state.page==="salesReturns"?"Credits reduce the bill amount due":state.page==="outstanding"?"Amounts to receive and pay":state.page==="purchasePayments"?"Account pending = Cash/Bank balance not yet updated":state.page==="customerReceipts"?"Recorded customer receipts":"Received invoices less recorded payments"}</span>`
     : report
     ? `<span class="text-secondary small">${({materialTransfers:"Dispatch and receipt register · transit is not available stock",opening:"Posted opening vouchers · one opening per location and material",valuation:"Current stock after movements; weighted-average cost includes opening stock, purchases and returns",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",customerLedger:"Customer: "+state.ledgerCustomerName+" · bills less credits and collected receipts",supplierLedger:"Supplier: "+state.ledgerSupplierName+" · received purchases, returns and recorded payments",dayBook:"Recorded Cash/Bank movements only",purchasePayments:"Account pending = Cash/Bank balance not yet updated",moneyTransfers:"Transfers between your own accounts",customerReceipts:"Receipts and audited reversals · no bank refund is initiated",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
     : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="${state.page==="projects"?"Completed":"Inactive"}" ${["Inactive","Completed"].includes(state.status)?"selected":""}>${state.page==="projects"?"Completed":"Inactive"}</option>${state.page==="projects"?'<option value="Closed"'+(state.status==="Closed"?' selected':'')+'>Closed</option>':""}</select>`;
@@ -1200,7 +1200,7 @@ function render(reopenCurrentScreen = false) {
   document.getElementById("topbarLocation").textContent=labels.get(next)?next==="overview"?"Dashboard":`${labels.get(next).group} / ${labels.get(next).label}`:"Dashboard";
   document.title=(labels.get(next)?.label||"Overview")+" | SR Construction";
   document.getElementById("pageStatus").textContent=screens[next]?.title||"Dashboard";
-  document.querySelector(".topbar-project").hidden=!["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales","salesHistory"].includes(next);
+  document.querySelector(".topbar-project").hidden=!["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","purchaseReturns","sales","salesHistory"].includes(next);
   if(next==="overview")overview();
   else if(next==="bankReconciliation"&&data.bankReconciliationEnabled)window.SR_BANK_RECONCILIATION.mount(content,state.user);
   else if(next==="taxRegister"&&data.taxEnabled)window.SR_INVOICE_TAX.mount(content,state.user);
@@ -1353,7 +1353,7 @@ function listParams(page, pageNumber=state.current, pageSize=20) {
   if(page==="supplierLedger")params.supplierId=state.ledgerSupplierId;
   if(page==="dayBook"&&state.dayBookAccountId)params.moneyAccountId=Number(state.dayBookAccountId);
   if(page==="cash"||page==="bank")params.type=page==="cash"?"Cash":"Bank";
-  if(["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales","salesHistory"].includes(page)&&state.project)params.projectId=Number(state.project);
+  if(["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","purchaseReturns","sales","salesHistory"].includes(page)&&state.project)params.projectId=Number(state.project);
   return params;
 }
 
@@ -2190,7 +2190,8 @@ async function showReturnSourcePicker(page) {
     notice.textContent="Searching posted invoices…";
     try{
       const result=await api.list(source,{
-        page:1,pageSize:100,search:search.value.trim(),status:source==="purchase"?"Received":"Issued"
+        page:1,pageSize:100,search:search.value.trim(),status:source==="purchase"?"Received":"Issued",
+        ...(purchase&&state.project?{projectId:Number(state.project)}:{})
       });
       if(current!==version||state.page!==page||!search.isConnected||formRequestVersion!==formVersion)return;
       const eligible=contract.mapList(source,result).items.filter(row=>
@@ -2495,16 +2496,21 @@ function showPurchaseReturnForm(invoice) {
   document.querySelector(".form-preview-message").textContent="Only positive quantities are returned. All selected materials and supplier credit post together.";
   const form=document.getElementById("recordForm"),fields=document.getElementById("recordFormFields"),submit=form.querySelector('[type="submit"]');
   fields.innerHTML='<input type="hidden" name="requestId" value="'+e(newTransferRequestId())+'"><input type="hidden" name="purchaseInvoiceId" value="'+e(invoice.id)+'">'+
-    '<div class="col-12"><p class="small text-secondary mb-1">'+e(invoice.number)+" — "+e(invoice.supplier)+'</p><p class="fw-semibold">Outstanding: '+money.format(invoice.balance)+'</p></div>'+
+    '<div class="col-12"><p class="small text-secondary mb-1">'+e(invoice.number)+" — "+e(invoice.supplier)+'</p><p class="small mb-1">Return from: '+e(invoice.project)+'</p><p class="fw-semibold">Outstanding: '+money.format(invoice.balance)+'</p></div>'+
     '<div class="col-12"><div class="table-responsive" id="returnVoucherLines"><table class="table table-sm align-middle"><thead><tr><th>Material</th><th>Invoice returnable</th><th>Location stock</th><th>Return now</th><th>Estimated credit</th></tr></thead><tbody>'+
     lines.map(x=>'<tr data-return-line="'+e(x.id)+'"><td>'+e(x.materialName+" ("+x.unit+")")+'</td><td>'+number.format(x.returnableQuantity??x.quantity)+'</td><td class="return-stock">Checking…</td><td><input class="form-control return-voucher-qty" type="number" name="returnQty" min="0" max="0" step="0.001" value="0" disabled aria-label="Return '+e(x.materialName)+'"></td><td class="return-credit">—</td></tr>').join("")+
     '</tbody></table></div></div><div class="col-12"><label class="form-label" for="returnReason">Return reason</label><input class="form-control" id="returnReason" name="reason" maxlength="200" required></div><p class="col-12 fw-semibold small mb-0" id="returnImpact" role="status" aria-live="polite">Checking stock…</p>';
   form.reset();submit.disabled=true;drawer.show();
   const version=formRequestVersion,user=state.user;
   const current=()=>state.user===user&&formRequestVersion===version&&state.returnInvoiceId===invoice.id;
-  const rows=[...fields.querySelectorAll("[data-return-line]")],preview=fields.querySelector("#returnImpact"),positions=new Map();
+  const rows=[...fields.querySelectorAll("[data-return-line]")],preview=fields.querySelector("#returnImpact"),positions=new Map(),failed=new Set();
   function previewReturn(){
     if(!current()||formSaving)return;
+    if(positions.size!==rows.length){
+      submit.disabled=true;
+      preview.textContent=failed.size?"Stock check failed. Close and reopen this return to retry.":"Checking stock for all materials…";
+      return;
+    }
     let cents=0,positive=0,valid=true;
     const totals=new Map();
     for(const row of rows){
@@ -2535,7 +2541,7 @@ function showPurchaseReturnForm(invoice) {
       label.textContent=number.format(stockQty)+" "+line.unit+" · Maximum return now: "+number.format(max);
       input.max=String(max);input.disabled=max<=0;
       previewReturn();
-    }catch(error){if(current()&&row.isConnected){label.textContent="Unavailable: "+error.message;input.disabled=true;previewReturn();}}
+    }catch(error){if(current()&&row.isConnected){label.textContent="Unavailable: "+error.message;input.disabled=true;failed.add(row);previewReturn();}}
   });
   fields.onreturnvoucherrevalidate=previewReturn;
 }
@@ -2904,7 +2910,7 @@ document.getElementById("helpButton").addEventListener("click",()=>window.open(l
 projectControl.addEventListener("change",event=>{
   state.project=event.target.value;state.site="";state.current=1;
   if(["valuation","purchaseHistory"].includes(state.page))list();
-  if(["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","sales","salesHistory"].includes(state.page))loadMaster();
+  if(["sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","purchaseReturns","sales","salesHistory"].includes(state.page))loadMaster();
 });
 window.addEventListener("hashchange",render);
 if(!location.hash)location.hash="#overview";

@@ -54,16 +54,33 @@ public sealed class PurchaseReturnsController(
     [HttpGet("vouchers")]
     public async Task<ActionResult<PagedResult<PurchaseReturnVoucherResponse>>> ListVouchers(
         [FromQuery] int? purchaseInvoiceId, [FromQuery] int? siteId, [FromQuery] int? warehouseId,
+        [FromQuery] int? projectId, [FromQuery] string? search,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
     {
         if (page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue ||
-            purchaseInvoiceId is <= 0 || siteId is <= 0 || warehouseId is <= 0 || (siteId.HasValue && warehouseId.HasValue))
+            purchaseInvoiceId is <= 0 || siteId is <= 0 || warehouseId is <= 0 || projectId is <= 0 ||
+            (warehouseId.HasValue && (siteId.HasValue || projectId.HasValue)))
             return BadRequest("Invalid filters or pagination.");
         var all = db.PurchaseReturns.AsNoTracking();
         var roots = all.Where(x => x.VoucherId == null);
         if (purchaseInvoiceId.HasValue) roots = roots.Where(x => x.Line.PurchaseInvoiceId == purchaseInvoiceId);
         if (siteId.HasValue) roots = roots.Where(x => x.Line.PurchaseInvoice.SiteId == siteId);
         if (warehouseId.HasValue) roots = roots.Where(x => x.Line.PurchaseInvoice.WarehouseId == warehouseId);
+        if (projectId.HasValue) roots = roots.Where(x => x.Line.PurchaseInvoice.Site != null &&
+            x.Line.PurchaseInvoice.Site.ProjectId == projectId.Value);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            if (term.StartsWith("RET-", StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(term[4..], out var voucherId) && voucherId > 0)
+                roots = roots.Where(x => x.Id == voucherId);
+            else
+                roots = roots.Where(x => x.Line.PurchaseInvoice.InvoiceNumber.Contains(term) ||
+                    x.Line.PurchaseInvoice.Supplier.Name.Contains(term) ||
+                    x.Line.PurchaseInvoice.Supplier.Code.Contains(term) ||
+                    all.Any(line => (line.Id == x.Id || line.VoucherId == x.Id) &&
+                        (line.Line.Material.Name.Contains(term) || line.Line.Material.Code.Contains(term))));
+        }
         var total = await roots.CountAsync(cancellationToken);
         var ids = await roots.OrderByDescending(x => x.Id).Skip((page - 1) * pageSize)
             .Take(pageSize).Select(x => x.Id).ToListAsync(cancellationToken);
