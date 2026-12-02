@@ -21,7 +21,7 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
         [FromQuery] bool? active, [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
     {
-        if (page < 1 || pageSize is < 1 or > 100)
+        if (page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue)
             return BadRequest("Page must be positive and pageSize must be between 1 and 100.");
 
         var query = db.Sites.AsNoTracking();

@@ -22,7 +22,7 @@ public sealed class CustomerReceiptReversalsController(
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (customerReceiptId is <= 0 || page < 1 || pageSize is < 1 or > 100)
+        if (customerReceiptId is <= 0 || page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue)
             return BadRequest("Invalid filter or pagination.");
 
         var query = db.CustomerReceiptReversals.AsNoTracking();
@@ -67,7 +67,9 @@ public sealed class CustomerReceiptReversalsController(
         // Posted allocations are immutable. Lock every affected bill before the money account.
         var billIds = await db.CustomerReceipts.AsNoTracking().Where(x => x.Id == receiptId || x.VoucherId == receiptId)
             .Select(x => x.Issue.RaBillId).Distinct().OrderBy(x => x).ToListAsync(cancellationToken);
+        var projectIds = await ProjectFinancialLock.BillProjectIdsAsync(db, billIds, cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await ProjectFinancialLock.LockProjectsAsync(posting, projectIds, cancellationToken);
         foreach (var id in billIds) await posting.LockAsync($"SRRaBill:{id}", cancellationToken);
         await posting.LockAsync($"SRMoney:{original.MoneyAccountId}", cancellationToken);
         var receipts = await db.CustomerReceipts.Include(x => x.Reversal).Include(x => x.Issue)

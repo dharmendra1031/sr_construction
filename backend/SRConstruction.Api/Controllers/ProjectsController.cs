@@ -21,7 +21,7 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (page < 1 || pageSize is < 1 or > 100 || status is not (null or "Active" or "Completed" or "Closed"))
+        if (page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue || status is not (null or "Active" or "Completed" or "Closed"))
             return BadRequest("Page must be positive and pageSize must be between 1 and 100.");
 
         var query = db.Projects.AsNoTracking();
@@ -105,6 +105,7 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
             return ValidationProblem(ModelState);
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await stock.LockAsync($"SRProjectFinancial:{id}", cancellationToken);
         var project = await db.Projects.FindAsync([id], cancellationToken);
         if (project is null)
             return NotFound();
@@ -144,6 +145,7 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
         int id, StatusRequest request, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await stock.LockAsync($"SRProjectFinancial:{id}", cancellationToken);
         var project = await db.Projects.FindAsync([id], cancellationToken);
         if (project is null)
             return NotFound();

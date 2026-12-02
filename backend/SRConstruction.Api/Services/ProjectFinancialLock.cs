@@ -9,6 +9,22 @@ internal static class ProjectFinancialLock
 {
     public const string Message = "Project is financially closed. Ask an administrator to reopen it.";
 
+    // Bill project IDs are immutable. Discover before entering the posting transaction.
+    public static Task<int[]> BillProjectIdsAsync(ConstructionDbContext db,
+        IEnumerable<int> billIds, CancellationToken cancellationToken)
+    {
+        var ids = billIds.Distinct().ToArray();
+        return db.RaBills.AsNoTracking().Where(x => ids.Contains(x.Id))
+            .Select(x => x.ProjectId).Distinct().ToArrayAsync(cancellationToken);
+    }
+
+    public static async Task LockProjectsAsync(StockPostingService posting,
+        IEnumerable<int> projectIds, CancellationToken cancellationToken)
+    {
+        foreach (var projectId in projectIds.Distinct().OrderBy(x => x))
+            await posting.LockAsync($"SRProjectFinancial:{projectId}", cancellationToken);
+    }
+
     public static Task<bool> AnyBillClosedAsync(ConstructionDbContext db,
         IEnumerable<int> billIds, CancellationToken cancellationToken)
     {

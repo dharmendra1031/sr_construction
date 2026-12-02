@@ -21,10 +21,11 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (projectId is <= 0 || page < 1 || pageSize is < 1 or > 100 ||
+        if (projectId is <= 0 || page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue ||
             (status is not null && status is not ("Draft" or "Issued")))
             return BadRequest("Invalid filters or pagination.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var query = db.RaBills.AsNoTracking();
         if (status == "Draft") query = query.Where(x => x.Issue == null);
         if (status == "Issued") query = query.Where(x => x.Issue != null);
@@ -43,6 +44,7 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
             .OrderByDescending(x => x.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return Ok(new PagedResult<RaBillResponse>(
             bills.Select(Map).ToList(), total, page, pageSize));
     }
@@ -51,8 +53,10 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
     public async Task<ActionResult<RaBillResponse>> Get(
         int id, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var bill = await WithDetails(db.RaBills.AsNoTracking())
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return bill is null ? NotFound() : Ok(Map(bill));
     }
 
@@ -65,7 +69,7 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
             request.PeriodEnd == default || request.PeriodStart > request.PeriodEnd ||
             request.PeriodEnd > request.BillDate ||
             string.IsNullOrWhiteSpace(request.BillNumber) ||
-            request.Lines is not { Count: >= 1 and <= 50 })
+            request.Lines is not { Count: >= 1 and <= 50 } || request.Lines.Any(x => x is null))
             return BadRequest("Bill number, period, date and 1–50 work lines are required.");
 
         if (request.Lines.Any(line =>
@@ -75,6 +79,7 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
             return BadRequest("Work lines require a unit, quantity with up to 3 decimal places, and rate with up to 2 decimal places.");
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await posting.LockAsync($"SRProjectFinancial:{request.ProjectId}", cancellationToken);
         var project = await db.Projects.AsNoTracking().Include(x => x.Customer)
             .FirstOrDefaultAsync(x => x.Id == request.ProjectId, cancellationToken);
         if (project is null)
@@ -141,8 +146,10 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
         if (userId is null)
             return Unauthorized();
 
+        var projectIds = await ProjectFinancialLock.BillProjectIdsAsync(db, [id], cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(
             IsolationLevel.Serializable, cancellationToken);
+        await ProjectFinancialLock.LockProjectsAsync(posting, projectIds, cancellationToken);
         await posting.LockAsync($"SRRaBill:{id}", cancellationToken);
 
         var bill = await db.RaBills.Include(x => x.Project)

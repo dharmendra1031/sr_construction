@@ -757,6 +757,7 @@ public sealed class SqlServerIntegrationTests
         await VerifyIssueVoucherConcurrency(client, customer.Id);
         await VerifyPurchaseStockConcurrency(client, site.Id, raceWarehouse.Id, supplier.Id);
         await VerifySupplierReconciliation(client, site.Id, raceWarehouse.Id);
+        await VerifyCustomerClosingReconciliation(client);
     }
 
     private static async Task VerifyIssueVoucherConcurrency(HttpClient client, int customerId)
@@ -860,6 +861,104 @@ public sealed class SqlServerIntegrationTests
             Assert.Equal(0m, company.ResolvedTransferLossValue);
         }
         await VerifyOpeningAndAdjustmentConcurrency(client, site.Id, warehouse.Id);
+    }
+
+    private static async Task VerifyCustomerClosingReconciliation(HttpClient client)
+    {
+        var date = new DateOnly(2026, 12, 2);
+        var customer = await Create<CustomerResponse>(client, "/api/customers", new CustomerRequest
+        {
+            Code = "SQL-CLOSE-C", Name = "Closing reconciliation client", Phone = "9000000089", City = "Kanpur"
+        });
+        var project = await Create<ProjectResponse>(client, "/api/projects", new ProjectRequest
+        {
+            Code = "SQL-CLOSE-P", Name = "Closing reconciliation project", CustomerId = customer.Id,
+            Location = "Kanpur", ManagerName = "Manager", ContractValue = 1000
+        });
+        var site = await Create<SiteResponse>(client, "/api/sites", new SiteRequest
+        {
+            ProjectId = project.Id, Code = "SQL-CLOSE-S", Name = "Closing site",
+            Location = "Kanpur", SupervisorName = "Supervisor", WorkStage = "Final"
+        });
+        var account = await Create<MoneyAccountResponse>(client, "/api/money-accounts", new MoneyAccountRequest
+        {
+            Code = "SQL-CLOSE-A", Name = "Closing reconciliation cash", Type = MoneyAccountType.Cash,
+            OpeningDate = date, OpeningBalance = 0
+        });
+        var projectPath = $"/api/projects/{project.Id}";
+        var reason = new ProjectFinancialTransitionRequest { Reason = "SQL closing reconciliation" };
+        async Task<ProjectClosingCheckResponse> Check() =>
+            (await client.GetFromJsonAsync<ProjectClosingCheckResponse>(projectPath + "/closing-check"))!;
+        async Task Reconcile(decimal outstanding, decimal credited, decimal paid)
+        {
+            var sales = (await client.GetFromJsonAsync<PagedResult<RaBillResponse>>(
+                $"/api/sales-history?projectId={project.Id}"))!;
+            Assert.Equal(300m, sales.Items.Sum(x => x.Amount));
+            Assert.Equal(credited, sales.Items.Sum(x => x.CreditedAmount));
+            Assert.Equal(outstanding, sales.Items.Sum(x => x.OpenAmount ?? 0));
+            var ledger = (await client.GetFromJsonAsync<PagedResult<CustomerLedgerEntryResponse>>(
+                $"/api/customer-ledger?customerId={customer.Id}"))!;
+            Assert.Equal(outstanding, ledger.Items.Sum(x => x.Debit - x.Credit));
+            Assert.Equal(outstanding, ledger.Items.Last().Balance);
+            var report = (await client.GetFromJsonAsync<PagedResult<OutstandingReportResponse>>(
+                $"/api/outstanding-report?type=Customer&search={customer.Code}"))!;
+            var row = Assert.Single(report.Items);
+            Assert.Equal(outstanding, row.Outstanding);
+            Assert.Equal(credited, row.Adjustments);
+            Assert.Equal(paid, row.Paid);
+            Assert.Equal(outstanding, (await Check()).ClientOutstanding);
+            var cash = (await client.GetFromJsonAsync<MoneyAccountResponse>($"/api/money-accounts/{account.Id}"))!;
+            Assert.Equal(paid, cash.Balance);
+        }
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(projectPath + "/financial-close", reason)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PatchAsJsonAsync($"/api/sites/{site.Id}/status", new { IsActive = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PatchAsJsonAsync(projectPath + "/status", new { IsActive = false })).StatusCode);
+        async Task<RaBillResponse> NewBill(string number, decimal amount) =>
+            await Create<RaBillResponse>(client, "/api/ra-bills", new RaBillDraftRequest
+            {
+                ProjectId = project.Id, BillNumber = number, BillDate = date, PeriodStart = date, PeriodEnd = date,
+                Lines = [new() { Description = "Verified work", Unit = "Nos", Quantity = 1, Rate = amount }]
+            });
+        var first = await NewBill("SQL-CLOSE-1", 100);
+        var second = await NewBill("SQL-CLOSE-2", 200);
+        Assert.Equal(2, (await Check()).PendingRaBillCount);
+        foreach (var id in new[] { first.Id, second.Id })
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync($"/api/ra-bills/{id}/issue",
+                new RaBillIssueRequest { MeasurementVerified = true, CustomerId = customer.Id })).StatusCode);
+        await Reconcile(300, 0, 0);
+        await Create<SalesCreditNoteResponse>(client, "/api/sales-credit-notes", new SalesCreditNoteRequest
+        {
+            RaBillId = first.Id, CreditNumber = "SQL-CLOSE-CR", CreditDate = date, Amount = 20, Reason = "Verified adjustment"
+        });
+        await Reconcile(280, 20, 0);
+        CustomerReceiptVoucherRequest Receipt(string reference) => new()
+        {
+            MoneyAccountId = account.Id, Reference = reference, ReceiptDate = date,
+            Lines = [new() { RaBillId = first.Id, Amount = 80 }, new() { RaBillId = second.Id, Amount = 200 }]
+        };
+        var receipt = await Create<CustomerReceiptVoucherResponse>(client, "/api/customer-receipts/vouchers", Receipt("SQL-CLOSE-R1"));
+        await Reconcile(0, 20, 280);
+        Assert.True((await Check()).CanClose);
+        var reversal = new CustomerReceiptReversalRequest { ReversalDate = date, Reason = "SQL closing race" };
+        var reversalPath = $"/api/customer-receipt-reversals/receipt/{receipt.Id}";
+        var race = await Task.WhenAll(client.PostAsJsonAsync(projectPath + "/financial-close", reason),
+            client.PostAsJsonAsync(reversalPath, reversal));
+        Assert.Single(race, x => x.StatusCode == HttpStatusCode.Conflict);
+        if (race[0].StatusCode == HttpStatusCode.NoContent)
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync(projectPath + "/financial-reopen", reason)).StatusCode);
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(reversalPath, reversal)).StatusCode);
+        }
+        else
+            Assert.Equal(HttpStatusCode.Created, race[1].StatusCode);
+        await Reconcile(280, 20, 0);
+        Assert.False((await Check()).CanClose);
+        var final = await Create<CustomerReceiptVoucherResponse>(client, "/api/customer-receipts/vouchers", Receipt("SQL-CLOSE-R2"));
+        await Reconcile(0, 20, 280);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync(projectPath + "/financial-close", reason)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(
+            $"/api/customer-receipt-reversals/receipt/{final.Id}", reversal)).StatusCode);
+        await Reconcile(0, 20, 280);
     }
 
     private static async Task VerifySupplierReconciliation(HttpClient client, int siteId, int warehouseId)

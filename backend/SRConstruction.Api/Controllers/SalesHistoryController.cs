@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -20,10 +21,11 @@ public sealed class SalesHistoryController(ConstructionDbContext db) : Controlle
         CancellationToken cancellationToken = default)
     {
         if (projectId is <= 0 || customerId is <= 0 ||
-            page < 1 || pageSize is < 1 or > 100 ||
+            page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue ||
             (fromDate.HasValue && toDate.HasValue && fromDate > toDate))
             return BadRequest("Invalid history filter or pagination.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var query = db.RaBills.AsNoTracking().Where(x => x.Issue != null);
         if (projectId.HasValue)
             query = query.Where(x => x.ProjectId == projectId.Value);
@@ -53,6 +55,7 @@ public sealed class SalesHistoryController(ConstructionDbContext db) : Controlle
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
 
+        await transaction.CommitAsync(cancellationToken);
         return Ok(new PagedResult<RaBillResponse>(
             bills.Select(RaBillsController.Map).ToList(), total, page, pageSize));
     }

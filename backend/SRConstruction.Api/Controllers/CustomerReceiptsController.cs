@@ -23,9 +23,10 @@ public sealed class CustomerReceiptsController(
         CancellationToken cancellationToken = default)
     {
         if (customerId is <= 0 || raBillId is <= 0 ||
-            page < 1 || pageSize is < 1 or > 100)
+            page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue)
             return BadRequest("Invalid receipt filters.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var query = db.CustomerReceipts.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -41,6 +42,7 @@ public sealed class CustomerReceiptsController(
         var records = await WithDetails(query).OrderByDescending(x => x.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return Ok(new PagedResult<CustomerReceiptResponse>(
             records.Select(Map).ToList(), total, page, pageSize));
     }
@@ -61,6 +63,7 @@ public sealed class CustomerReceiptsController(
     {
         if (customerId is <= 0 || raBillId is <= 0 || page < 1 || pageSize is < 1 or > 100 ||
             (long)(page - 1) * pageSize > int.MaxValue) return BadRequest("Invalid receipt filters.");
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var all = db.CustomerReceipts.AsNoTracking();
         var matching = all;
         if (customerId.HasValue) matching = matching.Where(x => x.Issue.CustomerId == customerId);
@@ -75,6 +78,7 @@ public sealed class CustomerReceiptsController(
         var ids = await roots.OrderByDescending(x => x).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
         var rows = await WithDetails(all.Where(x => ids.Contains(x.Id) ||
             (x.VoucherId.HasValue && ids.Contains(x.VoucherId.Value)))).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         var groups = rows.ToLookup(x => x.VoucherId ?? x.Id);
         return Ok(new PagedResult<CustomerReceiptVoucherResponse>(
             ids.Select(id => MapVoucher(groups[id].ToList())).ToList(), total, page, pageSize));
@@ -119,9 +123,11 @@ public sealed class CustomerReceiptsController(
         var userId = StockPostingService.GetUserId(User);
         if (userId is null) return (Unauthorized(), null);
         reference = reference.Trim().ToUpperInvariant();
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        await posting.LockAsync($"SRReceiptReference:{reference}", cancellationToken);
         var ids = lines.Select(x => x.RaBillId).OrderBy(x => x).ToArray();
+        var projectIds = await ProjectFinancialLock.BillProjectIdsAsync(db, ids, cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await ProjectFinancialLock.LockProjectsAsync(posting, projectIds, cancellationToken);
+        await posting.LockAsync($"SRReceiptReference:{reference}", cancellationToken);
         foreach (var id in ids) await posting.LockAsync($"SRRaBill:{id}", cancellationToken);
         await posting.LockAsync($"SRMoney:{accountId}", cancellationToken);
         var account = await db.MoneyAccounts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == accountId, cancellationToken);

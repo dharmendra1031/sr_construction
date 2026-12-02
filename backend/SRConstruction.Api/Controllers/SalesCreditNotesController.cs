@@ -23,7 +23,7 @@ public sealed class SalesCreditNotesController(
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (page < 1 || pageSize is < 1 or > 100 ||
+        if (page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue ||
             customerId is <= 0 || raBillId is <= 0)
             return BadRequest("Invalid search filters or pagination.");
 
@@ -73,8 +73,10 @@ public sealed class SalesCreditNotesController(
         if (userId is null)
             return Unauthorized();
 
+        var projectIds = await ProjectFinancialLock.BillProjectIdsAsync(db, [request.RaBillId], cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(
             IsolationLevel.Serializable, cancellationToken);
+        await ProjectFinancialLock.LockProjectsAsync(posting, projectIds, cancellationToken);
         await posting.LockAsync($"SRRaBill:{request.RaBillId}", cancellationToken);
 
         var issue = await db.RaBillIssues

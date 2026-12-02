@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -17,9 +18,10 @@ public sealed class CustomerLedgerController(ConstructionDbContext db) : Control
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (customerId <= 0 || page < 1 || pageSize is < 1 or > 100)
+        if (customerId <= 0 || page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue)
             return BadRequest("Customer ID and valid pagination are required.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var customer = await db.Customers.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == customerId, cancellationToken);
         if (customer is null)
@@ -44,6 +46,7 @@ public sealed class CustomerLedgerController(ConstructionDbContext db) : Control
             .Include(x => x.Reversal)
             .ToListAsync(cancellationToken);
 
+        await transaction.CommitAsync(cancellationToken);
         var entries = issues.Select(x => new Entry(
                 x.Id, "RA Bill", x.RaBillId, x.RaBill.BillNumber,
                 x.RaBill.ProjectId, x.RaBill.Project.Name,
