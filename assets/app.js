@@ -139,8 +139,9 @@ function list() {
     ? `<label class="small text-secondary">Party type <select class="form-select form-select-sm" id="outstandingType"><option value="All" ${state.outstandingType==="All"?"selected":""}>All</option><option value="Customer" ${state.outstandingType==="Customer"?"selected":""}>Customers</option><option value="Supplier" ${state.outstandingType==="Supplier"?"selected":""}>Suppliers</option></select></label>`
     : "";
   const stockFilters=["valuation","purchaseHistory"].includes(state.page)
-    ? '<label class="small text-secondary">Location <select id="stockSite" class="form-select form-select-sm" aria-label="Filter by construction site"><option value="">Loading sites…</option></select></label>' +
+    ? '<label class="small text-secondary">Location <select id="stockSite" class="form-select form-select-sm" aria-label="Filter by stock location"><option value="">Loading locations…</option></select></label>' +
       '<label class="small text-secondary">Material <select id="stockMaterial" class="form-select form-select-sm" aria-label="Filter by material"><option value="">Loading materials…</option></select></label>' +
+      (state.project?'<span class="small text-secondary">Project scope: warehouses are excluded. Select All projects to view warehouse stock.</span>':"") +
       (state.page==="purchaseHistory"?'<label class="small text-secondary">Supplier <select id="historySupplier" class="form-select form-select-sm" aria-label="Filter by supplier"><option value="">Loading suppliers…</option></select></label>':"") : "";
   const historyView=state.page==="purchaseHistory"?'<label class="small text-secondary">View <select class="form-select form-select-sm" id="purchaseHistoryView"><option value="invoice"'+(state.historyMode==="invoice"?' selected':'')+'>Invoice wise</option><option value="material"'+(state.historyMode==="material"?' selected':'')+'>Material wise</option></select></label>':"";
   const ledgerFilter=["customerLedger","supplierLedger"].includes(state.page)
@@ -562,7 +563,7 @@ function details(r,s) {
         await api.setStatus(state.page,r.id,r.status!=="Active");
         modal.hide();toast("Status updated.");await refreshAfterSave(state.page);
       } catch(error) {
-        if(state.page==="sites"){
+        if(["sites","warehouses"].includes(state.page)){
           const body=document.getElementById("detailModalBody");
           let note=body.querySelector("#siteStatusError");
           if(!note){note=document.createElement("p");note.id="siteStatusError";note.className="alert alert-danger mt-3 mb-0";note.setAttribute("role","alert");body.append(note);}
@@ -647,6 +648,14 @@ function details(r,s) {
     footer.querySelector("#siteStockLink").addEventListener("click",()=>{
       state.project=String(r.projectId);projectControl.value=state.project;
       pendingStockSite=r.id;
+      modal.hide();location.hash="#valuation";
+    });
+  }
+  if(state.page==="warehouses"&&r.id){
+    footer.insertAdjacentHTML("beforeend",'<button type="button" class="btn btn-outline-primary master-action" id="warehouseStockLink">View warehouse stock</button>');
+    footer.querySelector("#warehouseStockLink").addEventListener("click",()=>{
+      state.project="";projectControl.value="";
+      pendingStockSite="warehouse:"+r.id;
       modal.hide();location.hash="#valuation";
     });
   }
@@ -916,6 +925,7 @@ function showForm(s,row=null) {
   if(partyMaster)Object.assign(labelsMap,{contact:"Contact person (optional)",city:"City (optional)"});
   if(key==="items")Object.assign(labelsMap,{name:"Description (optional)",rate:"Standard rate (₹ / base unit)",min:"Minimum stock (base unit)"});
   if(key==="sites")Object.assign(labelsMap,{site:"Site / block name",location:"Site address",supervisor:"Site in-charge",stage:"Current work stage"});
+  if(key==="warehouses")Object.assign(labelsMap,{location:"Warehouse address",supervisor:"Store in-charge (optional)"});
   document.getElementById("recordDrawerGroup").textContent=s.title;
   document.getElementById("recordDrawerTitle").textContent=row?"Edit "+s.title:s.action;
   document.getElementById("recordFormFields").innerHTML=fields.map(name=>{
@@ -930,7 +940,7 @@ function showForm(s,row=null) {
     const numeric=["budget","progress","rate","min"].includes(name);
     const required=!["contact","city"].includes(name) && !(key==="items" && name==="name") && !(key==="warehouses" && name==="supervisor");
     const max=name==="code"?30:name==="location"?200:["contact","manager","supervisor","stage"].includes(name)?120:name==="city"?100:150;
-    return `<div class="${numeric||key==="projects"||(key==="sites"&&name!=="location")||partyMaster||key==="items"?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${(["projects","sites","items"].includes(key)||partyMaster)&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"${key==="sites"&&name==="stage"?' placeholder="e.g. Foundation, Structure, Finishing"':""}>${key==="sites"&&name==="code"?'<div class="form-text">Unique within the selected project.</div>':""}</div>`;
+    return `<div class="${numeric||key==="projects"||(key==="sites"&&name!=="location")||partyMaster||key==="items"||(key==="warehouses"&&name!=="location")?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${(["projects","sites","items","warehouses"].includes(key)||partyMaster)&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"${key==="sites"&&name==="stage"?' placeholder="e.g. Foundation, Structure, Finishing"':""}>${key==="sites"&&name==="code"?'<div class="form-text">Unique within the selected project.</div>':""}</div>`;
   }).join("");
   const form=document.getElementById("recordForm");form.reset();
   if(row)fields.forEach(name=>{
@@ -1513,6 +1523,7 @@ async function showOpeningForm() {
     const materialOptions=materials.map(x=>'<option value="'+e(x.id)+'">'+e(x.code+" · "+x.name+" ("+x.unit+")")+'</option>').join("");
     fields.innerHTML='<input type="hidden" name="requestId" value="'+e(newTransferRequestId())+'"><div class="col-12"><label for="field_siteId" class="form-label">Stock location</label><select class="form-select" id="field_siteId" name="siteId" required><option value="">Select site or warehouse</option>'+locOptions+'</select></div>'+
       '<div class="col-12" id="openingLines"></div><div class="col-12"><button type="button" class="btn btn-outline-primary btn-sm" id="addOpeningLine">Add material</button></div><p class="col-12 small fw-semibold mb-0" id="openingStockPreview" role="status" aria-live="polite">Enter material quantities and costs.</p>';
+    if(state.project)fields.querySelector("#field_siteId").insertAdjacentHTML("afterend",'<p class="form-text mb-0">Only sites in the selected project are shown. To post warehouse opening stock, close this form and select All projects.</p>');
     const container=fields.querySelector("#openingLines"),add=fields.querySelector("#addOpeningLine"),preview=fields.querySelector("#openingStockPreview");
     const rows=()=>[...container.querySelectorAll(".opening-line")];
     function previewOpening(){
@@ -1543,13 +1554,13 @@ async function showOpeningForm() {
         '<div class="invoice-line-amount"><span class="form-label">Value</span><output>—</output></div>'+
         '<button type="button" class="btn btn-outline-danger invoice-line-remove" aria-label="Remove material">×</button>';
       container.appendChild(row);
-      row.querySelector(".invoice-line-remove").addEventListener("click",()=>{if(rows().length>1){row.remove();previewOpening();}});
+      row.querySelector(".invoice-line-remove").addEventListener("click",()=>{if(rows().length>1){row.remove();formDirty=true;previewOpening();}});
       row.addEventListener("input",previewOpening);row.addEventListener("change",previewOpening);
       previewOpening();
       if(id>1)row.querySelector(".opening-material").focus();
     }
     fields.querySelector("#field_siteId").addEventListener("change",previewOpening);
-    add.addEventListener("click",addLine);
+    add.addEventListener("click",()=>{addLine();formDirty=true;});
     fields.onopeningvoucherrevalidate=previewOpening;
     form.reset();addLine();
     if(!locations.length||!materials.length){preview.textContent="Create active locations and materials before posting.";submit.disabled=true;}
@@ -2684,7 +2695,7 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
     await refreshAfterSave(page);
   } catch(error){
     errorBox.textContent=error.message;
-    const duplicateCodeMessage={sites:"Site code already exists for this project.",projects:"Project code already exists.",customers:"Customer code already exists.",suppliers:"Supplier code already exists."}[page];
+    const duplicateCodeMessage={sites:"Site code already exists for this project.",projects:"Project code already exists.",customers:"Customer code already exists.",suppliers:"Supplier code already exists.",warehouses:"Warehouse code already exists."}[page];
     const validationErrors=error.status===409&&duplicateCodeMessage&&error.message===duplicateCodeMessage
       ? {Code:[error.message]} : error.validationErrors;
     showFieldErrors(form,validationErrors);

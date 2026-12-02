@@ -212,7 +212,25 @@ async function main() {
       "/api/suppliers", {
         code: `FIN-V-${runId}`, name: supplierName
       });
+    const warehouse = await createMaster(page,"warehouses","Warehouse Master","/api/warehouses",{
+      code:"FIN-W-"+runId,name:"Finance warehouse "+runId,location:"Kanpur"
+    });
+    await detail(page,warehouse.code);
+    await page.locator("#warehouseStockLink").click();
+    await page.locator(".page-title").getByText("Location Stock",{exact:true}).waitFor();
+    await page.waitForFunction(expected=>document.querySelector("#stockSite")?.value===expected,"warehouse:"+warehouse.id);
+    assert.equal(await page.locator("#activeProject").inputValue(),"");
     await open(page, "opening", "Opening Stock");
+    await page.locator("#createButton").click();
+    await page.locator("#field_siteId").selectOption("warehouse:"+warehouse.id);
+    await page.locator("#field_materialId").selectOption(String(material.id));
+    await page.locator('#recordForm [name="quantity"]').fill("5");
+    await page.locator('#recordForm [name="unitCost"]').fill("100");
+    await page.locator("#openingStockPreview").getByText(/500\.00/).waitFor();
+    await submit(page,"/api/opening-stock/vouchers");
+    const warehouseBalance=await request("/api/stock/balances",{warehouseId:warehouse.id,materialId:material.id});
+    assert.equal(warehouseBalance.items[0].quantity,5);
+    assert.equal(warehouseBalance.items[0].value,500);
     await page.locator("#createButton").click();
     await page.locator("#field_siteId").selectOption(String(site.id));
     await page.locator("#field_materialId").selectOption(String(material.id));

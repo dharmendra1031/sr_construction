@@ -891,6 +891,11 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
         var invoice = (await draft.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>())!;
         Assert.Null(invoice.SiteId);
         Assert.Equal(warehouse.Id, invoice.WarehouseId);
+        var deactivation = await client.PatchAsJsonAsync($"/api/warehouses/{warehouse.Id}/status",
+            new StatusRequest { IsActive = false });
+        Assert.Equal(HttpStatusCode.Conflict, deactivation.StatusCode);
+        Assert.Contains("pending purchase invoices", await deactivation.Content.ReadAsStringAsync());
+        Assert.True((await client.GetFromJsonAsync<WarehouseResponse>($"/api/warehouses/{warehouse.Id}"))!.IsActive);
         var balancesUrl = $"/api/stock/balances?warehouseId={warehouse.Id}&materialId={materials[0]}";
         Assert.Empty((await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(balancesUrl))!.Items);
         Assert.Equal(HttpStatusCode.Created,
