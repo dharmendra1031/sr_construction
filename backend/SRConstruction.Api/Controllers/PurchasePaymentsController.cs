@@ -23,9 +23,11 @@ public sealed class PurchasePaymentsController(
         CancellationToken cancellationToken = default)
     {
         if (page < 1 || pageSize is < 1 or > 100 || purchaseInvoiceId is <= 0 ||
+            (long)(page - 1) * pageSize > int.MaxValue ||
             (status is not null && status is not ("Unallocated" or "Funded" or "Reversed")))
             return BadRequest("Invalid filter or pagination.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var query = db.PurchasePayments.AsNoTracking();
         if (status == "Unallocated") query = query.Where(x => x.Reversal == null && x.Allocation == null);
         if (status == "Funded") query = query.Where(x => x.Reversal == null && x.Allocation != null);
@@ -44,6 +46,7 @@ public sealed class PurchasePaymentsController(
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
 
+        await transaction.CommitAsync(cancellationToken);
         return Ok(new PagedResult<PurchasePaymentResponse>(
             items.Select(Map).ToList(), total, page, pageSize));
     }
@@ -68,6 +71,7 @@ public sealed class PurchasePaymentsController(
             (long)(page - 1) * pageSize > int.MaxValue ||
             (status is not null && status is not ("Unallocated" or "Funded" or "Reversed")))
             return BadRequest("Invalid filter or pagination.");
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var all = db.PurchasePayments.AsNoTracking();
         var matching = all;
         if (status == "Unallocated") matching = matching.Where(x => x.Reversal == null && x.Allocation == null);
@@ -84,6 +88,7 @@ public sealed class PurchasePaymentsController(
         var ids = await roots.OrderByDescending(x => x).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
         var rows = await Details(all.Where(x => ids.Contains(x.Id) ||
             (x.VoucherId.HasValue && ids.Contains(x.VoucherId.Value)))).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         var groups = rows.ToLookup(x => x.VoucherId ?? x.Id);
         return Ok(new PagedResult<PurchasePaymentVoucherResponse>(
             ids.Select(id => MapVoucher(groups[id].ToList())).ToList(), total, page, pageSize));
@@ -194,9 +199,10 @@ public sealed class PurchasePaymentsController(
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (page < 1 || pageSize is < 1 or > 100)
+        if (page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue)
             return BadRequest("Invalid pagination.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var query = db.Suppliers.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -218,6 +224,7 @@ public sealed class PurchasePaymentsController(
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
+        await transaction.CommitAsync(cancellationToken);
         var totals = invoices.GroupBy(x => x.SupplierId)
             .ToDictionary(x => x.Key, x => new
             {

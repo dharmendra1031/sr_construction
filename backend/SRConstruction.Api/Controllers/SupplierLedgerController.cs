@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -16,9 +17,10 @@ public sealed class SupplierLedgerController(ConstructionDbContext db) : Control
         [FromQuery] int supplierId, [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
     {
-        if (supplierId <= 0 || page < 1 || pageSize is < 1 or > 100)
+        if (supplierId <= 0 || page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue)
             return BadRequest("Supplier ID and valid pagination are required.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var supplier = await db.Suppliers.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == supplierId, cancellationToken);
         if (supplier is null)
@@ -33,6 +35,7 @@ public sealed class SupplierLedgerController(ConstructionDbContext db) : Control
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
+        await transaction.CommitAsync(cancellationToken);
         var entries = new List<Entry>();
         foreach (var invoice in invoices)
         {

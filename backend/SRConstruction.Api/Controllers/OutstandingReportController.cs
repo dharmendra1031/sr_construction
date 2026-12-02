@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -22,6 +23,7 @@ public sealed class OutstandingReportController(ConstructionDbContext db) : Cont
             (type is not null && type is not ("All" or "Customer" or "Supplier")))
             return BadRequest("Invalid type or pagination.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var customers = db.Customers.AsNoTracking().AsQueryable();
         var suppliers = db.Suppliers.AsNoTracking().AsQueryable();
 
@@ -132,6 +134,7 @@ public sealed class OutstandingReportController(ConstructionDbContext db) : Cont
             }
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return Ok(new PagedResult<OutstandingReportResponse>(
             result, customerCount + supplierCount, page, pageSize));
     }

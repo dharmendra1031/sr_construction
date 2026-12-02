@@ -756,6 +756,7 @@ public sealed class SqlServerIntegrationTests
         await VerifyTransferConcurrency(client, customer.Id);
         await VerifyIssueVoucherConcurrency(client, customer.Id);
         await VerifyPurchaseStockConcurrency(client, site.Id, raceWarehouse.Id, supplier.Id);
+        await VerifySupplierReconciliation(client, site.Id, raceWarehouse.Id);
     }
 
     private static async Task VerifyIssueVoucherConcurrency(HttpClient client, int customerId)
@@ -859,6 +860,107 @@ public sealed class SqlServerIntegrationTests
             Assert.Equal(0m, company.ResolvedTransferLossValue);
         }
         await VerifyOpeningAndAdjustmentConcurrency(client, site.Id, warehouse.Id);
+    }
+
+    private static async Task VerifySupplierReconciliation(HttpClient client, int siteId, int warehouseId)
+    {
+        var supplier = await Create<SupplierResponse>(client, "/api/suppliers", new SupplierRequest
+        {
+            Code = "SQL-RECON-SUP", Name = "SQL reconciliation supplier", Phone = "9000000088", City = "Kanpur"
+        });
+        async Task<MaterialResponse> NewMaterial(string suffix) =>
+            await Create<MaterialResponse>(client, "/api/materials", new MaterialRequest
+            {
+                Code = "SQL-RECON-" + suffix, Name = "SQL reconciliation material " + suffix,
+                Category = "Civil", Unit = "Bag", StandardRate = 10, ReorderLevel = 0
+            });
+        var first = await NewMaterial("A");
+        var second = await NewMaterial("B");
+        var invoice = await Create<PurchaseInvoiceResponse>(client, "/api/purchase-invoices",
+            new PurchaseInvoiceDraftRequest
+            {
+                SiteId = siteId, SupplierId = supplier.Id, InvoiceNumber = "SQL-RECON-1",
+                InvoiceDate = new DateOnly(2026, 12, 2),
+                Lines = [new() { MaterialId = first.Id, Quantity = 10, UnitPrice = 10 },
+                    new() { MaterialId = second.Id, Quantity = 20, UnitPrice = 10 }]
+            });
+        var other = await Create<PurchaseInvoiceResponse>(client, "/api/purchase-invoices",
+            new PurchaseInvoiceDraftRequest
+            {
+                WarehouseId = warehouseId, SupplierId = supplier.Id, InvoiceNumber = "SQL-RECON-2",
+                InvoiceDate = new DateOnly(2026, 12, 2),
+                Lines = [new() { MaterialId = first.Id, Quantity = 5, UnitPrice = 10 }]
+            });
+        async Task Reconcile(decimal gross, decimal returned, decimal paid, decimal outstanding, int open)
+        {
+            var history = (await client.GetFromJsonAsync<PagedResult<PurchaseHistoryInvoiceResponse>>(
+                $"/api/purchase-history/invoices?supplierId={supplier.Id}&pageSize=100"))!;
+            Assert.Equal(gross, history.Items.Sum(x => x.GrossAmount));
+            Assert.Equal(returned, history.Items.Sum(x => x.ReturnedAmount));
+            Assert.Equal(gross - returned, history.Items.Sum(x => x.NetAmount));
+            var ledger = (await client.GetFromJsonAsync<PagedResult<SupplierLedgerEntryResponse>>(
+                $"/api/supplier-ledger?supplierId={supplier.Id}&pageSize=100"))!;
+            Assert.Equal(outstanding, ledger.Items.Sum(x => x.Credit - x.Debit));
+            if (ledger.Items.Count > 0) Assert.Equal(outstanding, ledger.Items.Last().Balance);
+            var supplierReport = (await client.GetFromJsonAsync<PagedResult<SupplierOutstandingResponse>>(
+                $"/api/supplier-outstanding?search={supplier.Code}"))!;
+            var row = Assert.Single(supplierReport.Items);
+            Assert.Equal(gross - returned, row.Invoiced);
+            Assert.Equal(paid, row.Paid);
+            Assert.Equal(outstanding, row.Outstanding);
+            var report = (await client.GetFromJsonAsync<PagedResult<OutstandingReportResponse>>(
+                $"/api/outstanding-report?type=Supplier&search={supplier.Code}"))!;
+            var item = Assert.Single(report.Items);
+            Assert.Equal(gross, item.Billed);
+            Assert.Equal(returned, item.Adjustments);
+            Assert.Equal(paid, item.Paid);
+            Assert.Equal(outstanding, item.Outstanding);
+            Assert.Equal(open, item.OpenDocuments);
+            var invoices = await Task.WhenAll(new[] { invoice.Id, other.Id }.Select(id =>
+                client.GetFromJsonAsync<PurchaseInvoiceResponse>($"/api/purchase-invoices/{id}")));
+            Assert.Equal(outstanding, invoices.Sum(x => x!.Outstanding ?? 0));
+        }
+        await Reconcile(0, 0, 0, 0, 0);
+        foreach (var id in new[] { invoice.Id, other.Id })
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsync($"/api/purchase-invoices/{id}/receive", null)).StatusCode);
+        await Reconcile(350, 0, 0, 350, 2);
+        var returned = await Create<PurchaseReturnVoucherResponse>(client, "/api/purchase-returns/vouchers",
+            new PurchaseReturnVoucherRequest
+            {
+                PurchaseInvoiceId = invoice.Id, RequestId = Guid.NewGuid(), Reason = "SQL reconciliation return",
+                Lines = invoice.Lines.Select(x => new PurchaseReturnLineRequest
+                {
+                    PurchaseInvoiceLineId = x.Id, Quantity = x.MaterialId == first.Id ? 2 : 3
+                }).ToList()
+            });
+        Assert.Equal(50m, returned.Amount);
+        await Reconcile(350, 50, 0, 300, 2);
+        var payment = await Create<PurchasePaymentVoucherResponse>(client, "/api/purchase-payments/vouchers",
+            new PurchasePaymentVoucherRequest
+            {
+                PaymentDate = new DateOnly(2026, 12, 2), Method = "Cash", Reference = "SQL-RECON-PAY",
+                Lines = [new() { PurchaseInvoiceId = invoice.Id, Amount = 100 },
+                    new() { PurchaseInvoiceId = other.Id, Amount = 20 }]
+            });
+        Assert.Equal(120m, payment.Amount);
+        await Reconcile(350, 50, 120, 180, 2);
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(
+            $"/api/supplier-payment-reversals/payment/{payment.Id}", new SupplierPaymentReversalRequest
+            { ReversalDate = new DateOnly(2026, 12, 2), Reason = "SQL reconciliation reversal" })).StatusCode);
+        await Reconcile(350, 50, 0, 300, 2);
+        foreach (var (materialId, siteQty, warehouseQty) in new[] { (first.Id, 8m, 5m), (second.Id, 17m, 0m) })
+        {
+            var site = await StockBalance(client, siteId, materialId);
+            Assert.Equal(siteQty, site.Quantity);
+            Assert.Equal(siteQty * 10, site.Value);
+            var company = (await client.GetFromJsonAsync<CompanyInventoryValueResponse>(
+                $"/api/stock/balances/company-value?materialId={materialId}"))!;
+            Assert.Equal(siteQty * 10, company.SiteStockValue);
+            Assert.Equal(warehouseQty * 10, company.WarehouseStockValue);
+            Assert.Equal((siteQty + warehouseQty) * 10, company.TotalInventoryValue);
+        }
+        foreach (var route in new[] { $"/api/supplier-ledger?supplierId={supplier.Id}&", "/api/supplier-outstanding?", "/api/purchase-payments?" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(route + "page=2147483647&pageSize=100")).StatusCode);
     }
 
     private static async Task VerifyPurchaseStockConcurrency(HttpClient client, int siteId, int warehouseId, int supplierId)

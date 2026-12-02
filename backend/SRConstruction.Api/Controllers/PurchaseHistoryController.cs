@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +29,7 @@ public sealed class PurchaseHistoryController(ConstructionDbContext db) : Contro
             (fromDate.HasValue && toDate.HasValue && fromDate > toDate))
             return BadRequest("Invalid history filter or pagination.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var query = Filter(supplierId, projectId, siteId, materialId, warehouseId, fromDate, toDate, search);
 
         var total = await query.CountAsync(cancellationToken);
@@ -44,6 +46,7 @@ public sealed class PurchaseHistoryController(ConstructionDbContext db) : Contro
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
 
+        await transaction.CommitAsync(cancellationToken);
         return Ok(new PagedResult<PurchaseHistoryResponse>(
             lines.Select(Map).ToList(), total, page, pageSize));
     }
@@ -60,6 +63,7 @@ public sealed class PurchaseHistoryController(ConstructionDbContext db) : Contro
             (warehouseId.HasValue && (siteId.HasValue || projectId.HasValue)) ||
             (fromDate.HasValue && toDate.HasValue && fromDate > toDate))
             return BadRequest("Invalid history filter or pagination.");
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var query = Filter(supplierId, projectId, siteId, materialId, warehouseId, fromDate, toDate, search);
         var invoices = query.Select(x => new { Id = x.PurchaseInvoiceId, x.PurchaseInvoice.InvoiceDate }).Distinct();
         var total = await invoices.CountAsync(cancellationToken);
@@ -72,6 +76,7 @@ public sealed class PurchaseHistoryController(ConstructionDbContext db) : Contro
             .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Site).ThenInclude(x => x!.Project)
             .Include(x => x.PurchaseInvoice).ThenInclude(x => x.Warehouse)
             .Include(x => x.Material).Include(x => x.Returns).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         var grouped = rows.ToLookup(x => x.PurchaseInvoiceId);
         return Ok(new PagedResult<PurchaseHistoryInvoiceResponse>(ids.Select(id =>
             new PurchaseHistoryInvoiceResponse(id, grouped[id].Select(Map).ToList())).ToList(), total, page, pageSize));
