@@ -33,3 +33,12 @@ test("bank reconciliation has sequenced UX and legacy UOM restriction help", () 
   assert.match(read("bank-reconciliation.js"), /4\. Record closing/);
   assert.match(read("material-masters.js"), /Base unit cannot be changed after stock has been posted/);
 });
+
+
+test("ledger toolbar escapes party names before inserting HTML", () => {
+  const source = read("app.js");
+  for (const party of ["Customer", "Supplier"]) {
+    assert.ok(source.includes('e(state.ledger' + party + 'Name)+" ·'), party);
+    assert.ok(!source.includes('state.ledger' + party + 'Name+" ·'), party);
+  }
+});
