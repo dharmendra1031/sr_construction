@@ -6,11 +6,10 @@ const vm=require("node:vm");
 
 const root=path.resolve(__dirname,"..");
 function client(fetchImpl, locationOverrides={}) {
-  const window={SR_API_CONTRACT:{routes:{
-    projects:"/api/projects",sites:"/api/sites",items:"/api/materials",suppliers:"/api/suppliers"
-  }}};
+  const window={};
   const location={protocol:"http:",hostname:"localhost",port:"5500",...locationOverrides};
   const context=vm.createContext({window,location,fetch:fetchImpl,URLSearchParams});
+  vm.runInContext(fs.readFileSync(path.join(root,"assets/api-contract.js"),"utf8"),context);
   vm.runInContext(fs.readFileSync(path.join(root,"assets/api-client.js"),"utf8"),context);
   return window.SR_API;
 }
@@ -171,4 +170,23 @@ test("existing financial dashboard cards use one summary request per balance",as
   assert.match(calls[1],/\/api\/money-accounts\/summary\?type=Bank$/);
   const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
   assert.match(app,/api\.financialSummary\(page,params\.type\)/);
+});
+
+test("RA issue fetches only its linked customer using the real API contract",async()=>{
+  const calls=[];
+  const api=client(async url=>{calls.push(url);return reply(200,{id:17,isActive:true});});
+  assert.equal((await api.getCustomer(17)).id,17);
+  assert.match(calls[0],/\/api\/customers\/17$/);
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  const issue=app.slice(app.indexOf("async function showRaIssueForm("),app.indexOf("async function showReturnSourcePicker("));
+  assert.match(issue,/api\.getCustomer\(bill\.projectCustomerId\)/);
+  assert.doesNotMatch(issue,/loadActiveOptions\("customers"\)/);
+});
+
+test("register debounce invalidates old results and cancels on navigation",()=>{
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  assert.match(app,/clearTimeout\(searchTimer\);requestVersion\+\+;state\.loading=true;table\(\)/);
+  assert.match(app,/if\(state\.page!==next\)\{\s*clearTimeout\(searchTimer\)/);
+  assert.match(app,/async function loadMaster\(\) \{\s*clearTimeout\(searchTimer\)/);
+  assert.match(app,/fetchEveryFilteredRow\("projects",\{\},\(\)=>state\.user===user,false\)/);
 });

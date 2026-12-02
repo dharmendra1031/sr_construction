@@ -287,6 +287,13 @@ async function run() {
       "Site form must not overflow horizontally at 390px");
     await page.locator('#recordDrawer [data-bs-dismiss="offcanvas"]').last().click();
     await page.locator("#recordDrawer").waitFor({state:"hidden"});
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.locator("#createButton").click();
+    await page.locator("#recordDrawer.show").waitFor();
+    assert.equal(await page.locator("#recordDrawer .drawer-body").evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,
+      "Site form must not overflow horizontally at 320px");
+    await page.locator('#recordDrawer [data-bs-dismiss="offcanvas"]').last().click();
+    await page.locator("#recordDrawer").waitFor({state:"hidden"});
     await page.setViewportSize({ width: 1366, height: 900 });
     await page.waitForFunction(() => !document.querySelector("#sidebar").inert);
 

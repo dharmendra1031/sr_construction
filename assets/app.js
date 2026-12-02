@@ -172,7 +172,10 @@ function list() {
   });
   document.getElementById("tableSearch")?.addEventListener("input",event=>{
     state.query=event.target.value;state.current=1;
-    clearTimeout(searchTimer);searchTimer=setTimeout(loadMaster,300);
+    // Invalidate the previous results immediately, not after the debounce.
+    clearTimeout(searchTimer);requestVersion++;state.loading=true;table();
+    const page=state.page,user=state.user;
+    searchTimer=setTimeout(()=>{if(state.page===page&&state.user===user)loadMaster();},300);
   });
   for(const [id,key] of [["historyFrom","historyFrom"],["historyTo","historyTo"]]){
     document.getElementById(id)?.addEventListener("change",event=>{
@@ -1222,6 +1225,7 @@ function render(reopenCurrentScreen = false) {
   }
   if(page!==next)history.replaceState(history.state,"","#"+next);
   if(state.page!==next){
+    clearTimeout(searchTimer);
     requestVersion++;
     state.page=next;state.query="";state.status="";state.current=1;state.historyFrom="";state.historyTo="";
     state.dayBookAccountId=next==="dayBook" ? (pendingDayBookAccount||"") : "";
@@ -1342,6 +1346,7 @@ function resetFormContext() {
     state[key]=null;
 }
 function showLogin(message="") {
+  clearTimeout(searchTimer);
   requestVersion++;
   closeRecordDrawer();
   modal.hide();
@@ -1362,14 +1367,9 @@ function showLogin(message="") {
 }
 
 async function refreshProjects() {
-  const projects=[];
-  let page=1,total=0;
-  do {
-    const response=await api.list("projects",{page,pageSize:100});
-    if(!Array.isArray(response?.items)||!Number.isInteger(response.total))
-      throw new Error("Invalid projects response.");
-    projects.push(...response.items);total=response.total;page++;
-  } while(projects.length<total);
+  const user=state.user;
+  const projects=await fetchEveryFilteredRow("projects",{},()=>state.user===user,false);
+  if(state.user!==user)return;
   state.projects=projects;
   if(state.project&&!projects.some(p=>p.id===Number(state.project)))state.project="";
   projectControl.innerHTML='<option value="">All projects</option>'+
@@ -1412,6 +1412,7 @@ function listParams(page, pageNumber=state.current, pageSize=20) {
 }
 
 async function loadMaster() {
+  clearTimeout(searchTimer);
   const page=state.page;
   if(!liveScreens.has(page)||!state.user)return;
   const version=++requestVersion;
@@ -2189,7 +2190,8 @@ async function showRaIssueForm(bill) {
   drawer.show();
   const formVersion=formRequestVersion;
   try {
-    const customers=(await loadActiveOptions("customers")).filter(x=>x.id===bill.projectCustomerId);
+    const customer=await api.getCustomer(bill.projectCustomerId);
+    const customers=customer?.id===bill.projectCustomerId&&customer.isActive?[customer]:[];
     if(state.page!=="sales" || state.issueRaId!==bill.id||formRequestVersion!==formVersion)return;
     fields.innerHTML=`<div class="col-12"><p class="fw-semibold mb-1">${e(bill.number)} · ${e(bill.project)}</p><p class="text-secondary small">Measured work: ${money.format(bill.amount)}</p></div><div class="col-12"><label class="form-label">Bill-to client (from project)</label><p class="fw-semibold">${customers.length?e(customers[0].code+" · "+customers[0].name):"Unavailable"}</p><input type="hidden" name="customerId" id="raIssueCustomer" value="${customers.length?customers[0].id:""}"></div><div class="col-12"><label><input class="form-check-input me-2" name="measurementVerified" type="checkbox" required>I verified the measured work and the customer. Issue this RA bill once.</label></div>`;
     if(!customers.length)
@@ -2891,7 +2893,12 @@ document.addEventListener("keydown",event=>{
   event.preventDefault();
   if(event.repeat || !validateRequiredText(field) || !field.reportValidity())return;
   if(index+1<fields.length)fields[index+1].focus();
-  else if(!submit.disabled)form.requestSubmit(submit);
+  else {
+    // Picker steps hide the final Save button; Enter advances only a valid selection.
+    const next=form.querySelector("#returnSourceNext, #transferSourceNext");
+    if(next && !next.disabled && next.getClientRects().length)next.click();
+    else if(!submit.disabled && submit.getClientRects().length)form.requestSubmit(submit);
+  }
 });
 document.addEventListener("keydown",event=>{
   const sidebar=document.getElementById("sidebar");
