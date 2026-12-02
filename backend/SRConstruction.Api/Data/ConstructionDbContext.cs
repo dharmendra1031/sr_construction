@@ -302,10 +302,18 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
 
         modelBuilder.Entity<PurchaseInvoice>(entity =>
         {
-            entity.ToTable("PurchaseInvoices", table => table.HasCheckConstraint("CK_PurchaseInvoices_Location", "([SiteId] IS NOT NULL AND [WarehouseId] IS NULL) OR ([SiteId] IS NULL AND [WarehouseId] IS NOT NULL)"));
+            entity.ToTable("PurchaseInvoices", table =>
+            {
+                table.HasCheckConstraint("CK_PurchaseInvoices_Location", "([SiteId] IS NOT NULL AND [WarehouseId] IS NULL) OR ([SiteId] IS NULL AND [WarehouseId] IS NOT NULL)");
+                table.HasCheckConstraint("CK_PurchaseInvoices_Cancellation", "[CancelledUtc] IS NULL AND [CancelledByUserId] IS NULL AND [CancellationReason] IS NULL OR [CancelledUtc] IS NOT NULL AND [CancelledByUserId] IS NOT NULL AND [CancellationReason] IS NOT NULL");
+            });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).ValueGeneratedOnAdd();
-            entity.HasIndex(x => new { x.SupplierId, x.InvoiceNumber }).IsUnique();
+            entity.HasIndex(x => new { x.SupplierId, x.InvoiceNumber }).IsUnique().HasFilter("[CancelledUtc] IS NULL");
+            entity.Property(x => x.CancellationReason).HasMaxLength(200);
+            entity.Property(x => x.CancelledUtc).HasColumnType("datetime2");
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.CancelledByUserId).OnDelete(DeleteBehavior.Restrict);
             entity.Property(x => x.InvoiceNumber).HasMaxLength(60).IsRequired();
             entity.Property(x => x.InvoiceDate).HasColumnType("date");
             entity.Property(x => x.Notes).HasMaxLength(500).IsRequired();

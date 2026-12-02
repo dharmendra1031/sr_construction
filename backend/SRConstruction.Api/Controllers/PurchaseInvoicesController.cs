@@ -28,11 +28,12 @@ public sealed class PurchaseInvoicesController(
         if (page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue ||
             supplierId is <= 0 || siteId is <= 0 || projectId is <= 0 || warehouseId is <= 0 ||
             (warehouseId.HasValue && (siteId.HasValue || projectId.HasValue)) ||
-            (status is not null && status is not ("Draft" or "Received")))
+            (status is not null && status is not ("Draft" or "Received" or "Cancelled")))
             return BadRequest("Invalid filter or pagination.");
 
         var query = db.PurchaseInvoices.AsNoTracking();
-        if (status == "Draft") query = query.Where(x => x.Receipt == null);
+        if (status == "Draft") query = query.Where(x => x.Receipt == null && x.CancelledUtc == null);
+        if (status == "Cancelled") query = query.Where(x => x.CancelledUtc != null);
         if (status == "Received") query = query.Where(x => x.Receipt != null);
         if (supplierId.HasValue)
             query = query.Where(x => x.SupplierId == supplierId.Value);
@@ -100,8 +101,8 @@ public sealed class PurchaseInvoicesController(
             existing = await WithDetails(db.PurchaseInvoices)
                 .FirstOrDefaultAsync(x => x.Id == invoiceId, cancellationToken);
             if (existing is null) return NotFound();
-            if (existing.Receipt is not null)
-                return Conflict("A received purchase invoice cannot be edited.");
+            if (existing.Receipt is not null || existing.CancelledUtc.HasValue)
+                return Conflict("Only an active purchase draft can be edited.");
             if (!MatchesDraftVersion(existing))
                 return Conflict("Purchase draft changed. Close and reopen the invoice before continuing.");
         }
@@ -144,7 +145,7 @@ public sealed class PurchaseInvoicesController(
         var number = request.InvoiceNumber.Trim().ToUpperInvariant();
         if (await db.PurchaseInvoices.AnyAsync(
                 x => x.SupplierId == request.SupplierId &&
-                     x.InvoiceNumber == number && x.Id != (id ?? 0), cancellationToken))
+                     x.InvoiceNumber == number && x.CancelledUtc == null && x.Id != (id ?? 0), cancellationToken))
             return Conflict("Supplier invoice number already exists.");
 
         var userId = StockPostingService.GetUserId(User);
@@ -200,6 +201,33 @@ public sealed class PurchaseInvoicesController(
     }
 
 
+    [Authorize(Roles = UserRoles.SupplierEditors)]
+    [HttpPost("{id:int}/cancel")]
+    public async Task<ActionResult<PurchaseInvoiceResponse>> Cancel(
+        int id, PurchaseDraftCancellationRequest request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Reason)) return BadRequest("Cancellation reason is required.");
+        var userId = StockPostingService.GetUserId(User);
+        if (userId is null) return Unauthorized();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await stock.LockInvoiceAsync(id, cancellationToken);
+        var invoice = await WithDetails(db.PurchaseInvoices)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (invoice is null) return NotFound();
+        if (invoice.Receipt is not null) return Conflict("A received purchase invoice cannot be cancelled.");
+        if (invoice.CancelledUtc.HasValue) return Conflict("This purchase draft has already been cancelled.");
+        if (!MatchesDraftVersion(invoice))
+            return Conflict("Purchase draft changed. Close and reopen the invoice before continuing.");
+
+        invoice.CancelledUtc = DateTime.UtcNow;
+        invoice.CancelledByUserId = userId.Value;
+        invoice.CancellationReason = request.Reason.Trim();
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return Ok(Map(invoice));
+    }
+
     [Authorize(Roles = UserRoles.StockEditors)]
     [HttpPost("{id:int}/receive")]
     public async Task<ActionResult<PurchaseReceiptResponse>> Receive(
@@ -217,6 +245,8 @@ public sealed class PurchaseInvoicesController(
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (invoice is null)
             return NotFound();
+        if (invoice.CancelledUtc.HasValue)
+            return Conflict("A cancelled purchase draft cannot be received.");
         if (invoice.Receipt is not null)
             return Conflict("This purchase invoice has already been received.");
         if (!MatchesDraftVersion(invoice))
@@ -324,13 +354,14 @@ public sealed class PurchaseInvoicesController(
             invoice.SiteId, invoice.Site?.Name, invoice.Site?.ProjectId,
             invoice.Site?.Project.Name, invoice.InvoiceNumber,
             invoice.InvoiceDate, invoice.Notes,
-            invoice.Receipt is null ? "Draft" : "Received",
+            invoice.CancelledUtc.HasValue ? "Cancelled" : invoice.Receipt is null ? "Draft" : "Received",
             lines.Sum(x => x.Amount), invoice.CreatedUtc, lines,
             invoice.Receipt is null ? null :
                 lines.Sum(x => x.Amount) - returnedAmount -
                     invoice.Payments.Where(x => x.Reversal == null).Sum(x => x.Amount) -
                     (invoice.Withholding?.Amount ?? 0m),
             returnedAmount, invoice.WarehouseId, invoice.Warehouse?.Name,
-            invoice.Receipt is null ? DraftVersion(invoice) : null);
+            invoice.Receipt is null && invoice.CancelledUtc is null ? DraftVersion(invoice) : null,
+            invoice.CancelledUtc, invoice.CancelledByUserId, invoice.CancellationReason);
     }
 }

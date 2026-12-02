@@ -194,7 +194,10 @@
       siteId: item.siteId,
       warehouseId: item.warehouseId,
       returnedAmount: item.returnedAmount ?? 0,
-      draftVersion: item.draftVersion ?? null
+      draftVersion: item.draftVersion ?? null,
+      cancelledUtc: item.cancelledUtc ?? null,
+      cancelledByUserId: item.cancelledByUserId ?? null,
+      cancellationReason: item.cancellationReason ?? null
     }),
     sales: item => ({
       id: item.id,

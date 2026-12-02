@@ -344,6 +344,34 @@ async function main() {
     assert.equal(received.status, "Received");
     assert.equal(received.outstanding, 1000);
 
+    // Cancel a separate unposted draft and retain its register history.
+    const cancelNumber="VOID-PUR-"+runId;
+    const cancelResponse=await post("/api/purchase-invoices",{
+      supplierId:supplier.id,siteId:site.id,invoiceNumber:cancelNumber,invoiceDate:date,
+      lines:[{materialId:material.id,quantity:5,unitPrice:100}]
+    });
+    assert.equal(cancelResponse.status(),201);
+    const cancelDraft=await cancelResponse.json();
+    await page.locator("#tableSearch").fill(cancelNumber);
+    await detail(page,cancelNumber);
+    await page.locator("#cancelPurchaseDraft").click();
+    await page.locator("#purchaseCancelReason").fill("Incorrect supplier document");
+    const cancellation=page.waitForResponse(response=>response.request().method()==="POST"&&new URL(response.url()).pathname===`/api/purchase-invoices/${cancelDraft.id}/cancel`);
+    await page.locator("#confirmPurchaseCancel").click();
+    assert.equal((await cancellation).status(),200);
+    await page.locator("#detailModal").waitFor({state:"hidden"});
+    const cancelled=await request(`/api/purchase-invoices/${cancelDraft.id}`);
+    assert.equal(cancelled.status,"Cancelled");
+    assert.equal(cancelled.outstanding,null);
+    assert.equal(cancelled.cancellationReason,"Incorrect supplier document");
+    await detail(page,cancelNumber);
+    assert.equal(await page.locator("#receiveInvoice").count(),0);
+    assert.equal(await page.locator("#editPurchaseDraft").count(),0);
+    assert.match(await page.locator("#purchaseCancellationHistory").innerText(),/Incorrect supplier document/);
+    await page.locator('#detailModal button[data-bs-dismiss="modal"]').first().click();
+    await page.locator("#detailModal").waitFor({state:"hidden"});
+    await page.locator("#tableSearch").fill("");
+
     // Purchase history drill-down searches the original supplier invoice register.
     await open(page, "purchaseHistory", "Purchase History");
     await page.locator("#tableSearch").fill(invoiceNumber);

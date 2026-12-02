@@ -132,7 +132,7 @@ function list() {
     : report
     ? `<span class="text-secondary small">${({materialTransfers:"Dispatch and receipt register · transit is not available stock",opening:"Posted opening vouchers · one opening per location and material",valuation:"Current stock after movements; weighted-average cost includes opening stock, purchases and returns",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",customerLedger:"Customer: "+state.ledgerCustomerName+" · bills less credits and collected receipts",supplierLedger:"Supplier: "+state.ledgerSupplierName+" · received purchases, returns and recorded payments",dayBook:"Recorded Cash/Bank movements only",purchasePayments:"Account pending = Cash/Bank balance not yet updated",moneyTransfers:"Transfers between your own accounts",customerReceipts:"Receipts and audited reversals · no bank refund is initiated",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
     : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="${state.page==="projects"?"Completed":"Inactive"}" ${["Inactive","Completed"].includes(state.status)?"selected":""}>${state.page==="projects"?"Completed":"Inactive"}</option>${state.page==="projects"?'<option value="Closed"'+(state.status==="Closed"?' selected':'')+'>Closed</option>':""}</select>`;
-  const transactionStatuses={materialTransfers:[["Pending","In transit / partial"],["Closed","Received / resolved"]],purchase:[["Draft","Awaiting materials"],["Received","Received"]],sales:[["Draft","Draft"],["Issued","Issued"]],purchasePayments:[["Unallocated","Account pending"],["Funded","Account updated"],["Reversed","Reversed"]]};
+  const transactionStatuses={materialTransfers:[["Pending","In transit / partial"],["Closed","Received / resolved"]],purchase:[["Draft","Awaiting materials"],["Received","Received"],["Cancelled","Cancelled"]],sales:[["Draft","Draft"],["Issued","Issued"]],purchasePayments:[["Unallocated","Account pending"],["Funded","Account updated"],["Reversed","Reversed"]]};
   const transactionStatus=transactionStatuses[state.page]
     ? '<label class="small text-secondary">Status <select class="form-select form-select-sm" id="statusFilter"><option value="">All statuses</option>'+transactionStatuses[state.page].map(([id,label])=>'<option value="'+id+'"'+(state.status===id?' selected':'')+'>'+label+'</option>').join("")+'</select></label>' : "";
   const outstandingFilter=state.page==="outstanding"
@@ -431,7 +431,7 @@ function details(r,s) {
           '<strong>'+money.format(value??0)+'</strong></div></div>').join("") +
       '</div>');
     document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
-      `<h3 class="h6 mt-4">Invoice lines</h3><div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Material</th><th>Quantity</th><th>Returned</th><th>Returnable</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${r.lines.map(line=>`<tr><td>${e(line.materialName)} (${e(line.unit)})</td><td>${number.format(line.quantity)}</td><td>${number.format(line.returnedQuantity||0)}</td><td>${number.format(line.returnableQuantity??line.quantity)}</td><td>${money.format(line.unitPrice)}</td><td>${money.format(line.amount)}</td></tr>`).join("")}</tbody></table></div><p class="text-secondary small">${r.status==="Draft"?"Draft — no material receipt or supplier payable posted.":"Received — stock and supplier payable updated. Returns: "+money.format(r.returnedAmount)} Funding of supplier payments is tracked separately.</p>`);
+      `<h3 class="h6 mt-4">Invoice lines</h3><div class="table-responsive"><table class="table table-sm small"><thead><tr><th>Material</th><th>Quantity</th><th>Returned</th><th>Returnable</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${r.lines.map(line=>`<tr><td>${e(line.materialName)} (${e(line.unit)})</td><td>${number.format(line.quantity)}</td><td>${number.format(line.returnedQuantity||0)}</td><td>${number.format(line.returnableQuantity??line.quantity)}</td><td>${money.format(line.unitPrice)}</td><td>${money.format(line.amount)}</td></tr>`).join("")}</tbody></table></div><p class="text-secondary small">${r.status==="Cancelled"?"Cancelled — no stock or supplier payable posted.":r.status==="Draft"?"Draft — no material receipt or supplier payable posted.":"Received — stock and supplier payable updated. Returns: "+money.format(r.returnedAmount)} Funding of supplier payments is tracked separately.</p>`);
   }
   if(state.page==="purchasePayments"){
     const stage=r.status==="Unallocated"
@@ -742,11 +742,42 @@ function details(r,s) {
     });
   }
   if(state.page==="purchase"){
+    if(r.status==="Cancelled"){
+      document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",
+        '<p class="small mt-3" id="purchaseCancellationHistory">Cancellation reason: '+e(r.cancellationReason)+' · '+e(r.cancelledUtc)+' · User #'+e(r.cancelledByUserId)+'</p>');
+    }
     if(r.status==="Draft" && canEdit("purchase")){
       footer.insertAdjacentHTML("beforeend",
         '<button type="button" class="btn btn-outline-primary master-action" id="editPurchaseDraft">Edit draft</button>');
       footer.querySelector("#editPurchaseDraft").addEventListener("click",()=>{
         afterDetailsClose(()=>showPurchaseDraftForm(r));
+      });
+      footer.insertAdjacentHTML("beforeend",
+        '<button type="button" class="btn btn-outline-danger master-action" id="cancelPurchaseDraft">Cancel draft</button>');
+      footer.querySelector("#cancelPurchaseDraft").addEventListener("click",()=>{
+        const body=document.getElementById("detailModalBody");
+        if(body.querySelector("#purchaseCancelPanel"))return;
+        const panel=document.createElement("section");
+        panel.id="purchaseCancelPanel";panel.className="border rounded p-3 mt-3";
+        panel.innerHTML='<label class="form-label" for="purchaseCancelReason">Cancellation reason</label><textarea id="purchaseCancelReason" class="form-control" maxlength="200" rows="2" required></textarea><p class="form-text">The draft is retained in history; no stock or payable is posted.</p><button type="button" class="btn btn-danger" id="confirmPurchaseCancel">Confirm cancellation</button><p class="small text-danger mt-2 mb-0" role="alert" id="purchaseCancelError"></p>';
+        body.append(panel);
+        const reason=panel.querySelector("#purchaseCancelReason"), button=panel.querySelector("#confirmPurchaseCancel");
+        reason.focus();
+        button.addEventListener("click",async()=>{
+          if(!reason.value.trim()){panel.querySelector("#purchaseCancelError").textContent="Enter a cancellation reason.";reason.focus();return;}
+          const actions=[...footer.querySelectorAll(".master-action")].filter(x=>!x.disabled);
+          actions.forEach(x=>x.disabled=true);button.disabled=true;reason.disabled=true;
+          try{
+            await api.cancelPurchase(r.id,reason.value.trim(),r.draftVersion);
+            if(panel.isConnected){modal.hide();toast("Purchase draft cancelled.");}
+            await refreshAfterSave("purchase");
+          }catch(error){
+            if(panel.isConnected)panel.querySelector("#purchaseCancelError").textContent=error.message;
+            else toast(error.message);
+          }finally{
+            actions.forEach(x=>x.disabled=false);button.disabled=false;reason.disabled=false;
+          }
+        });
       });
     }
     if(r.status==="Draft" && ["Admin","StoreKeeper"].includes(state.user?.role)){

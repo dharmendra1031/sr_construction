@@ -151,7 +151,7 @@ public sealed class SuppliersController(ConstructionDbContext db) : ControllerBa
             return NotFound();
 
         if (!request.IsActive && supplier.IsActive &&
-            await db.PurchaseInvoices.AnyAsync(x => x.SupplierId == id && x.Receipt == null, cancellationToken))
+            await db.PurchaseInvoices.AnyAsync(x => x.SupplierId == id && x.Receipt == null && x.CancelledUtc == null, cancellationToken))
             return Conflict("Receive pending purchase invoices before deactivating the supplier.");
 
         supplier.IsActive = request.IsActive;

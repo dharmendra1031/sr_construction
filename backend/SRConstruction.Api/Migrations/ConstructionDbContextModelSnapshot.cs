@@ -652,6 +652,9 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .UseIdentityColumn();
             entity.Property<int>("CreatedByUserId").HasColumnType("int");
             entity.Property<DateTime>("CreatedUtc").HasColumnType("datetime2");
+            entity.Property<DateTime?>("CancelledUtc").HasColumnType("datetime2");
+            entity.Property<int?>("CancelledByUserId").HasColumnType("int");
+            entity.Property<string>("CancellationReason").HasMaxLength(200).HasColumnType("nvarchar(200)");
             entity.Property<DateOnly>("InvoiceDate").HasColumnType("date");
             entity.Property<string>("InvoiceNumber").IsRequired().HasMaxLength(60)
                 .HasColumnType("nvarchar(60)");
@@ -664,8 +667,13 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.HasIndex("CreatedByUserId");
             entity.HasIndex("SiteId");
             entity.HasIndex("WarehouseId");
-            entity.HasIndex("SupplierId", "InvoiceNumber").IsUnique();
-            entity.ToTable("PurchaseInvoices", table => table.HasCheckConstraint("CK_PurchaseInvoices_Location", "([SiteId] IS NOT NULL AND [WarehouseId] IS NULL) OR ([SiteId] IS NULL AND [WarehouseId] IS NOT NULL)"));
+            entity.HasIndex("SupplierId", "InvoiceNumber").IsUnique().HasFilter("[CancelledUtc] IS NULL");
+            entity.HasIndex("CancelledByUserId");
+            entity.ToTable("PurchaseInvoices", table =>
+            {
+                table.HasCheckConstraint("CK_PurchaseInvoices_Location", "([SiteId] IS NOT NULL AND [WarehouseId] IS NULL) OR ([SiteId] IS NULL AND [WarehouseId] IS NOT NULL)");
+                table.HasCheckConstraint("CK_PurchaseInvoices_Cancellation", "[CancelledUtc] IS NULL AND [CancelledByUserId] IS NULL AND [CancellationReason] IS NULL OR [CancelledUtc] IS NOT NULL AND [CancelledByUserId] IS NOT NULL AND [CancellationReason] IS NOT NULL");
+            });
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.PurchasePayment", entity =>
@@ -1089,6 +1097,8 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("SRConstruction.Api.Entities.PurchaseInvoice", entity =>
         {
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
+                .WithMany().HasForeignKey("CancelledByUserId").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne("SRConstruction.Api.Entities.AppUser", null)
                 .WithMany().HasForeignKey("CreatedByUserId")
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();

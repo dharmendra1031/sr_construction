@@ -99,6 +99,51 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
     }
 
     [Fact]
+    public async Task CancelledDraftRetainsHistoryReleasesMastersAndAllowsCorrectedInvoice()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (supplierId, siteId, materials) = await CreateMasters(client);
+        var draft = NewInvoice(supplierId, siteId, materials);
+        var created = await client.PostAsJsonAsync("/api/purchase-invoices", draft);
+        created.EnsureSuccessStatusCode();
+        var invoice = (await created.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>())!;
+        var path = $"/api/purchase-invoices/{invoice.Id}";
+        var cancellation = new PurchaseDraftCancellationRequest { Reason = " Incorrect order " };
+        using var viewer = _factory.CreateAuthenticatedClient(UserRoles.Viewer);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync(path + "/cancel", cancellation)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path + "/cancel", new PurchaseDraftCancellationRequest { Reason = " " })).StatusCode);
+        var supplierStatus = $"/api/suppliers/{supplierId}/status";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PatchAsJsonAsync(supplierStatus, new StatusRequest { IsActive = false })).StatusCode);
+        var cancelled = await client.PostAsJsonAsync(path + "/cancel", cancellation);
+        Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
+        var saved = (await cancelled.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>())!;
+        Assert.Equal("Cancelled", saved.Status);
+        Assert.Equal(invoice.Id, saved.Id);
+        Assert.Equal(invoice.Amount, saved.Amount);
+        Assert.Equal("Incorrect order", saved.CancellationReason);
+        Assert.NotNull(saved.CancelledUtc);
+        Assert.NotNull(saved.CancelledByUserId);
+        Assert.Null(saved.Outstanding);
+        Assert.Null(saved.DraftVersion);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(path + "/receive", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(path, draft)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(path + "/cancel", cancellation)).StatusCode);
+        Assert.Empty((await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>($"/api/stock/balances?siteId={siteId}"))!.Items);
+        Assert.Empty((await client.GetFromJsonAsync<PagedResult<SupplierLedgerEntryResponse>>($"/api/supplier-ledger?supplierId={supplierId}"))!.Items);
+        Assert.Equal(0, (await client.GetFromJsonAsync<PagedResult<PurchaseInvoiceResponse>>($"/api/purchase-invoices?supplierId={supplierId}&status=Draft"))!.Total);
+        Assert.Equal(1, (await client.GetFromJsonAsync<PagedResult<PurchaseInvoiceResponse>>($"/api/purchase-invoices?supplierId={supplierId}&status=Cancelled"))!.Total);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PatchAsJsonAsync(supplierStatus, new StatusRequest { IsActive = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PatchAsJsonAsync(supplierStatus, new StatusRequest { IsActive = true })).StatusCode);
+        var recreated = await client.PostAsJsonAsync("/api/purchase-invoices", draft);
+        Assert.Equal(HttpStatusCode.Created, recreated.StatusCode);
+        var replacement = (await recreated.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>())!;
+        Assert.NotEqual(invoice.Id, replacement.Id);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/purchase-invoices", draft)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsync($"/api/purchase-invoices/{replacement.Id}/receive", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"/api/purchase-invoices/{replacement.Id}/cancel", cancellation)).StatusCode);
+    }
+
+    [Fact]
     public async Task SupplierWithPendingPurchaseDraftCannotDeactivateButPostedPayableRemainsValid()
     {
         using var client = _factory.CreateAuthenticatedClient();

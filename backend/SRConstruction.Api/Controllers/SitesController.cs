@@ -134,7 +134,7 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
             (await db.OpeningStockEntries.AnyAsync(
                 x => x.SiteId == id, cancellationToken) ||
              await db.PurchaseInvoices.AnyAsync(
-                x => x.SiteId == id, cancellationToken) ||
+                x => x.SiteId == id && x.CancelledUtc == null, cancellationToken) ||
              await db.StockMovements.AnyAsync(x => x.SiteId == id, cancellationToken) ||
              await db.MaterialTransfers.AnyAsync(x => x.FromSiteId == id || x.ToSiteId == id, cancellationToken)))
             return Conflict("Cannot change project after site purchase or stock activity.");
@@ -170,7 +170,7 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
             return Conflict("Site has remaining material stock or pending transfers. Resolve them before deactivating the site.");
 
         if (!request.IsActive && site.IsActive &&
-            await db.PurchaseInvoices.AnyAsync(x => x.SiteId == id && x.Receipt == null, cancellationToken))
+            await db.PurchaseInvoices.AnyAsync(x => x.SiteId == id && x.Receipt == null && x.CancelledUtc == null, cancellationToken))
             return Conflict("Receive pending purchase invoices before deactivating the site.");
 
         if (request.IsActive && !await db.Projects

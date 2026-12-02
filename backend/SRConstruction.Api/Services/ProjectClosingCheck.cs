@@ -36,7 +36,7 @@ internal static class ProjectClosingCheck
             .Include(x => x.Payments).ThenInclude(x => x.Reversal)
             .Include(x => x.Payments).ThenInclude(x => x.Allocation)
             .Include(x => x.Withholding).AsSplitQuery().ToListAsync(cancellationToken);
-        var pendingPurchases = invoices.Count(x => x.Receipt is null);
+        var pendingPurchases = invoices.Count(x => x.Receipt is null && x.CancelledUtc is null);
         var payables = invoices.Where(x => x.Receipt != null)
             .Select(FinancialOutstanding.Payable).ToArray();
         var unfunded = invoices.SelectMany(x => x.Payments)

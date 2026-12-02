@@ -204,6 +204,9 @@
     resolveMaterialTransferLoss(id, body) {
       return request(routes.materialTransfers + "/" + id + "/resolve-loss", { method: "POST", body });
     },
+    cancelPurchase(invoiceId, reason, draftVersion) {
+      return request(routes.purchase + "/" + invoiceId + "/cancel", { method: "POST", body: { reason }, draftVersion });
+    },
     receivePurchase(invoiceId, draftVersion) {
       return request(routes.purchase + "/" + invoiceId + "/receive", {
         method: "POST", draftVersion

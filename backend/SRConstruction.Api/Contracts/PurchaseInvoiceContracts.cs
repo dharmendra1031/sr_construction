@@ -49,7 +49,14 @@ public sealed record PurchaseInvoiceResponse(
     string Status, decimal Amount, DateTime CreatedUtc,
     IReadOnlyList<PurchaseInvoiceLineResponse> Lines, decimal? Outstanding,
     decimal ReturnedAmount, int? WarehouseId = null, string? WarehouseName = null,
-    string? DraftVersion = null);
+    string? DraftVersion = null, DateTime? CancelledUtc = null,
+    int? CancelledByUserId = null, string? CancellationReason = null);
+
+public sealed class PurchaseDraftCancellationRequest
+{
+    [Required, MaxLength(200)]
+    public string Reason { get; set; } = "";
+}
 
 public sealed record PurchaseReceiptResponse(
     int Id, int PurchaseInvoiceId, int? SiteId, string InvoiceNumber,

@@ -125,7 +125,7 @@ public sealed class MaterialsController(ConstructionDbContext db, StockPostingSe
             (await db.OpeningStockEntries.AnyAsync(
                 x => x.MaterialId == id, cancellationToken) ||
              await db.PurchaseInvoiceLines.AnyAsync(
-                x => x.MaterialId == id, cancellationToken) ||
+                x => x.MaterialId == id && x.PurchaseInvoice.CancelledUtc == null, cancellationToken) ||
              await db.StockMovements.AnyAsync(x => x.MaterialId == id, cancellationToken) ||
              await db.MaterialTransfers.AnyAsync(x => x.MaterialId == id, cancellationToken)))
             return Conflict("Cannot change material unit after purchase or stock activity, including pending drafts.");
@@ -166,7 +166,7 @@ public sealed class MaterialsController(ConstructionDbContext db, StockPostingSe
         if (!request.IsActive && material.IsActive)
         {
             if (await db.PurchaseInvoiceLines.AnyAsync(x => x.MaterialId == id &&
-                    x.PurchaseInvoice.Receipt == null, cancellationToken))
+                    x.PurchaseInvoice.Receipt == null && x.PurchaseInvoice.CancelledUtc == null, cancellationToken))
                 return Conflict("Material has pending purchase invoices. Resolve them before deactivating.");
             if (await db.MaterialTransfers.AnyAsync(x => x.MaterialId == id &&
                     x.RemainingQuantity > 0, cancellationToken))

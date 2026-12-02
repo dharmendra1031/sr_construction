@@ -11,6 +11,9 @@ public sealed class PurchaseInvoice
     public string Notes { get; set; } = "";
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
     public int CreatedByUserId { get; set; }
+    public DateTime? CancelledUtc { get; set; }
+    public int? CancelledByUserId { get; set; }
+    public string? CancellationReason { get; set; }
 
     public PurchaseReceipt? Receipt { get; set; }
     public SupplierTdsWithholding? Withholding { get; set; }
