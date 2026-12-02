@@ -403,6 +403,9 @@ async function main() {
     await page.locator("#stockAvailable").getByText("Available stock: 10 " + unit.code).waitFor();
     await page.locator('#recordForm [name="physicalQuantity"]').fill("8.125");
     await page.locator("#stockAvailable").getByText(/Difference: -1\.875/).waitFor();
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await page.locator("#recordDrawer .drawer-body").evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,"Stock adjustment form must fit mobile");
+    await page.setViewportSize({width:1366,height:900});
     await page.locator("#addAdjustmentLine").click();
     assert.equal(await page.locator(".adjustment-line").count(),2);
     await page.locator(".adjustment-material").last().selectOption(String(material.id));
@@ -421,6 +424,9 @@ async function main() {
     await page.locator("#stockAvailable").getByText("Available stock: 10 " + unit.code).waitFor();
     await page.locator('#recordForm [name="quantity"]').fill("2.125");
     await page.locator("#stockAvailable").getByText(/Remaining: 7\.875/).waitFor();
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await page.locator("#recordDrawer .drawer-body").evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,"Material issue form must fit mobile");
+    await page.setViewportSize({width:1366,height:900});
     await page.locator('#recordForm [name="quantity"]').fill("99");
     await page.locator("#stockAvailable").getByText(/Insufficient site stock/).waitFor();
     await page.locator("#addIssueLine").click();
@@ -556,6 +562,10 @@ async function main() {
     });
     const raLayout=await page.locator(".ra-grid").evaluate(grid=>({columns:getComputedStyle(grid).gridTemplateColumns.split(" ").length,overflow:grid.scrollWidth>grid.clientWidth+1}));
     assert.equal(raLayout.columns,6);assert.equal(raLayout.overflow,false);
+    await page.setViewportSize({width:390,height:844});
+    const raMobile=await page.locator(".ra-grid").evaluate(grid=>({columns:getComputedStyle(grid).gridTemplateColumns.split(" ").length,overflow:grid.scrollWidth>grid.clientWidth+1}));
+    assert.equal(raMobile.columns,3);assert.equal(raMobile.overflow,false);
+    await page.setViewportSize({width:1366,height:900});
     await page.locator(".ra-line-total").getByText(/1,500/).waitFor();
     const bill = await submit(page, "/api/ra-bills");
     assert.equal(bill.status, "Draft");

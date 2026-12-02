@@ -321,14 +321,21 @@ public sealed class StockMovementsController(
             }
         }
 
+        // All material locks are already held. Load the location, material masters
+        // and six stock event sources once for the complete voucher.
+        var materialIds = lines.Select(x => x.MaterialId).ToArray();
+        var site = await db.Sites.AsNoTracking().Include(x => x.Project)
+            .FirstOrDefaultAsync(x => x.Id == siteId, cancellationToken);
+        var materials = await db.Materials.AsNoTracking().Where(x => materialIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+        var balances = await stock.ReadBalancesAsync([siteId], materialIds, cancellationToken);
         var rows = new List<StockMovement>();
         var postedUtc = DateTime.UtcNow;
         foreach (var line in lines)
         {
-            var position = await stock.ReadBalanceForUpdateAsync(siteId, line.MaterialId, cancellationToken);
-            if (position is null)
+            if (site is null || !materials.TryGetValue(line.MaterialId, out var material) ||
+                !balances.TryGetValue((siteId, null, line.MaterialId), out var balance) || balance.SourceId is null)
                 return (Conflict($"No stock record for material {line.MaterialId} at this site."), null, false);
-            var (site, material, balance) = position.Value;
             if (!Active(site, material))
                 return (Conflict("Project, site and material must be active."), null, false);
             if (line.Quantity > balance.Quantity)
