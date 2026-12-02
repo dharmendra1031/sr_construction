@@ -149,6 +149,15 @@ public sealed class MaterialTransfersController(ConstructionDbContext db, StockP
         if (userId is null) return (Unauthorized(), null, false);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         await stock.LockAsync($"SRTransferRequest:{request.RequestId}", cancellationToken);
+        // Acquire stock locks before request lookups: SERIALIZABLE lookups retain
+        // key-range locks that otherwise can block a competing dispatch's insert.
+        var locations = new[] { (SiteId: request.FromSiteId, WarehouseId: request.FromWarehouseId),
+            (SiteId: request.ToSiteId, WarehouseId: request.ToWarehouseId) };
+        var materialIds = request.Lines.Select(x => x.MaterialId).OrderBy(x => x).ToArray();
+        // All posting operations acquire material locks in ascending material order.
+        foreach (var materialId in materialIds)
+            foreach (var location in locations.OrderBy(x => x.SiteId.HasValue ? 0 : 1).ThenBy(x => x.SiteId ?? x.WarehouseId))
+                await stock.LockLocationAsync(location.SiteId, location.WarehouseId, materialId, cancellationToken);
         var voucher = await db.MaterialTransferVouchers.AsNoTracking()
             .SingleOrDefaultAsync(x => x.RequestId == request.RequestId, cancellationToken);
         var existing = await Details(db.MaterialTransfers.AsNoTracking().Where(x =>
@@ -165,13 +174,6 @@ public sealed class MaterialTransfersController(ConstructionDbContext db, StockP
             return (null, existing, false);
         }
 
-        var locations = new[] { (SiteId: request.FromSiteId, WarehouseId: request.FromWarehouseId),
-            (SiteId: request.ToSiteId, WarehouseId: request.ToWarehouseId) };
-        var materialIds = request.Lines.Select(x => x.MaterialId).OrderBy(x => x).ToArray();
-        // All posting operations acquire material locks in ascending material order.
-        foreach (var materialId in materialIds)
-            foreach (var location in locations.OrderBy(x => x.SiteId.HasValue ? 0 : 1).ThenBy(x => x.SiteId ?? x.WarehouseId))
-                await stock.LockLocationAsync(location.SiteId, location.WarehouseId, materialId, cancellationToken);
         if (!await IsActive(request.FromSiteId, request.FromWarehouseId, cancellationToken) ||
             !await IsActive(request.ToSiteId, request.ToWarehouseId, cancellationToken))
             return (Conflict("Both stock locations must exist and be active."), null, false);
