@@ -53,6 +53,7 @@ jobs:
           - 1433:1433
     env:
       SR_SQL_TEST_CONNECTION: 'Server=localhost,1433;Database=SRConstructionCi;User Id=sa;Password=SRConstructionCiOnly#2026;Encrypt=True;TrustServerCertificate=True'
+      SR_SQL_TEST_BACKUP_RESTORE: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

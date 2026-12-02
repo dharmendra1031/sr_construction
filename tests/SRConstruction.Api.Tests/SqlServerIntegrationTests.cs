@@ -760,6 +760,143 @@ public sealed class SqlServerIntegrationTests
         await VerifyCustomerClosingReconciliation(client);
         await VerifySupplierClosingRace(client, customer.Id);
         await VerifyDashboardFinancialTotals(client);
+        await VerifyConcurrentStaffAdministration(client, factory);
+        if (Environment.GetEnvironmentVariable("SR_SQL_TEST_BACKUP_RESTORE") == "1")
+            await VerifyBackupRestore(client, connectionString);
+    }
+
+    private static async Task VerifyConcurrentStaffAdministration(HttpClient admin, WebApplicationFactory<Program> factory)
+    {
+        const string password = "StaffRaceTestOnly#42";
+        async Task<(HttpClient Client, UserResponse User)> NewAdmin(string suffix)
+        {
+            var email = $"staff-race-{suffix}@srconstruction.test";
+            var user = await Create<UserResponse>(admin, "/api/users", new CreateUserRequest
+            {
+                FullName = "Staff race administrator " + suffix, Email = email,
+                Password = password, Role = UserRoles.Admin
+            });
+            var client = factory.CreateClient();
+            var session = await CreateLogin(client, email, password);
+            client.DefaultRequestHeaders.Authorization = new("Bearer", session.AccessToken);
+            return (client, user);
+        }
+        var first = await NewAdmin("a");
+        var second = await NewAdmin("b");
+        using var firstClient = first.Client;
+        using var secondClient = second.Client;
+        var responses = await Task.WhenAll(
+            firstClient.PatchAsJsonAsync($"/api/users/{second.User.Id}/status", new StatusRequest { IsActive = false }),
+            secondClient.PatchAsJsonAsync($"/api/users/{first.User.Id}/status", new StatusRequest { IsActive = false }));
+        Assert.Single(responses, x => x.StatusCode == HttpStatusCode.NoContent);
+        Assert.Single(responses, x => x.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden);
+        var users = (await admin.GetFromJsonAsync<List<UserResponse>>("/api/users"))!;
+        Assert.Single(users, x => (x.Id == first.User.Id || x.Id == second.User.Id) && x.IsActive);
+        var sessions = await Task.WhenAll(firstClient.GetAsync("/api/auth/me"), secondClient.GetAsync("/api/auth/me"));
+        Assert.Single(sessions, x => x.StatusCode == HttpStatusCode.OK);
+        Assert.Single(sessions, x => x.StatusCode == HttpStatusCode.Unauthorized);
+    }
+
+    private static async Task<LoginResponse> CreateLogin(HttpClient client, string email, string password)
+    {
+        using var response = await client.PostAsJsonAsync("/api/auth/login",
+            new LoginRequest { Email = email, Password = password });
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<LoginResponse>())!;
+    }
+
+    private static async Task VerifyBackupRestore(HttpClient original, string connectionString)
+    {
+        // Opt-in is restricted to the disposable Linux CI service. Never target a live database.
+        var source = new SqlConnectionStringBuilder(connectionString);
+        Assert.Equal("SRConstructionCi", source.InitialCatalog);
+        Assert.Equal("localhost,1433", source.DataSource);
+        Assert.Equal("true", Environment.GetEnvironmentVariable("GITHUB_ACTIONS"));
+        var suffix = Guid.NewGuid().ToString("N");
+        var restoredName = "SRRestore_" + suffix;
+        var backupPath = "/var/opt/mssql/data/" + restoredName + ".bak";
+        var paths = new[]
+        {
+            "/api/outstanding-report/summary?type=Customer",
+            "/api/outstanding-report/summary?type=Supplier",
+            "/api/money-accounts/summary?type=Cash",
+            "/api/money-accounts/summary?type=Bank",
+            "/api/stock/balances/company-value",
+            "/api/purchase-invoices?page=1&pageSize=1",
+            "/api/ra-bills?page=1&pageSize=1"
+        };
+        async Task<System.Text.Json.Nodes.JsonNode?[]> Snapshot(HttpClient client)
+        {
+            var result = new List<System.Text.Json.Nodes.JsonNode?>();
+            foreach (var path in paths)
+            {
+                using var response = await client.GetAsync(path);
+                response.EnsureSuccessStatusCode();
+                result.Add(System.Text.Json.Nodes.JsonNode.Parse(await response.Content.ReadAsStringAsync()));
+            }
+            return result.ToArray();
+        }
+        var expected = await Snapshot(original);
+        string Literal(string value) => "N'" + value.Replace("'", "''") + "'";
+        string Identifier(string value) => "[" + value.Replace("]", "]]") + "]";
+        var master = new SqlConnectionStringBuilder(connectionString) { InitialCatalog = "master", Pooling = false };
+        await using var connection = new SqlConnection(master.ConnectionString);
+        await connection.OpenAsync();
+        async Task Execute(string sql)
+        {
+            await using var command = new SqlCommand(sql, connection) { CommandTimeout = 120 };
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var moves = new List<string>();
+        await using (var files = new SqlCommand(
+            "SELECT name, type FROM " + Identifier(source.InitialCatalog) + ".sys.database_files ORDER BY file_id", connection))
+        await using (var reader = await files.ExecuteReaderAsync())
+        {
+            while (await reader.ReadAsync())
+            {
+                var type = reader.GetByte(1);
+                Assert.True(type is 0 or 1);
+                var destination = "/var/opt/mssql/data/" + restoredName + "_" + moves.Count + (type == 1 ? ".ldf" : ".mdf");
+                moves.Add("MOVE " + Literal(reader.GetString(0)) + " TO " + Literal(destination));
+            }
+        }
+        Assert.NotEmpty(moves);
+        var restored = new SqlConnectionStringBuilder(connectionString) { InitialCatalog = restoredName, Pooling = false };
+        try
+        {
+            await Execute("BACKUP DATABASE " + Identifier(source.InitialCatalog) + " TO DISK = " +
+                Literal(backupPath) + " WITH COPY_ONLY, CHECKSUM");
+            await Execute("RESTORE VERIFYONLY FROM DISK = " + Literal(backupPath) + " WITH CHECKSUM");
+            await Execute("RESTORE DATABASE " + Identifier(restoredName) + " FROM DISK = " +
+                Literal(backupPath) + " WITH CHECKSUM, " + string.Join(", ", moves));
+            await Execute("DBCC CHECKDB (" + Literal(restoredName) + ") WITH NO_INFOMSGS");
+            using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment("Testing");
+                builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
+                    new Dictionary<string, string?>
+                    {
+                        ["Auth:SigningKey"] = "SRRestoreIsolatedTestSigningKeyOnly2026",
+                        ["ConnectionStrings:DefaultConnection"] = restored.ConnectionString
+                    }));
+                builder.ConfigureServices(services => services.Replace(ServiceDescriptor.Singleton<TimeProvider>(
+                    new FixedTimeProvider(new DateTimeOffset(2026, 11, 26, 11, 44, 59, TimeSpan.Zero)))));
+            });
+            using var client = factory.CreateClient();
+            var session = await CreateLogin(client, "sqladmin@srconstruction.test", "StrongSqlTestPassword#42");
+            client.DefaultRequestHeaders.Authorization = new("Bearer", session.AccessToken);
+            var actual = await Snapshot(client);
+            for (var i = 0; i < paths.Length; i++)
+                Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(expected[i], actual[i]), "Restore mismatch: " + paths[i]);
+        }
+        finally
+        {
+            await Execute("IF DB_ID(" + Literal(restoredName) + ") IS NOT NULL BEGIN ALTER DATABASE " +
+                Identifier(restoredName) + " SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE " +
+                Identifier(restoredName) + "; END");
+            // The isolated CI SQL container and its backup file are discarded after the job.
+        }
     }
 
     private static async Task VerifyIssueVoucherConcurrency(HttpClient client, int customerId)
