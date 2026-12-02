@@ -142,7 +142,9 @@ public sealed class PurchasePaymentsController(
         if (suppliers.Select(x => x.SupplierId).Distinct().Count() != 1)
             return (Conflict("All invoices must belong to the same supplier."), null);
         var supplierId = suppliers[0].SupplierId;
+        var projects = await ProjectFinancialLock.ReceivedPurchaseProjectIdsAsync(db, ids, cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await ProjectFinancialLock.LockProjectsAsync(stock, projects, cancellationToken);
         await stock.LockAsync($"SRSupplierPaymentReference:{supplierId}:{reference}", cancellationToken);
         foreach (var id in ids) await stock.LockInvoiceAsync(id, cancellationToken);
         var invoices = await db.PurchaseInvoices.Include(x => x.Receipt).Include(x => x.Lines).ThenInclude(x => x.Returns)

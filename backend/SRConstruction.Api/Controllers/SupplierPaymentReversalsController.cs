@@ -67,7 +67,9 @@ public sealed class SupplierPaymentReversalsController(
         var keys = await db.PurchasePayments.AsNoTracking().Where(x => x.Id == paymentId || x.VoucherId == paymentId)
             .Select(x => new { x.Id, x.PurchaseInvoiceId, AccountId = x.Allocation == null ? (int?)null : x.Allocation.MoneyAccountId }).ToListAsync(cancellationToken);
         var ids = keys.Select(x => x.Id).OrderBy(x => x).ToArray();
+        var projects = await ProjectFinancialLock.ReceivedPurchaseProjectIdsAsync(db, keys.Select(x => x.PurchaseInvoiceId), cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await ProjectFinancialLock.LockProjectsAsync(posting, projects, cancellationToken);
         foreach (var id in keys.Select(x => x.PurchaseInvoiceId).Distinct().OrderBy(x => x))
             await posting.LockInvoiceAsync(id, cancellationToken);
         foreach (var id in ids) await posting.LockAsync($"SRPayment:{id}", cancellationToken);

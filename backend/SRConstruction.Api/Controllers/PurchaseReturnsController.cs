@@ -145,7 +145,9 @@ public sealed class PurchaseReturnsController(
             .Where(x => x.PurchaseInvoiceId == invoiceId && lineIds.Contains(x.Id))
             .Select(x => new { x.Id, x.PurchaseInvoice.SiteId, x.PurchaseInvoice.WarehouseId, x.MaterialId })
             .ToListAsync(cancellationToken);
+        var projects = await ProjectFinancialLock.ReceivedPurchaseProjectIdsAsync(db, [invoiceId], cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await ProjectFinancialLock.LockProjectsAsync(stock, projects, cancellationToken);
         if (requestId.HasValue)
             await stock.LockAsync($"SRReturnRequest:{requestId}", cancellationToken);
         await stock.LockInvoiceAsync(invoiceId, cancellationToken);

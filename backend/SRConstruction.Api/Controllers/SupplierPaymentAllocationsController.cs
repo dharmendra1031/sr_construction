@@ -66,7 +66,9 @@ public sealed class SupplierPaymentAllocationsController(
         var keys = await db.PurchasePayments.AsNoTracking().Where(x => x.Id == request.PurchasePaymentId || x.VoucherId == request.PurchasePaymentId)
             .Select(x => new { x.Id, x.PurchaseInvoiceId }).ToListAsync(cancellationToken);
         var ids = keys.Select(x => x.Id).OrderBy(x => x).ToList();
+        var projects = await ProjectFinancialLock.ReceivedPurchaseProjectIdsAsync(db, keys.Select(x => x.PurchaseInvoiceId), cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await ProjectFinancialLock.LockProjectsAsync(posting, projects, cancellationToken);
         foreach (var id in keys.Select(x => x.PurchaseInvoiceId).Distinct().OrderBy(x => x))
             await posting.LockInvoiceAsync(id, cancellationToken);
         foreach (var id in ids) await posting.LockAsync($"SRPayment:{id}", cancellationToken);

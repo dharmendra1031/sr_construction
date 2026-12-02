@@ -72,8 +72,10 @@ public sealed class SupplierTdsWithholdingsController(
         var userId = StockPostingService.GetUserId(User);
         if (userId is null) return Unauthorized();
 
+        var projects = await ProjectFinancialLock.ReceivedPurchaseProjectIdsAsync(db, [request.PurchaseInvoiceId], cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(
             IsolationLevel.Serializable, cancellationToken);
+        await ProjectFinancialLock.LockProjectsAsync(posting, projects, cancellationToken);
         await posting.LockInvoiceAsync(request.PurchaseInvoiceId, cancellationToken);
         await posting.LockAsync($"SRTax:Purchase:{request.PurchaseInvoiceId}",
             cancellationToken);

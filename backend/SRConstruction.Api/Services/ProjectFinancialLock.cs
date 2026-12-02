@@ -18,6 +18,17 @@ internal static class ProjectFinancialLock
             .Select(x => x.ProjectId).Distinct().ToArrayAsync(cancellationToken);
     }
 
+    // Received invoices cannot be moved, and their sites cannot be reassigned.
+    // Warehouse invoices have no project liability.
+    public static Task<int[]> ReceivedPurchaseProjectIdsAsync(ConstructionDbContext db,
+        IEnumerable<int> invoiceIds, CancellationToken cancellationToken)
+    {
+        var ids = invoiceIds.Distinct().ToArray();
+        return db.PurchaseInvoices.AsNoTracking().Where(x => ids.Contains(x.Id) &&
+            x.Receipt != null && x.Site != null)
+            .Select(x => x.Site!.ProjectId).Distinct().ToArrayAsync(cancellationToken);
+    }
+
     public static async Task LockProjectsAsync(StockPostingService posting,
         IEnumerable<int> projectIds, CancellationToken cancellationToken)
     {
