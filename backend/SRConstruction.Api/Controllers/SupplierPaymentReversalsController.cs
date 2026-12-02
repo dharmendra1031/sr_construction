@@ -22,7 +22,7 @@ public sealed class SupplierPaymentReversalsController(
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (purchasePaymentId is <= 0 || page < 1 || pageSize is < 1 or > 100)
+        if (purchasePaymentId is <= 0 || page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue)
             return BadRequest("Invalid reversal filters.");
 
         var query = db.SupplierPaymentReversals.AsNoTracking();
@@ -65,12 +65,14 @@ public sealed class SupplierPaymentReversalsController(
         if (original is null) return NotFound();
         if (original.VoucherId.HasValue) return Conflict("Reverse the complete payment voucher from its register.");
         var keys = await db.PurchasePayments.AsNoTracking().Where(x => x.Id == paymentId || x.VoucherId == paymentId)
-            .Select(x => new { x.Id, x.PurchaseInvoiceId }).ToListAsync(cancellationToken);
+            .Select(x => new { x.Id, x.PurchaseInvoiceId, AccountId = x.Allocation == null ? (int?)null : x.Allocation.MoneyAccountId }).ToListAsync(cancellationToken);
         var ids = keys.Select(x => x.Id).OrderBy(x => x).ToArray();
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         foreach (var id in keys.Select(x => x.PurchaseInvoiceId).Distinct().OrderBy(x => x))
             await posting.LockInvoiceAsync(id, cancellationToken);
         foreach (var id in ids) await posting.LockAsync($"SRPayment:{id}", cancellationToken);
+        var accounts = keys.Where(x => x.AccountId.HasValue).Select(x => x.AccountId!.Value).Distinct().OrderBy(x => x).ToArray();
+        foreach (var id in accounts) await posting.LockAsync($"SRMoney:{id}", cancellationToken);
         var payments = await db.PurchasePayments.Include(x => x.Reversal).Include(x => x.Allocation)
             .Where(x => ids.Contains(x.Id)).OrderBy(x => x.Id).ToListAsync(cancellationToken);
         if (payments.Count != ids.Length || payments.Count == 0) return NotFound();
@@ -78,10 +80,10 @@ public sealed class SupplierPaymentReversalsController(
             return Conflict(ProjectFinancialLock.Message);
         if (payments.Any(x => x.Reversal != null)) return Conflict("Supplier payment is already reversed.");
         if (payments.Any(x => request.ReversalDate < x.PaymentDate)) return Conflict("Reversal date cannot precede the payment date.");
-        var accounts = payments.Where(x => x.Allocation != null).Select(x => x.Allocation!.MoneyAccountId).Distinct().OrderBy(x => x).ToArray();
+        if (payments.Any(x => x.Allocation?.MoneyAccountId != keys.Single(k => k.Id == x.Id).AccountId))
+            return Conflict("Payment funding changed. Reload the voucher before reversing.");
         if (accounts.Length > 0 && !request.FundsRestoredConfirmed)
             return Conflict("Confirm that funds were restored or funding was recorded in error.");
-        foreach (var id in accounts) await posting.LockAsync($"SRMoney:{id}", cancellationToken);
         var now = DateTime.UtcNow;
         var reversals = payments.Select(payment => new SupplierPaymentReversal
         {

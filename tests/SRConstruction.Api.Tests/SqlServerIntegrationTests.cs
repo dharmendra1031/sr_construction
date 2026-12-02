@@ -1034,19 +1034,64 @@ public sealed class SqlServerIntegrationTests
             });
         Assert.Equal(50m, returned.Amount);
         await Reconcile(350, 50, 0, 300, 2);
+        var bank = await Create<MoneyAccountResponse>(client, "/api/money-accounts", new MoneyAccountRequest
+        {
+            Code = "SQL-RECON-BANK", Name = "Reconciliation bank", Type = MoneyAccountType.Bank,
+            BankName = "Test Bank", AccountLast4 = "5678", OpeningDate = new DateOnly(2026, 12, 2), OpeningBalance = 200
+        });
         var payment = await Create<PurchasePaymentVoucherResponse>(client, "/api/purchase-payments/vouchers",
             new PurchasePaymentVoucherRequest
             {
-                PaymentDate = new DateOnly(2026, 12, 2), Method = "Cash", Reference = "SQL-RECON-PAY",
+                PaymentDate = new DateOnly(2026, 12, 2), Method = "BankTransfer", Reference = "SQL-RECON-PAY",
                 Lines = [new() { PurchaseInvoiceId = invoice.Id, Amount = 100 },
                     new() { PurchaseInvoiceId = other.Id, Amount = 20 }]
             });
         Assert.Equal(120m, payment.Amount);
         await Reconcile(350, 50, 120, 180, 2);
+        var funding = new SupplierPaymentAllocationRequest { PurchasePaymentId = payment.Id, MoneyAccountId = bank.Id };
+        var funded = await Task.WhenAll(client.PostAsJsonAsync("/api/supplier-payment-allocations", funding),
+            client.PostAsJsonAsync("/api/supplier-payment-allocations", funding));
+        Assert.Single(funded, x => x.StatusCode == HttpStatusCode.Created);
+        Assert.Single(funded, x => x.StatusCode == HttpStatusCode.Conflict);
+        async Task CheckBank(decimal expected, decimal debit, decimal credit)
+        {
+            var account = (await client.GetFromJsonAsync<MoneyAccountResponse>($"/api/money-accounts/{bank.Id}"))!;
+            Assert.Equal(expected, account.Balance);
+            var day = (await client.GetFromJsonAsync<PagedResult<DayBookEntryResponse>>($"/api/day-book?moneyAccountId={bank.Id}"))!;
+            Assert.Equal(debit, day.Items.Sum(x => x.Debit));
+            Assert.Equal(credit, day.Items.Sum(x => x.Credit));
+            var summary = (await client.GetFromJsonAsync<BankReconciliationSummaryResponse>(
+                $"/api/bank-reconciliation/summary?bankAccountId={bank.Id}"))!;
+            Assert.Equal(expected, summary.BookBalance);
+        }
+        await CheckBank(80, 0, 120);
+        async Task MatchStatement(string reference, string direction, string kind)
+        {
+            var entry = await Create<BankStatementEntryResponse>(client, "/api/bank-statement-entries", new BankStatementEntryRequest
+            {
+                BankAccountId = bank.Id, TransactionDate = new DateOnly(2026, 12, 2),
+                Reference = reference, Direction = direction, Amount = 120
+            });
+            var candidates = (await client.GetFromJsonAsync<List<BankBookCandidateResponse>>(
+                $"/api/bank-statement-entries/{entry.Id}/candidates"))!;
+            var source = Assert.Single(candidates, x => x.SourceKind == kind);
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/bank-statement-entries/{entry.Id}/match",
+                new BankStatementMatchRequest { SourceKind = kind, SourceId = source.SourceId })).StatusCode);
+        }
+        await MatchStatement("SQL-RECON-OUT", "Out", "SupplierPayment");
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(
             $"/api/supplier-payment-reversals/payment/{payment.Id}", new SupplierPaymentReversalRequest
-            { ReversalDate = new DateOnly(2026, 12, 2), Reason = "SQL reconciliation reversal" })).StatusCode);
+            { ReversalDate = new DateOnly(2026, 12, 2), Reason = "SQL reconciliation reversal", FundsRestoredConfirmed = true })).StatusCode);
         await Reconcile(350, 50, 0, 300, 2);
+        await CheckBank(200, 120, 120);
+        await MatchStatement("SQL-RECON-IN", "In", "SupplierPaymentReversal");
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/bank-reconciliation/closings",
+            new BankStatementClosingRequest { BankAccountId = bank.Id, ClosingDate = new DateOnly(2026, 12, 2), ClosingBalance = 200 })).StatusCode);
+        var reconciled = (await client.GetFromJsonAsync<BankReconciliationSummaryResponse>(
+            $"/api/bank-reconciliation/summary?bankAccountId={bank.Id}"))!;
+        Assert.True(reconciled.IsReconciled);
+        Assert.Equal(0m, reconciled.Difference);
+        Assert.Equal(2, reconciled.MatchedEntries);
         foreach (var (materialId, siteQty, warehouseQty) in new[] { (first.Id, 8m, 5m), (second.Id, 17m, 0m) })
         {
             var site = await StockBalance(client, siteId, materialId);

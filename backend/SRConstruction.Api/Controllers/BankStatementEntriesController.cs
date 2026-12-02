@@ -22,7 +22,7 @@ public sealed class BankStatementEntriesController(
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (bankAccountId <= 0 || page < 1 || pageSize is < 1 or > 100)
+        if (bankAccountId <= 0 || page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue)
             return BadRequest("A bank account and valid pagination are required.");
 
         if (!await IsBankAsync(bankAccountId, cancellationToken))
@@ -60,6 +60,8 @@ public sealed class BankStatementEntriesController(
             request.Amount != decimal.Round(request.Amount, 2))
             return BadRequest("Date, statement reference and two-decimal amount are required.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await posting.LockAsync($"SRMoney:{request.BankAccountId}", cancellationToken);
         var account = await db.MoneyAccounts.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == request.BankAccountId, cancellationToken);
         if (account is null || account.Type != MoneyAccountType.Bank)
@@ -85,6 +87,7 @@ public sealed class BankStatementEntriesController(
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException ex) when (
             ex.InnerException is SqlException { Number: 2601 or 2627 } ||
@@ -173,7 +176,7 @@ public sealed class BankStatementEntriesController(
         int id, [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (page < 1 || pageSize is < 1 or > 100)
+        if (page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue)
             return BadRequest("Invalid audit pagination.");
         if (!await db.BankStatementEntries.AnyAsync(x => x.Id == id, cancellationToken))
             return NotFound();

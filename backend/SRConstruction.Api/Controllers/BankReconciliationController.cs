@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -13,7 +14,7 @@ namespace SRConstruction.Api.Controllers;
 [Authorize]
 [Route("api/bank-reconciliation")]
 public sealed class BankReconciliationController(
-    ConstructionDbContext db) : ControllerBase
+    ConstructionDbContext db, StockPostingService posting) : ControllerBase
 {
     [HttpGet("summary")]
     public async Task<ActionResult<BankReconciliationSummaryResponse>> Summary(
@@ -23,6 +24,8 @@ public sealed class BankReconciliationController(
         if (bankAccountId <= 0)
             return BadRequest("Bank account is required.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await posting.LockAsync($"SRMoney:{bankAccountId}", cancellationToken);
         var account = await db.MoneyAccounts.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == bankAccountId &&
                 x.Type == MoneyAccountType.Bank, cancellationToken);
@@ -51,6 +54,7 @@ public sealed class BankReconciliationController(
         var unmatchedStatement = statements.Count(x => x.MatchedSourceId is null);
         var unmatchedBook = book.Count(x => !matched.Contains((x.Kind, x.SourceId)));
 
+        await transaction.CommitAsync(cancellationToken);
         return Ok(new BankReconciliationSummaryResponse(
             bankAccountId, through, closing?.ClosingBalance,
             bookBalance, difference,
@@ -68,6 +72,8 @@ public sealed class BankReconciliationController(
             request.ClosingBalance != decimal.Round(request.ClosingBalance, 2))
             return BadRequest("Valid date and two-decimal closing balance are required.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await posting.LockAsync($"SRMoney:{request.BankAccountId}", cancellationToken);
         var account = await db.MoneyAccounts.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == request.BankAccountId &&
                 x.Type == MoneyAccountType.Bank, cancellationToken);
@@ -89,6 +95,7 @@ public sealed class BankReconciliationController(
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException ex) when (
             ex.InnerException is SqlException { Number: 2601 or 2627 } ||

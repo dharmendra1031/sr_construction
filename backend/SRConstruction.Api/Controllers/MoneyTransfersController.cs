@@ -22,7 +22,7 @@ public sealed class MoneyTransfersController(
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (accountId is <= 0 || page < 1 || pageSize is < 1 or > 100)
+        if (accountId is <= 0 || page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue)
             return BadRequest("Invalid account filter or pagination.");
 
         var query = db.MoneyTransfers.AsNoTracking();
@@ -65,6 +65,9 @@ public sealed class MoneyTransfersController(
         await using var transaction = await db.Database.BeginTransactionAsync(
             IsolationLevel.Serializable, cancellationToken);
 
+        var reference = request.Reference.Trim().ToUpperInvariant();
+        await posting.LockAsync($"SRMoneyTransferReference:{reference}", cancellationToken);
+
         // Deterministic lock order avoids deadlocks when funds move both ways.
         var first = Math.Min(request.FromAccountId, request.ToAccountId);
         var second = Math.Max(request.FromAccountId, request.ToAccountId);
@@ -90,7 +93,6 @@ public sealed class MoneyTransfersController(
         if (request.Amount > balances[from.Id])
             return Conflict("Insufficient account balance.");
 
-        var reference = request.Reference.Trim().ToUpperInvariant();
         if (await db.MoneyTransfers.AnyAsync(
                 x => x.Reference == reference, cancellationToken))
             return Conflict("Transfer reference already exists.");

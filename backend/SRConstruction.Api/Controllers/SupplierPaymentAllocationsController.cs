@@ -23,7 +23,7 @@ public sealed class SupplierPaymentAllocationsController(
         CancellationToken cancellationToken = default)
     {
         if (purchasePaymentId is <= 0 || moneyAccountId is <= 0 ||
-            page < 1 || pageSize is < 1 or > 100)
+            page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue)
             return BadRequest("Invalid allocation filters.");
 
         var query = db.SupplierPaymentAllocations.AsNoTracking();
@@ -63,9 +63,12 @@ public sealed class SupplierPaymentAllocationsController(
             .Select(x => new { x.VoucherId }).FirstOrDefaultAsync(cancellationToken);
         if (original is null) return BadRequest("Purchase payment does not exist.");
         if (original.VoucherId.HasValue) return Conflict("Fund the complete payment voucher from its register.");
-        var ids = await db.PurchasePayments.AsNoTracking().Where(x => x.Id == request.PurchasePaymentId || x.VoucherId == request.PurchasePaymentId)
-            .Select(x => x.Id).OrderBy(x => x).ToListAsync(cancellationToken);
+        var keys = await db.PurchasePayments.AsNoTracking().Where(x => x.Id == request.PurchasePaymentId || x.VoucherId == request.PurchasePaymentId)
+            .Select(x => new { x.Id, x.PurchaseInvoiceId }).ToListAsync(cancellationToken);
+        var ids = keys.Select(x => x.Id).OrderBy(x => x).ToList();
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        foreach (var id in keys.Select(x => x.PurchaseInvoiceId).Distinct().OrderBy(x => x))
+            await posting.LockInvoiceAsync(id, cancellationToken);
         foreach (var id in ids) await posting.LockAsync($"SRPayment:{id}", cancellationToken);
         await posting.LockAsync($"SRMoney:{request.MoneyAccountId}", cancellationToken);
         var payments = await db.PurchasePayments.Include(x => x.Allocation).Include(x => x.Reversal)

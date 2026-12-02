@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -18,10 +19,11 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (moneyAccountId is <= 0 || page < 1 || pageSize is < 1 or > 100 ||
+        if (moneyAccountId is <= 0 || page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue ||
             (fromDate.HasValue && toDate.HasValue && fromDate > toDate))
             return BadRequest("Invalid day-book filters.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var transfersQuery = db.MoneyTransfers.AsNoTracking().AsQueryable();
         var receiptsQuery = db.CustomerReceipts.AsNoTracking().AsQueryable();
         var reversalsQuery = db.CustomerReceiptReversals.AsNoTracking().AsQueryable();
@@ -87,6 +89,7 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
                 .ThenInclude(x => x.Supplier)
             .ToListAsync(cancellationToken);
 
+        await transaction.CommitAsync(cancellationToken);
         var rows = new List<DayBookEntryResponse>();
         foreach (var transfer in transfers)
         {

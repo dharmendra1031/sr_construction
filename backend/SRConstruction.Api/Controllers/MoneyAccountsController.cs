@@ -22,10 +22,11 @@ public sealed class MoneyAccountsController(
         [FromQuery] bool? active, [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
     {
-        if (page < 1 || pageSize is < 1 or > 100 ||
+        if (page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue ||
             (type.HasValue && !Enum.IsDefined(type.Value)))
             return BadRequest("Invalid filters or pagination.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var query = db.MoneyAccounts.AsNoTracking();
         if (type.HasValue)
             query = query.Where(x => x.Type == type.Value);
@@ -45,6 +46,7 @@ public sealed class MoneyAccountsController(
             .ToListAsync(cancellationToken);
         var balances = await MoneyAccountBalance.ReadAsync(
             db, accounts, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return Ok(new PagedResult<MoneyAccountResponse>(
             accounts.Select(x => Map(x, balances[x.Id])).ToList(),
             total, page, pageSize));
@@ -54,12 +56,15 @@ public sealed class MoneyAccountsController(
     public async Task<ActionResult<MoneyAccountResponse>> Get(
         int id, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await posting.LockAsync($"SRMoney:{id}", cancellationToken);
         var account = await db.MoneyAccounts.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (account is null)
             return NotFound();
         var balances = await MoneyAccountBalance.ReadAsync(
             db, [account], cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return Ok(Map(account, balances[id]));
     }
 
