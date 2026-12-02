@@ -19,18 +19,19 @@
     return rows;
   }
 
-  function options(rows, placeholder, selected = null) {
+  function options(rows, placeholder, selected = null, label = row => row.code + " · " + row.name) {
     return '<option value="">' + escape(placeholder) + '</option>' +
       rows.map(row => '<option value="' + row.id + '"' +
         (Number(selected) === row.id ? " selected" : "") + '>' +
-        escape(row.code + " · " + row.name) + '</option>').join("");
+        escape(label(row)) + '</option>').join("");
   }
   async function mount(container, user, screen) {
     const currentType = screen.catalogType;
     const writable = ["Admin", "ProjectManager"].includes(user?.role);
     const endpoint = currentType === "Unit" ? "units" : "classifications";
     const detailLabel = { Unit: "Symbol / type", Subgroup: "Group", Category: "Subgroup" }[currentType];
-    let search = "", groupFilter = "", classes = [], units = [], saving = false;
+    let search = "", groupFilter = "", classes = [], units = [], saving = false, editorDirty = false;
+    const filterLevel = currentType === "Subgroup" ? "Group" : currentType === "Category" ? "Subgroup" : null;
 
     container.innerHTML =
       '<div class="page-head"><div><div class="section-eyebrow">Inventory</div>' +
@@ -49,6 +50,13 @@
     }
 
     function find(id) { return classes.find(row => row.id === Number(id)); }
+    function parentLabel(row) {
+      const group = row.level === "Subgroup" ? find(row.parentId) : null;
+      return (group ? group.name + " / " : "") + row.code + " · " + row.name;
+    }
+    function discardEditor() {
+      return !editorDirty || root.confirm("Discard unsaved material master changes?");
+    }
 
     function status(message, isError = false) {
       const node = panel?.querySelector("#catalogNotice");
@@ -65,7 +73,7 @@
       if (!target) return;
       const q = search.trim().toLowerCase();
       const rows = currentRows().filter(row => (!groupFilter || row.parentId === Number(groupFilter)) && (!q ||
-        [row.code, row.name, row.symbol, find(row.parentId)?.name]
+        [row.code, row.name, row.symbol, find(row.parentId)?.name, find(find(row.parentId)?.parentId)?.name]
           .some(value => String(value ?? "").toLowerCase().includes(q))));
       target.innerHTML =
         '<div class="table-responsive" tabindex="0" role="region" aria-label="' + escape(screen.title) + ' table"><table class="table table-sm align-middle mb-0">' +
@@ -74,7 +82,7 @@
         '</tr></thead><tbody>' + (rows.length ? rows.map(row =>
           '<tr><td>' + escape(row.code) + '</td><td>' + escape(row.name) +
           '</td>' + (detailLabel ? '<td>' + escape(currentType === "Unit" ?
-            row.symbol + " · " + row.unitType : (find(row.parentId)?.name || "—")) +
+            row.symbol + " · " + row.unitType : (find(row.parentId) ? parentLabel(find(row.parentId)) : "—")) +
           '</td>' : '') + '<td><span class="status ' + (row.isActive ? 'active">Active' : 'inactive">Inactive') + '</span></td>' +
           (writable ? '<td class="text-nowrap"><button type="button" class="btn btn-sm btn-outline-primary me-1" data-catalog-edit="' +
             row.id + '">Edit</button><button type="button" class="btn btn-sm btn-outline-secondary" data-catalog-status="' +
@@ -88,10 +96,10 @@
     function render() {
       if (!panel.isConnected) return;
       container.querySelector("#catalogAdd")?.removeAttribute("disabled");
-      const groupControl = currentType === "Subgroup" ?
-        '<div class="col-sm-5"><label class="form-label" for="catalogGroupFilter">Group</label>' +
+      const groupControl = filterLevel ?
+        '<div class="col-sm-5"><label class="form-label" for="catalogGroupFilter">' + filterLevel + '</label>' +
         '<select class="form-select form-select-sm" id="catalogGroupFilter">' +
-        options(classes.filter(row => row.level === "Group"), "All groups", groupFilter) +
+        options(classes.filter(row => row.level === filterLevel), "All " + filterLevel.toLowerCase() + "s", groupFilter, parentLabel) +
         '</select></div>' : "";
       panel.innerHTML =
         '<div class="row g-2 mb-3"><div class="col-sm-5">' +
@@ -112,7 +120,8 @@
     }
 
     function editor(id = null) {
-      if (!writable || saving) return;
+      if (!writable || saving || !discardEditor()) return;
+      editorDirty = false;
       const row = currentRows().find(x => x.id === Number(id)) || null;
       const target = panel.querySelector("#catalogEditor");
       const parentLevel = currentType === "Subgroup" ? "Group" :
@@ -121,6 +130,7 @@
         item.level === parentLevel &&
         (item.isActive || item.id === row?.parentId)) : [];
       if (parentLevel && !parents.length) {
+        target.replaceChildren();
         status("Create an active " + parentLevel.toLowerCase() + " first.", true);
         const link = document.createElement("a");
         link.href = parentLevel === "Group" ? "#materialGroups" : "#materialSubgroups";
@@ -133,7 +143,7 @@
         '<label class="form-label" for="catalogParent">Parent ' + parentLevel +
         '</label><select class="form-select" name="parentId" id="catalogParent" required' +
         (row ? " disabled" : "") + '>' +
-        options(parents, "Select " + parentLevel.toLowerCase(), row?.parentId ?? groupFilter) +
+        options(parents, "Select " + parentLevel.toLowerCase(), row?.parentId ?? groupFilter, parentLabel) +
         '</select>' : "";
       const extra = currentType === "Unit" ?
         '<div class="col-sm-6"><label class="form-label" for="catalogSymbol">Symbol</label>' +
@@ -159,7 +169,13 @@
         '<button class="btn btn-outline-secondary btn-sm" type="button" id="catalogCancel">Cancel</button>' +
         '</div></form>';
       const form = target.querySelector("#catalogForm");
-      target.querySelector("#catalogCancel").addEventListener("click", () => target.replaceChildren());
+      form.addEventListener("input", () => { editorDirty = true; });
+      form.addEventListener("change", () => { editorDirty = true; });
+      target.querySelector("#catalogCancel").addEventListener("click", () => {
+        if (!discardEditor()) return;
+        editorDirty = false;
+        target.replaceChildren();
+      });
       form.addEventListener("submit", async event => {
         event.preventDefault();
         if (saving) return;
@@ -177,6 +193,7 @@
             { code: values.code, name: values.name, level: editingType,
               parentId: row ? row.parentId : (parentLevel ? Number(values.parentId) : null) };
           await api.save(endpoint, body, row?.id);
+          editorDirty = false;
           target.replaceChildren();
           try {await reload();render();status(editingType + " saved.");}
           catch {status(editingType + " saved. List refresh failed. Reopen this tab to refresh.",true);}
@@ -195,7 +212,10 @@
       const change = event.target.closest("[data-catalog-status]");
       if (!change || !writable || saving) return;
       const row = currentRows().find(x => x.id === Number(change.dataset.catalogStatus));
-      if (!row) return;
+      if (!row || !discardEditor()) return;
+      editorDirty = false;
+      panel.querySelector("#catalogEditor").replaceChildren();
+      saving = true;
       change.disabled = true;
       try {
         await api.setStatus(endpoint, row.id, !row.isActive);
@@ -205,7 +225,7 @@
       } catch (error) {
         status(error.message, true);
         change.disabled = false;
-      }
+      } finally { saving = false; }
     });
     try {
       await reload();
@@ -247,17 +267,21 @@
       form.elements.namedItem("unit").value =
         allUnits.find(item => item.id === Number(u.value))?.code || "";
     };
+    const usableSubgroups = parent => activeClass("Subgroup", parent)
+      .filter(item => activeClass("Category", item.id).length > 0);
+    const usableGroups = activeClass("Group", null)
+      .filter(item => usableSubgroups(item.id).length > 0);
     const updateCategories = selected => {
       assign(c, activeClass("Category", Number(sg.value) || -1),
         "Select category", selected);
       sync();
     };
     const updateSubgroups = (selectedSub, selectedCat) => {
-      assign(sg, activeClass("Subgroup", Number(g.value) || -1),
+      assign(sg, usableSubgroups(Number(g.value) || -1),
         "Select subgroup", selectedSub);
       updateCategories(selectedCat);
     };
-    assign(g, activeClass("Group", null), "Select group", group?.id);
+    assign(g, usableGroups, "Select group", group?.id);
     updateSubgroups(subgroup?.id, cat?.id);
     assign(u, allUnits.filter(item => item.isActive), "Select unit", row?.unitId);
     sync();
@@ -273,6 +297,8 @@
         ancestor?.isActive && ancestor.level === "Group";
     });
     const missing = !availableCategories || !allUnits.some(item => item.isActive);
+    if (availableCategories && allClasses.some(item => item.level === "Group" && item.isActive && !usableGroups.includes(item)))
+      fields.insertAdjacentHTML("beforeend", '<p class="small text-secondary mb-0">Only groups with an active subgroup and category are available for material selection.</p>');
     if (row && (!row.categoryId || !row.unitId))
       fields.insertAdjacentHTML("beforeend",
         '<p class="small text-secondary mb-0">Legacy material: ' +

@@ -914,7 +914,7 @@ function showForm(s,row=null) {
   const labelsMap={projectId:"Project",min:"Minimum stock",budget:"Contract value (₹)",progress:"Progress (%)"};
   const partyMaster=["customers","suppliers"].includes(key);
   if(partyMaster)Object.assign(labelsMap,{contact:"Contact person (optional)",city:"City (optional)"});
-  if(key==="items")labelsMap.name="Description (optional)";
+  if(key==="items")Object.assign(labelsMap,{name:"Description (optional)",rate:"Standard rate (₹ / base unit)",min:"Minimum stock (base unit)"});
   if(key==="sites")Object.assign(labelsMap,{site:"Site / block name",location:"Site address",supervisor:"Site in-charge",stage:"Current work stage"});
   document.getElementById("recordDrawerGroup").textContent=s.title;
   document.getElementById("recordDrawerTitle").textContent=row?"Edit "+s.title:s.action;
@@ -924,13 +924,13 @@ function showForm(s,row=null) {
     if(name==="projectId")return `<div class="col-12"><label class="form-label" for="field_projectId">Project *</label><select class="form-select" id="field_projectId" name="projectId" required><option value="">Select an active project</option>${state.projects.filter(p=>p.isActive).map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div>`;
     if(key==="items"&&["group","subgroup","categoryId","unitId"].includes(name)){
       const label={group:"Material group",subgroup:"Subgroup",categoryId:"Category",unitId:"Base unit"}[name];
-      return `<div class="col-sm-6"><label class="form-label" for="field_${name}">${label}</label><select class="form-select" id="field_${name}" name="${name}" required disabled><option value="">Loading masters…</option></select></div>`;
+      return `<div class="col-sm-6"><label class="form-label" for="field_${name}">${label} *</label><select class="form-select" id="field_${name}" name="${name}" required disabled><option value="">Loading masters…</option></select></div>`;
     }
     const column=s.columns.find(c=>c.key===name);
     const numeric=["budget","progress","rate","min"].includes(name);
     const required=!["contact","city"].includes(name) && !(key==="items" && name==="name") && !(key==="warehouses" && name==="supervisor");
     const max=name==="code"?30:name==="location"?200:["contact","manager","supervisor","stage"].includes(name)?120:name==="city"?100:150;
-    return `<div class="${numeric||key==="projects"||(key==="sites"&&name!=="location")||partyMaster?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${(["projects","sites"].includes(key)||partyMaster)&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"${key==="sites"&&name==="stage"?' placeholder="e.g. Foundation, Structure, Finishing"':""}>${key==="sites"&&name==="code"?'<div class="form-text">Unique within the selected project.</div>':""}</div>`;
+    return `<div class="${numeric||key==="projects"||(key==="sites"&&name!=="location")||partyMaster||key==="items"?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${(["projects","sites","items"].includes(key)||partyMaster)&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"${key==="sites"&&name==="stage"?' placeholder="e.g. Foundation, Structure, Finishing"':""}>${key==="sites"&&name==="code"?'<div class="form-text">Unique within the selected project.</div>':""}</div>`;
   }).join("");
   const form=document.getElementById("recordForm");form.reset();
   if(row)fields.forEach(name=>{

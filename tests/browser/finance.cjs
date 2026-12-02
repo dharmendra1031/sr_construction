@@ -177,6 +177,19 @@ async function main() {
     const category = await createCatalog(
       "Category", "CAT-" + runId, "Cement " + runId, subgroup.id);
     const unit = await createCatalog("Unit", "BAG-" + runId, "Bag " + runId);
+    const incompleteGroup = await createCatalog("Group", "EMPTY-" + runId, "Incomplete " + runId);
+    await navigate(page, "materialCategories");
+    await page.locator("#catalogGroupFilter").selectOption(String(subgroup.id));
+    assert.equal(await page.locator("#catalogRows tbody tr").count(),1);
+    assert.match(await page.locator("#catalogRows tbody").innerText(),new RegExp(category.code));
+    await page.locator("#catalogAdd").click();
+    await page.locator("#catalogCode").fill("UNSAVED-" + runId);
+    page.once("dialog",dialog=>dialog.dismiss());
+    await page.locator("#catalogAdd").click();
+    assert.equal(await page.locator("#catalogCode").inputValue(),"UNSAVED-" + runId);
+    page.once("dialog",dialog=>dialog.accept());
+    await page.locator("#catalogCancel").click();
+    await page.locator("#catalogForm").waitFor({state:"detached"});
     await navigate(page, "materialSubgroups");
     await page.locator("#catalogGroupFilter").selectOption(String(group.id));
     assert.equal(await page.locator("#catalogRows tbody tr").count(), 1);
@@ -185,6 +198,7 @@ async function main() {
     assert.equal(await page.locator("#materialMasterPanel").count(), 0);
     await page.locator("#createButton").click();
     await page.locator("#field_group").selectOption(String(group.id));
+    assert.equal(await page.locator('#field_group option[value="'+incompleteGroup.id+'"]').count(),0);
     await page.locator("#field_subgroup").selectOption(String(subgroup.id));
     await page.locator("#field_categoryId").selectOption(String(category.id));
     await page.locator("#field_unitId").selectOption(String(unit.id));
