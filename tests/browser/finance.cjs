@@ -279,7 +279,7 @@ async function main() {
     await page.locator("#createButton").click();
     await page.locator("#purchaseSupplier option").filter({ hasText: supplierName })
       .waitFor({ state: "attached" });
-    await choose(page, "supplierId", supplierName);
+    await page.locator("#purchaseSupplier").selectOption(String(supplier.id));
     const siteValue = await page.locator("#purchaseSite option")
       .filter({ hasText: projectName }).last().getAttribute("value");
     await page.locator("#purchaseSite").selectOption(siteValue);
