@@ -123,7 +123,7 @@ test("receipt confirmation and partial payment UI are wired to API",()=>{
   const client=fs.readFileSync(path.join(root,"assets/api-client.js"),"utf8");
   assert.doesNotThrow(()=>new vm.Script(app));
   assert.doesNotThrow(()=>new vm.Script(client));
-  assert.match(app,/api\.receivePurchase\(r\.id\)/);
+  assert.match(app,/api\.receivePurchase\(r\.id,r\.draftVersion\)/);
   assert.match(app,/showPurchasePaymentForm/);
   assert.match(app,/api\.save\("purchasePayments",payment\)/);
   assert.match(app,/window\.confirm/);
@@ -175,7 +175,8 @@ test("purchase and valuation labels reflect posted receipts and returns",()=>{
 test("purchase material stock check reuses paginated live balances without posting",()=>{
   const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
   assert.doesNotThrow(()=>new vm.Script(app));
-  const purchase=app.slice(app.indexOf("async function showPurchaseDraftForm()"),app.indexOf("function showSupplierPaymentReversalForm"));
+  const purchase=app.slice(app.indexOf("async function showPurchaseDraftForm("),app.indexOf("function showSupplierPaymentReversalForm"));
+  assert.ok(purchase.length>0);
   assert.match(purchase,/purchase-stock-check/);
   assert.match(purchase,/fetchEveryFilteredRow\("valuation",\{materialId\},stillCurrent\)/);
   assert.match(purchase,/balances.filter\(item=>Number\(item.qty\)>0\)/);
@@ -199,4 +200,14 @@ test("return voucher maps one row and posts all selected numeric invoice lines",
   assert.equal(row.number,"RET-000007");assert.equal(row.lineCount,2);assert.equal(row.qty,null);assert.equal(row.amount,800);
   const payload=contract.createRequest("purchaseReturns",{purchaseInvoiceId:"9",requestId:"retry",reason:"Defect",lines});
   assert.equal(payload.purchaseInvoiceId,9);assert.equal(payload.lines.length,2);assert.equal(payload.lines[0].purchaseInvoiceLineId,13);assert.equal(payload.lines[0].amount,undefined);
+});
+
+test("purchase draft version survives mapping and is sent on edit and receipt",()=>{
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  const client=fs.readFileSync(path.join(root,"assets/api-client.js"),"utf8");
+  const row=contract.mapList("purchase",{items:[{id:1,lines:[],status:"Draft",draftVersion:"ABC"}],total:1,page:1,pageSize:20}).items[0];
+  assert.equal(row.draftVersion,"ABC");
+  assert.match(app,/state\.purchaseDraftVersion=invoice\?\.draftVersion/);
+  assert.match(app,/api\.save\(page,payload,state\.editId,page==="purchase"\?state\.purchaseDraftVersion:null\)/);
+  assert.match(client,/headers\["If-Match"\]/);
 });
