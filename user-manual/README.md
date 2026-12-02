@@ -1,8 +1,8 @@
 # SR Construction — User Manual (Easy Hinglish)
 
-**Version:** Client V5.2 · **Dated:** 24 November 2026 · **Source:** `development` branch
+**Version:** Client V6.0 · **Dated:** 2 December 2026 · **Source:** `development` branch
 
-> Current client guide: 30 active views, daily workflows, permissions and troubleshooting.
+> Current client guide: 32 screen guides, daily workflows, permissions and troubleshooting.
 
 ---
 
@@ -12,12 +12,12 @@
 
 Easy Hinglish \| Exact Screen & Button Names
 
-Current text edition for the simplified client release.
+Current step-by-step text edition. Training examples use sample data.
 
-| **WHAT YOU WILL LEARN** 30 active views explained • 5 real workflows • Which field to fill • What happens after Save • Role-wise permission • Quick troubleshooting |
+| **WHAT YOU WILL LEARN** 32 screen guides explained • practical workflows • Which field to fill • What happens after Save • Role-wise permission • Quick troubleshooting |
 |----------------------------------------------------------------------------------------------------------------------------------------------------------------|
 
-**Version 5.2 \| 24 November 2026**
+**Version 6.0 | 2 December 2026**
 
 Source: sr_construction / development branch \| Roles: Admin, ProjectManager, StoreKeeper, Accountant, Viewer
 
@@ -57,7 +57,7 @@ Software mein jo screen aur button English mein likha hai, manual mein bhi wahi 
 
 ## Manual kaise padhein
 
-Is edition mein instructions text-only hain. Actual screen labels aur permissions running UI mein verify karein.
+Is edition mein instructions text-only hain. Current development source ke hisaab se screen names use kiye gaye hain; live deployment version aur permissions alag ho sakti hain.
 
 # 02 \| Kaam ka best order
 
@@ -65,11 +65,11 @@ Sabse pahle masters, uske baad transactions, phir reports. Ek simple working seq
 
 ## A. Project setup
 
-Projects \> New project → Construction Sites \> Add site → Inventory \> Material Settings (Groups, Subgroups, Categories, Units) → Material / Item Master \> Add material
+Customer Management \> Add customer → Projects \> New project → Construction Sites \> Add site → Inventory \> Material Settings (Groups, Subgroups, Categories, Units) → Material / Item Master \> Add material
 
-## B. Site stock
+## B. site stock
 
-Opening Stock (sirf old stock ke liye) ya Purchase Invoices \> Receive all materials → Site Material Issues \> New material issue → Site Stock mein balance verify
+Opening Stock (sirf old stock ke liye) ya Purchase Invoices \> Receive all materials → Site Material Issues \> New material issue → Location Stock mein balance verify
 
 ## C. Purchase & supplier
 
@@ -77,7 +77,7 @@ Supplier Management \> Add supplier → Purchase Invoices \> New draft invoice �
 
 ## D. Customer billing
 
-Customer Management \> Add customer → Sales Invoices / RA Bills \> New RA draft → Admin Issue RA bill → Customer Receipts \> Record receipt; Sales Invoices / RA Bills ka History tab check
+Customer Management \> Add customer → Sales Invoices / RA Bills \> New RA draft → Admin Issue RA bill for project client → Customer Receipts \> Record receipt; Sales Invoices / RA Bills ka History tab check
 
 ## E. Finance & reports
 
@@ -137,7 +137,7 @@ Exact access server-side check hota hai. Button dikhne/na dikhne par bhi server 
 | **Stage**   | **User action**                                       | **Business impact**                       |
 |-------------|-------------------------------------------------------|-------------------------------------------|
 | 1\. Draft   | Purchase Invoices \> New draft invoice \> Save purchase draft | Stock: no change; Payable: no change      |
-| 2\. Receive | Draft View \> Receive all materials                   | Site stock +Qty; Supplier payable created |
+| 2\. Receive | Draft View \> Receive all materials                   | site stock +Qty; Supplier payable created |
 | 3\. Payment | Purchase Payments \> Record payment                   | Supplier outstanding reduces              |
 | 4\. Funding | Payment View \> Select paying account                     | Cash/Bank book balance reduces            |
 | 5\. Review  | Outstanding Report / Supplier Ledger   | Outstanding and account balances checked   |
@@ -155,7 +155,7 @@ Outstanding after payment: Rs 5,500 (assuming no returns, deductions or other ch
 |----------|------------------------------------------------------|----------------------------------------------|
 | 1        | Sales Invoices / RA Bills \> New RA draft            | Measurement draft, no receivable             |
 | 2        | Project, Period, work Qty and Rate fill, Save record | Draft amount saved                           |
-| 3        | Admin \> View \> Issue RA bill \> Customer select    | Issued bill; customer receivable             |
+| 3        | Admin \> View \> Issue RA bill \> Verify project client    | Issued bill; customer receivable             |
 | 4        | Customer Receipts \> Record receipt                  | Receivable reduces; selected account updated |
 | 5        | Sales Invoices / RA Bills (History tab) / Customer Ledger                      | Credited, collected, balance verified        |
 
@@ -178,13 +178,17 @@ Neeche kisi screen naam par click karke guide par ja sakte hain.
 
 **INVENTORY**
 
+> [31 Warehouse Master](#screen-31-warehouse-master)
+
+> [32 Material Transfer](#screen-32-material-transfer)
+
 > [04 Material / Item Master](#screen-04-material-item-master)
 
 > [05 Opening Stock](#screen-05-opening-stock)
 
 > [06 Stock Adjustment](#screen-06-stock-adjustment)
 
-> [07 Site Stock](#screen-07-site-stock)
+> [07 Location Stock](#screen-07-site-stock)
 
 > [08 Site Material Issues](#screen-08-site-material-issues)
 
@@ -250,7 +254,7 @@ DASHBOARD • Open: Dashboard
 >
 > **3.** Jahan Project filter ho, wahan sahi project select karein.
 
-**Example:** Material ki quantity dekhni hai? Inventory \> Site Stock kholiye.
+**Example:** Material ki quantity dekhni hai? Inventory \> Location Stock kholiye.
 
 **After action:** Is screen se koi stock ya payment entry save nahi hoti.
 
@@ -258,27 +262,24 @@ DASHBOARD • Open: Dashboard
 
 **Access: Read: signed-in staff \| Write: none**
 
-## SCREEN 02 \| Projects
+## SCREEN 02 | Projects
 
-PROJECTS • Open: Projects \> Projects • New: New project
+**Open:** Projects → Projects → New project.
 
-**Purpose:** Har construction contract ka alag record banane ke liye.
+**Purpose:** Har contract ko existing Client (Customer Master) se link karna.
 
-> **1.** Projects screen kholkar New project click karein.
->
-> **2.** Project code, Project name, Client, Location aur Project manager bharein.
->
-> **3.** Contract value aur Progress (%) bharkar Save record click karein.
->
-> **4.** Baad mein View se project check karein; zarurat par Edit karein.
+1. Pehle Sales & Billing → Customer Management mein client search karein. Agar nahi hai to Add customer se banayein.
+2. Projects → New project kholein. Project code, Project name aur baaki required details bharein.
+3. Find client by code or name mein search karein; Client * dropdown se existing customer select karein. Free-text client naam par depend na karein.
+4. Location, Project manager, Contract value aur Progress (%) check karke Save record karein.
+5. View se project aur linked client verify karein. Construction Sites mein isi project ke under sites banayein.
+6. Work complete hone par View mein Complete project action use karein, agar allowed ho. Completion aur financial closing alag hain; final settlement ke liye [Closing guide](#project-completion-and-financial-closing) padhein.
 
-**Example:** Code ROHAN-FLAT, Name Rohan Flat, Client Rohan, Value Rs 1 crore.
+**Example:** Customer Rohan Developers → Project Rohan Flat → Site TP Nagar.
 
-**After action:** Project list mein naya project dikhega. Isi ke andar sites banengi.
+**Result:** Project client RA bill ke bill-to client ka source hai. Wrong customer select karke bill issue na karein.
 
-**Check:** Duplicate Project code mat dein; inactive project par new work blocked ho sakta hai.
-
-**Access: View: signed-in staff \| Add/Edit: Admin, ProjectManager**
+**Access:** Admin / ProjectManager for project management; final financial closing/reopening restricted.
 
 ## SCREEN 03 \| Construction Sites
 
@@ -324,93 +325,72 @@ INVENTORY • Open: Inventory \> Material / Item Master • New: Add material
 
 **Access: View: signed-in staff \| Add/Edit: Admin, ProjectManager, StoreKeeper**
 
-## SCREEN 05 \| Opening Stock
+## SCREEN 05 | Opening Stock
 
-INVENTORY • Open: Inventory \> Opening Stock • New: New opening entry
+**Open:** Inventory → Opening Stock → New opening entry.
 
-**Purpose:** Site par pehle se pada hua material system mein pehli baar daalne ke liye.
+**Purpose:** Software shuru karte waqt already available materials record karein. New purchases ke liye Purchase Invoices use karein.
 
-> **1.** Opening Stock \> New opening entry kholein.
->
-> **2.** Construction site aur Material select karein.
->
-> **3.** Opening quantity aur Unit cost (Rs) bharein; total value preview check karein.
->
-> **4.** Post opening stock click karein.
+1. Warehouse mein stock daalna ho to All projects select karein; specific project filter warehouse ko hide karta hai.
+2. New opening entry kholein. Stock location se correct Site ya Warehouse select karein.
+3. Material, Quantity aur Unit cost bharein. Material master ka Unit verify karein.
+4. Add material se isi location ke aur materials add karein (maximum 100 distinct materials); same material repeat na karein.
+5. Line values aur Opening value check karke Post opening stock click karein.
+6. Register mein OS voucher ka View kholein aur sab lines verify karein. Location Stock mein location/material filter se balance check karein.
 
-**Example:** Rohan Flat / TP Nagar mein 100 BAG cement, Rs 350 per bag.
+**Example:** Main Godown: Cement 100 BAG × ₹350 = ₹35,000; Steel 200 KG × ₹60 = ₹12,000. Total value ₹47,000; quantities ko aapas mein add nahi karein.
 
-**After action:** Opening stock aur initial stock value add ho jayegi.
+**Result:** Sab lines ek voucher mein post hoti hain. Kisi line ka validation fail ho to poora voucher reject hota hai. Same location/material ki purani posted stock history ho to opening dobara post na karein.
 
-**Check:** Same Site + Material ka Opening Stock sirf ek baar post ho sakta hai. Existing quantities ko dobara opening na karein.
+**Access:** Admin, StoreKeeper.
 
-**Access: View: signed-in staff \| Post: Admin, StoreKeeper**
+## SCREEN 06 | Stock Adjustment
 
-## SCREEN 06 \| Stock Adjustment
+**Open:** Inventory → Stock Adjustment → New adjustment.
 
-INVENTORY • Open: Inventory \> Stock Adjustment • New: New adjustment
+1. Correct Site ya Warehouse ko Stock location mein select karein (warehouse ke liye All projects).
+2. Material select karein aur Available / book stock load hone dein.
+3. Actual counted physical quantity enter karein; difference system calculate karta hai. Zero actual stock bhi genuine count ho sakta hai.
+4. Add material se aur changed materials add karein (maximum 50 distinct materials); unchanged lines remove karein.
+5. Adjustment reason mein actual reason likhein, jaise physical count difference. Post stock adjustment click karein.
+6. ADJ voucher View aur Location Stock se verify karein. Book stock badal gaya ho to Refresh book stock use karein, count dobara verify karein, phir post karein.
 
-**Purpose:** System stock aur physical counting mein difference sahi karne ke liye.
+**Example:** Book 20 BAG, physical 18 BAG → difference −2 BAG. User 18 enter karega, −2 nahi.
 
-> **1.** Stock Adjustment \> New adjustment click karein.
->
-> **2.** Site aur Material select karke Available stock dekhein.
->
-> **3.** Site par gini hui Verified physical quantity bharein.
->
-> **4.** Adjustment reason likhein, variance check karke Save karein.
+**Result:** All changes ek saath post hoti hain. Purchase, issue ya transfer ko adjustment bana kar bypass na karein.
 
-**Example:** Available stock 20 BAG, actual count 18 BAG; reason = damaged bags.
+**Access:** Admin, StoreKeeper.
 
-**After action:** System 2 BAG ka minus adjustment post karega.
+## SCREEN 07 | Location Stock
 
-**Check:** Andaze se physical quantity mat bharein; count verify karein.
+**Open:** Inventory → Location Stock.
 
-**Access: View: signed-in staff \| Post: Admin, StoreKeeper**
+1. Project filter se project select karein; independent warehouse dekhne ke liye All projects use karein.
+2. Location filter mein exact Site / Warehouse aur Material filter mein item select karein.
+3. Available quantity, Stock level, Average cost aur Stock value padhein.
+4. Total across filtered pages action available ho to poori filtered list ka total dekhein; current page subtotal ko complete total na samjhein.
+5. Company-level summary mein Site stock, Warehouse stock aur In transit value alag padhein. Resolved transit loss inventory value mein include nahi hota.
 
-## SCREEN 07 \| Site Stock
+**Example:** Site A 80 BAG; Warehouse 30 BAG; transfer transit 10 BAG. Site A ya warehouse mein transit stock available nahi hai. Agar sab ek hi material/unit hain, total physical-plus-transit quantity 120 BAG hai.
 
-INVENTORY • Open: Inventory \> Site Stock
+**Result:** Read-only report. Correction original receipt, issue, transfer ya authorized adjustment se karein.
 
-**Purpose:** Kis site par kitna material bacha hai aur estimated value kya hai, ye dekhne ke liye.
+## SCREEN 08 | Site Material Issues
 
-> **1.** Site Stock kholein.
->
-> **2.** Project, Site aur Material filters lagayein.
->
-> **3.** Available quantity, Stock level, Average cost aur Stock value dekhein.
->
-> **4.** Puri filtered list ka total chahiye to Total across filtered pages click karein.
+**Open:** Inventory → Material Issue → New material issue.
 
-**Example:** Site TP Nagar, Cement, on-hand 80 BAG dikh raha hai.
+1. Construction site select karein.
+2. Work / location (kis kaam ke liye) aur Issued to (kisne liya) ek baar bharein.
+3. Material select karein; Available stock system dikhata hai. Quantity to issue enter karein.
+4. Add material se aur items jodein (up to 50 distinct materials). Remaining preview har line par check karein.
+5. Confirm material issue click karein. Kisi line mein insufficient stock ho to poora voucher reject hoga.
+6. Register mein ek issue voucher ka View kholein. All lines, quantities aur posted costs verify karein; Location Stock mein updated balance check karein.
 
-**After action:** Ye read-only report hai; is page par stock edit nahi hota.
+**Example:** Cement 9 BAG mein se 2 BAG issue → 7 BAG remaining; Steel 20 KG mein se 5 KG → 15 KG remaining. Dono ki quantities add na karein.
 
-**Check:** Visible stock value sirf current page ka subtotal ho sakta hai.
+**Important:** Issue site consumption hai; dusri site/warehouse bhejne ke liye Material Transfer use karein. Posted issue silently edit na karein.
 
-**Access: View: signed-in staff \| Write: none**
-
-## SCREEN 08 \| Site Material Issues
-
-INVENTORY • Open: Inventory \> Material Issue • New: New material issue
-
-**Purpose:** Site par work ke liye material issue karne par stock kam karne ke liye.
-
-> **1.** Inventory \> Material Issue \> New material issue click karein.
->
-> **2.** Construction site aur Material select karein. Available stock auto-show hota hai; isko type nahi karna.
->
-> **3.** Quantity to issue bharein. Work / location = kis kaam ke liye; Issued to = kisne material liya.
->
-> **4.** Remaining preview check karke Confirm material issue karein.
-
-**Example:** Available stock 9 KUNTAL; Quantity to issue 2; Work / location = Column Casting; Issued to = Raj.
-
-**After action:** Issue ke baad site stock 7 KUNTAL bachega (agar koi aur posting na ho).
-
-**Check:** Issue qty available stock se zyada nahi ho sakti. Posting final hoti hai; pehle site, unit aur quantity check karein.
-
-**Access: View: signed-in staff \| Post: Admin, StoreKeeper**
+**Access:** Admin, StoreKeeper.
 
 ## SCREEN 09 \| Material Groups
 
@@ -514,93 +494,69 @@ PURCHASE • Open: Purchase \> Supplier Management • New: Add supplier
 
 **Access: View: signed-in staff \| Add/Edit: Admin, Accountant**
 
-## SCREEN 14 \| Purchase Invoices
+## SCREEN 14 | Purchase Invoices
 
-PURCHASE • Open: Purchase \> Purchase Invoices • New: New draft invoice
+**Open:** Purchase → Purchase Invoices → New draft invoice.
 
-**Purpose:** Supplier ka bill pehle Draft banana aur goods aane par Receive karna.
+1. Supplier select karein. Supplier master missing ho to pehle Supplier Management mein banayein.
+2. Receive material at mein actual receiving Site ya Warehouse select karein. Warehouse missing ho to All projects aur Warehouse Master check karein.
+3. Supplier invoice reference/number, invoice date aur required header fields bharein.
+4. Material, Quantity aur Rate enter karein. Add material se aur distinct items add karein; same material repeat na karein.
+5. Total check karke Save purchase draft click karein. Draft ko actual receipt na samjhein.
+6. Physical goods aur invoice lines match hone par authorized user Draft → View → Receive all materials kare. Puri listed quantities received na hui hon to all-receive confirm na karein.
+7. Received invoice View, Location Stock aur Supplier Ledger/Outstanding se confirm karein.
+8. Supplier payment ke liye Purchase Payments guide follow karein.
 
-> **1.** Purchase Invoices mein New draft invoice click karein.
->
-> **2.** Supplier, Construction site, Supplier invoice no. aur Invoice date bharein.
->
-> **3.** Add line se Material, Qty aur Rate add karein; Draft total check karein.
->
-> **4.** Save purchase draft dabayein. Material physically milne par Draft View \> Receive all materials karein.
+**Example:** Cement 25 BAG × ₹340 = ₹8,500. Draft se stock/payable unchanged; Receive all materials ke baad destination stock +25 BAG aur ₹8,500 payable (other adjustments absent).
 
-**Example:** 25 BAG cement x Rs 340 = Rs 8,500. Draft save par stock nahi badhega.
+**Access:** Draft: Admin, Accountant; Receive: Admin, StoreKeeper.
 
-**After action:** Receive all materials ke baad quantity Site Stock mein add hogi aur supplier payable banega.
+## SCREEN 15 | Purchase History
 
-**Check:** Save purchase draft sirf Draft banata hai. Jab tak Receive all materials nahi hota, site stock aur supplier payable nahi badhte.
+**Open:** Purchase → Purchase Invoices → History.
 
-**Access: View: signed-in staff \| Draft: Admin, Accountant \| Receive: Admin, StoreKeeper**
+1. From/To date, Project, Location, Material ya Supplier filters as applicable select karein.
+2. Invoice wise mode default hai: ek invoice ek row. Material filter matching invoices choose karta hai, complete invoice amount dikhata hai.
+3. Material wise mode select karein jab sirf particular material ki quantity/value chahiye.
+4. Net value, return information aur original invoice View se reconcile karein. Different units ko add na karein.
+5. Export filtered CSV se current filters ka report nikalein, agar option available ho.
 
-## SCREEN 15 \| Purchase History
+**Result:** Read-only report; invoice aur material wise totals ka meaning alag hai.
 
-PURCHASE • Open: Purchase \> Purchase Invoices \> History
+## SCREEN 16 | Purchase Returns
 
-**Purpose:** Purane received purchases, returned qty aur net value dekhne ke liye.
+**Open:** Purchase → Purchase Returns → Return material.
 
-> **1.** Purchase Invoices kholein aur History tab select karein.
->
-> **2.** From/To date, Project, Site, Material ya Supplier filter lagayein.
->
-> **3.** Invoice no., Net qty, Returned aur Net value check karein.
->
-> **4.** Export filtered CSV se list download karein.
+1. Received Purchase Invoice select karein.
+2. Invoice ke returnable materials aur original receiving location ka available stock check karein.
+3. Sirf actual returned items ki Return quantity enter karein. Other items zero rahne dein.
+4. Return reason likhein, quantity/credit preview verify karein aur confirmation action use karein.
+5. Return register mein ek voucher ka View kholein; all returned lines verify karein.
+6. Original location stock, Supplier Ledger aur Outstanding Report se reconcile karein.
 
-**Example:** Is month TP Nagar ke cement purchases dekhne hain.
+**Example:** 25 BAG cement received, 3 BAG return; original location stock −3 BAG. Supplier credit applicable invoice valuation ke hisaab se.
 
-**After action:** Selected filters ke received material records dikhte hain.
+**Important:** Available stock, returnable quantity aur supplier outstanding validation poore voucher par lagu hoti hai; failure mein poora voucher reject. Already paid invoice ke case mein system rejection ko bypass na karein; Admin se correction review karayein.
 
-**Check:** Is screen par naya purchase invoice create nahi hota.
+**Access:** Admin.
 
-**Access: View: signed-in staff \| Write: none**
+## SCREEN 17 | Purchase Payments
 
-## SCREEN 16 \| Purchase Returns
+**Open:** Purchase → Purchase Payments → Record payment.
 
-PURCHASE • Open: Purchase \> Purchase Returns • New: Return material
+1. Received invoice choose karein; Supplier aur Outstanding verify karein.
+2. Amount, Payment date, Method aur unique Reference enter karein.
+3. Same supplier ki aur invoices ek payment mein settle karni hon to additional invoice allocation add karein aur har invoice ka amount alag enter karein. Different suppliers ke liye separate vouchers banayein.
+4. Total allocated payment check karke Save record karein.
+5. Payment voucher View → Select paying account mein actual Cash/Bank account choose karein. Combined amount ke liye sufficient account balance verify karke Update paying account karein.
+6. Payment register mein consolidated voucher, Supplier Ledger mein invoice-wise allocation, Day Book/Cash/Bank mein funded movement verify karein.
+7. Galat payment ho to Admin complete voucher reversal action use kare; individual child allocations reverse nahi hoti. Funded reversal mein restored funds confirmation check karein.
 
-**Purpose:** Supplier ko goods wapas bhejne aur stock/payable ghatane ke liye.
+**Example:** Invoice A ₹8,500 due, B ₹2,000 due. A ko ₹3,000 aur B ko ₹2,000 = one ₹5,000 payment. Remaining total ₹5,500. Cash/Bank balance funding ke baad ₹5,000 ghatta hai.
 
-> **1.** Purchase Returns \> Return material click karein.
->
-> **2.** Received Purchase Invoice choose karein.
->
-> **3.** Invoice material, Return quantity aur Return reason bharein.
->
-> **4.** Available stock aur estimated supplier credit preview karke Save record karein.
+**Important:** Account pending ka matlab payment record hai, account funding baaki hai. Actual cash/bank transfer software record se separately verify karein.
 
-**Example:** Received 25 BAG; 3 BAG damaged return karne hain.
-
-**After action:** Site stock 3 BAG kam hoga; supplier payable bhi adjust hoga.
-
-**Check:** Returnable quantity, site stock aur supplier payable sufficient hona chahiye. Return se stock aur payable dono reduce hote hain.
-
-**Access: View: signed-in staff \| Return: Admin**
-
-## SCREEN 17 \| Purchase Payments
-
-PURCHASE • Open: Purchase \> Purchase Payments • New: Record payment
-
-**Purpose:** Received Purchase Invoice ke against supplier payment record karne ke liye.
-
-> **1.** Purchase Payments \> Record payment click karein.
->
-> **2.** Received Purchase Invoice select karke Outstanding verify karein.
->
-> **3.** Amount, Payment date, Method aur unique Reference bharein; Save record karein.
->
-> **4.** Payment save hone ke baad Select paying account shortcut se account select karein, ya baad mein Account pending record ke View se select karein.
-
-**Example:** Bill outstanding Rs 8,500; paid Rs 3,000; balance Rs 5,500 (before other adjustments).
-
-**After action:** Supplier outstanding ghatega. Cash/Bank balance tabhi badlega jab paying account select karke Update paying account karein.
-
-**Check:** Recorded payment payable ko reduce karta hai; Select paying account book balance update karta hai. Actual bank transfer alag se karna hota hai.
-
-**Access: View: signed-in staff \| Record/Fund: Admin, Accountant \| Reverse: Admin**
+**Access:** Admin, Accountant record/fund; Admin reverse.
 
 ## SCREEN 18 \| Customer Management
 
@@ -622,27 +578,23 @@ SALES & BILLING • Open: Sales & Billing \> Customer Management • New: Add cu
 
 **Access: View: signed-in staff \| Add/Edit: Admin, Accountant**
 
-## SCREEN 19 \| Sales Invoices / RA Bills
+## SCREEN 19 | Sales Invoices / RA Bills
 
-SALES & BILLING • Open: Sales & Billing \> Sales Invoices / RA Bills • New: New RA draft
+**Open:** Sales & Billing → Sales Invoices / RA Bills → New RA draft.
 
-**Purpose:** Site par kiye gaye kaam ka RA Bill / Sales Invoice banane ke liye.
+1. Project select karein; project ka linked Client sahi hona chahiye.
+2. Period aur work line Description, Unit, Qty, Rate bharein; Add work line se aur measurement lines add karein.
+3. Calculated amount verify karke Save RA draft karein. Draft se customer outstanding nahi banta.
+4. Admin Draft View → Issue RA bill kholein.
+5. Bill-to client (from project) verify karein. Wrong/unavailable client ho to issue rok kar project linkage review karein.
+6. Required issue details verify karke final Issue RA bill action confirm karein.
+7. Issued status, Sales History aur Customer Ledger mein amount verify karein. Customer Receipts se collection record karein.
 
-> **1.** Sales Invoices / RA Bills mein New RA draft kholein.
->
-> **2.** Project, Period aur work line ka Description, Unit, Qty, Rate fill karein.
->
-> **3.** Save RA draft se Draft banayein; measurement verify karein.
->
-> **4.** Admin View \> Issue RA bill se correct Customer select karke bill issue kare.
+**Example:** Plaster 40 SQM × ₹500 = ₹20,000. Issue ke baad ₹20,000 receivable; ₹8,000 receipt ke baad ₹12,000 due (other credits absent).
 
-**Example:** Plaster work 40 SQM x Rs 500 = Rs 20,000 RA draft.
+**Important:** Issued RA bill construction sales invoice hai. Issued amount ko direct edit na karein; authorized Credit Notes/correction workflow use karein.
 
-**After action:** Draft se receivable nahi banta; final Issue ke baad customer se amount due banta hai.
-
-**Check:** ProjectManager Draft bana sakta hai, lekin Issue RA bill action Admin ke liye hai. Issued bill ka amount immutable hai.
-
-**Access: View: signed-in staff \| RA Draft: Admin, ProjectManager \| Issue: Admin**
+**Access:** Admin/ProjectManager draft; Admin issue.
 
 ## SCREEN 20 \| Sales History
 
@@ -688,27 +640,20 @@ SALES & BILLING • Open: Sales & Billing \> Credit Notes • New: New credit no
 
 **Access: View: signed-in staff \| Credit note: Admin**
 
-## SCREEN 22 \| Customer Receipts
+## SCREEN 22 | Customer Receipts
 
-SALES & BILLING • Open: Sales & Billing \> Customer Receipts • New: Record receipt
+**Open:** Sales & Billing → Customer Receipts → Record receipt.
 
-**Purpose:** Customer se mila payment RA bill ke against record karne ke liye.
+1. Issued RA bill with outstanding select karein; correct customer check karein.
+2. Received into se actual Cash/Bank account, receipt date, reference aur amount enter karein.
+3. Same customer ne multiple bills ka payment ek saath kiya ho to additional RA bill add karein aur allocation amount alag bharein. Zarurat par Load more bills use karein.
+4. Total receipt verify karke Record receipt karein.
+5. Receipt register mein ek voucher, Customer Ledger mein bill-wise allocation aur Day Book/selected account mein consolidated movement check karein.
+6. Galat entry mein Admin complete voucher reversal action use kare; individual allocations separately reverse nahi hoti.
 
-> **1.** Customer Receipts \> Record receipt click karein.
->
-> **2.** Issued RA Bill select karein, phir Amount aur Receipt date bharein.
->
-> **3.** Cash/Bank account aur unique Reference choose karein.
->
-> **4.** Save record ke baad Customer Ledger aur selected Cash/Bank account cross-check karein.
+**Example:** Bill A ₹12,000 due, B ₹5,000 due. A ₹8,000 + B ₹5,000 = one ₹13,000 receipt. Remaining ₹4,000.
 
-**Example:** Rs 20,000 RA bill mein customer ne Rs 8,000 bank se diye.
-
-**After action:** Bill outstanding kam hoga; chosen Cash/Bank book balance update ho sakta hai.
-
-**Check:** Receipt sirf issued RA bill par ho sakti hai. Galat receipt ke liye Admin reversal workflow use karein, duplicate entry na karein.
-
-**Access: View: signed-in staff \| Record: Admin, Accountant \| Reverse: Admin**
+**Access:** Admin, Accountant record; Admin reverse.
 
 ## SCREEN 23 \| Cash Account
 
@@ -882,14 +827,56 @@ ACCOUNTS • Open: Accounts \> Outstanding Report \> Supplier summary
 
 **Access: View: signed-in staff \| Write: none**
 
-# 08 \| Common problems: quick fix
+## SCREEN 31 | Warehouse Master
+
+**Open:** Inventory → Warehouse Master → Add warehouse.
+
+1. Warehouse code, Warehouse name, Location aur Store in-charge bharein.
+2. Save action se master save karein. Warehouse list → View se details/status verify karein.
+3. Opening Stock, Purchase Invoices ya Material Transfer mein independent Warehouse / name select karein.
+4. Location Stock mein All projects aur warehouse filter se balance dekhein.
+
+**Example:** WH-01 / Main Godown. Warehouse kisi ek project's construction site nahi hai. Warehouse master save karne se stock automatic add nahi hota.
+
+## SCREEN 32 | Material Transfer
+
+**Open:** Inventory → Material Transfer → Dispatch material.
+
+1. From location mein jahan se material niklega woh Site/Warehouse select karein.
+2. To location mein destination choose karein. Source aur destination same nahi ho sakte. Site→Site, Site→Warehouse, Warehouse→Site, Warehouse→Warehouse supported hain.
+3. Material select karein, available stock check karein, Quantity bharein. Add material se aur distinct items jodein; optional Remarks likhein.
+4. Dispatch material confirm karein. Source stock kam hoga, destination abhi nahi badhega. Material in transit hoga.
+5. Register mein MV voucher search karein → View → Receive pending materials.
+6. Receive now column mein physically received quantity har line ke liye bharein; pending line abhi receive na hui ho to zero rakhein. Post receipt click karein.
+7. Partial receipt ke baad bachi quantity in transit rahegi. Baad mein isi voucher se remaining receipt post karein.
+8. Actual shortage/damage final confirm ho to Admin View mein relevant line ka Resolve loss → Discrepancy type (Shortage/Damage), Quantity aur Reason bharkar Resolve transfer loss kare.
+9. Register View se Sent, Received, Loss, In transit aur values verify karein. Pending/closed filters poore voucher par apply hote hain. Old single-material MT vouchers bhi View se access hote hain.
+
+**Example:** Warehouse mein 100 BAG cement; 30 BAG Site A dispatch kiye → warehouse 70, site +0, transit 30. Site 25 receive kare → site +25, transit 5. Baad mein 4 receive aur 1 confirmed shortage resolve ho → site +29 total, transit zero, loss 1 BAG.
+
+**Important:** Dispatch ke baad dobara purchase/opening entry se destination stock na badhayein. Transit loss aur actual receipt alag actions hain. Different units add nahi hote. 
+
+## Project completion and financial closing
+
+1. Project ki linked Client, sites aur pending stock/financial entries check karein.
+2. Construction Sites mein site View se available status action use karein only after actual work/stock/transit checks; material physically move karna ho to Material Transfer use karein, artificial zero adjustment nahi.
+3. Projects → View → Complete project when operations actually complete and system permits.
+4. Admin project View mein financial closing review action kholein. Operational completion, Active sites, Sites with stock / transit, Pending purchase invoices, Pending RA bills, Client outstanding, Supplier outstanding aur Pending payment funding check karein.
+5. Closing blocked ho to listed blockers ke original workflows complete karein. Outstanding ko fake payment se clear na karein.
+6. Ready to close hone par Reason bharein → Financially close project.
+7. Financial audit history mein action, date/time, user ID aur reason verify karein.
+8. Authorized Admin ko genuine correction chahiye to Reopen financial settlement with reason; operational reopening (Reopen project) separate action hai. Correction ke baad settlement review dobara karein.
+
+**Important:** Operational completion financial closing nahi hai. Closed project ke financial transactions locked ho sakte hain; system validation ko bypass na karein.
+
+# 08 | Common problems: quick fix
 
 | **Problem**                            | **Check / fix**                                                 |
 |----------------------------------------|-----------------------------------------------------------------|
 | Login fail                             | Email/password correct? API running? Account active?            |
 | New button missing                     | Login role / permission verify karein                           |
-| Site/Material not visible              | Active master + correct Project filter                          |
-| No book stock                          | Site Stock par site + material; opening/receipt check      |
+| Location/Material not visible              | Active master + correct Project filter; warehouse ke liye All projects                          |
+| No book stock                          | Location Stock par site + material; opening/receipt check      |
 | Cannot issue quantity                  | Quantity to issue available site stock se zyada nahi honi chahiye  |
 | Purchase Draft mein stock same         | Receive all materials action pending hai                        |
 | Duplicate material on invoice          | One material = one line per purchase draft                      |
@@ -906,15 +893,15 @@ Purchase Invoices aur RA Bills mein Status filter se draft/received/issued recor
 >
 > **2.** Purchase: Draft/Received status alag dekhein.
 >
-> **3.** Site Issue: Available quantity se zyada issue na karein.
+> **3.** Material Issue / Transfer: available quantity verify; pending transit review karein.
 >
 > **4.** Payment/Receipt: Date, Reference, Account aur Amount check.
 >
-> **5.** Closing time par Site Stock, Day Book aur Outstanding review.
+> **5.** Closing time par Location Stock, Day Book aur Outstanding review.
 
 ## Source note
 
-Based on the current development branch navigation, screen definitions and existing workflows. Live deployment parity is not independently verified.
+Updated using development tree c500be9e6231cb11483f450c578239f21077bf96, assets/data.js, assets/app.js and existing frontend workflow tests. Live deployment parity, fresh screenshots and end-to-end execution are not independently verified in this documentation change.
 
 Sample data sirf training ke liye hai. No real customer passwords or bank details included.
 
@@ -923,34 +910,7 @@ Repository: https://github.com/dharmendra1031/sr_construction/tree/development
 
 Purchase Invoice aur RA Bill mein desktop par ek material/work line ek compact row mein hai. Mobile par wahi fields aasani se fill karne ke liye wrap hoti hain. Amount auto-calculate hota hai; Add material/Add work line se aur entries jodein. Ek purchase invoice mein same material dobara select nahi kar sakte. Save purchase draft / Save RA draft se sirf draft save hota hai. Receive all materials / Issue RA bill se final posting hoti hai.
 
-## Material Issue — multiple materials in one voucher
-
-Inventory → Material Issue → New material issue. Select the site, Work / location and Issued to once. Select each material, check available stock and enter its issue quantity. Use Add material to include more items (up to 50 distinct materials), or remove an unwanted line. Confirm material issue posts every line together; insufficient stock in any line rejects the whole voucher. The register shows one issue voucher; View opens all issued material lines and posted costs. Old single-material issues remain visible. Quantities with different units are never added together.
-
 ### Keyboard navigation
 
 Enter moves to the next editable field after validation. Arrow Up returns to the previous editable field without validating the current value, and does not increase a numeric quantity or change a closed single-select value. Use Alt+Down to open a native dropdown, then choose an option. Multiline notes, date/time fields and native selection controls such as radio buttons retain their usual arrow-key behaviour. Tab and Shift+Tab remain available as standard browser navigation.
 
-### Material Transfer Register
-
-Each voucher occupies one row, including all of its materials. Pending and closed filters apply to the entire voucher, not individual lines. View shows material quantities, loss, transit value, and receipt/discrepancy history. Receive pending materials appears only while some material remains in transit. Older single transfers keep their MT number. Never add unlike material quantities together.
-
-### Multi-material Purchase Return
-
-Select a received purchase invoice. The return voucher displays every returnable material and its current stock at the original site or warehouse. Enter positive quantities only for materials being returned, enter a reason and confirm. Zero quantities are ignored. The entire voucher is validated together, including supplier outstanding. The return register shows one voucher and View shows all returned lines. Existing individual return records remain visible.
-
-### Opening stock vouchers and purchase history
-
-Post up to 100 distinct materials for a single site or warehouse in one Opening Stock voucher. All materials must be valid and have no earlier posted stock history at that location; any invalid line rejects the entire voucher. View opens all materials with their quantities, costs and amounts. Purchase History defaults to Invoice wise; Material wise is still available. In invoice mode, a material filter selects matching invoices and shows the complete invoice amounts. In material mode, only matching material quantities and values appear.
-
-### Stock adjustment vouchers
-
-Select one site or warehouse. Add up to 50 distinct materials, verify book stock, enter actual counted quantity and one reason. Remove unchanged material lines. The server rechecks the displayed book quantity under the stock lock and posts all changes together. If stock changed, refresh book stock and verify the count before retrying. View shows every material's book quantity, physical quantity and signed difference; unlike units are not added together.
-
-### Customer receipt voucher
-
-Select an issued RA bill with outstanding balance. Enter the amount, account, reference and date. Add another RA bill when the same customer pays multiple bills together; select each bill and its allocated amount. Load more bills if needed. The entire receipt posts in one transaction. The receipt register, Day Book and bank book show one voucher; the customer ledger retains each bill allocation. Reverse the full voucher from its View screen; individual child allocations cannot be reversed separately.
-
-### Supplier payment voucher
-
-Select a received purchase invoice and enter the allocated amount, reference, date and method. Add other invoices for the same supplier, entering each amount separately. All supplier payable allocations are recorded together. Select the paying Cash/Bank account from the payment voucher; the entire funding is posted once and requires enough money for the combined amount. Reverse the complete voucher from its View screen. Funded reversals require explicit confirmation of restored funds. Supplier ledger retains invoice-wise allocations; payment register, Day Book and bank book show the consolidated voucher. Existing single-invoice records remain valid.
