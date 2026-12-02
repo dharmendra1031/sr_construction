@@ -7,7 +7,9 @@ const read=p=>fs.readFileSync(path.resolve(__dirname,"..",p),"utf8");
 test("actual invoice/site labels are mapped without fictitious project names",()=>{
   const data=read("assets/data.js"),contract=read("assets/api-contract.js");
   assert.match(data,/\["invoice","Purchase invoice"\]/);
-  assert.match(data,/\["site","Site"\]/);
+  const metadata=vm.createContext({window:{}});
+  vm.runInContext(data,metadata);
+  assert.equal(metadata.window.SR_DATA.screens.purchaseReturns.columns.find(x=>x.key==="site").label,"Stock location");
   assert.match(contract,/invoice: item\.invoiceNumber/);
   const context=vm.createContext({window:{}});
   vm.runInContext(contract,context);
@@ -91,6 +93,9 @@ test("supplier return checks physical site availability before allowing posting"
   assert.match(app,/warehouseId:invoice\.warehouseId/);
   assert.match(app,/siteId:invoice\.siteId\}/);
   assert.match(app,/Maximum return now:/);
+  assert.match(app,/if\(positions\.size!==rows\.length\)\{\s*submit\.disabled=true/);
+  assert.match(app,/failed\.add\(row\);previewReturn\(\)/);
+  assert.match(app,/Return from:/);
   assert.doesNotThrow(()=>new vm.Script(app));
 });
 test("CSV preview is local and never posts a bank transaction",()=>{
