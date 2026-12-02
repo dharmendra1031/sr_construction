@@ -167,6 +167,7 @@ public sealed class SqlServerIntegrationTests
             Assert.Contains("20261117000300_AddBankStatementMatchAudit", applied);
             Assert.Contains("20261117000400_AddInvoiceTaxPostings", applied);
             Assert.Contains("20261118000100_AddTaxAdjustmentsAndSupplierTds", applied);
+            Assert.Contains("20261202000100_PurchaseDraftCancellation", applied);
 
             var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
             const string email = "sqladmin@srconstruction.test";
@@ -623,6 +624,133 @@ public sealed class SqlServerIntegrationTests
             var postedBy = await db.Users.AsNoTracking()
                 .SingleAsync(x => x.Id == audit.PostedByUserId);
             Assert.Equal("sqladmin@srconstruction.test", postedBy.Email);
+        }
+
+        // Use separate invoices and a new warehouse so the earlier regression balances
+        // stay intact. Real SQL Server must serialize all three competing draft actions.
+        var raceWarehouse = await Create<WarehouseResponse>(client, "/api/warehouses",
+            new WarehouseRequest { Code = "SQL-PUR-RACE", Name = "Purchase race warehouse", Location = "Kanpur" });
+        var beforeSite = (await StockBalance(client, site.Id, material.Id)).Quantity;
+        var beforeLedger = (await client.GetFromJsonAsync<PagedResult<SupplierLedgerEntryResponse>>(
+            $"/api/supplier-ledger?supplierId={supplier.Id}&pageSize=100"))!.Items.Sum(x => x.Credit - x.Debit);
+        decimal expectedSite = 0, expectedWarehouse = 0, expectedPayable = 0;
+
+        PurchaseInvoiceDraftRequest RaceDraft(string number, bool warehouse, decimal quantity = 3) => new()
+        {
+            SupplierId = supplier.Id, SiteId = warehouse ? null : site.Id,
+            WarehouseId = warehouse ? raceWarehouse.Id : null,
+            InvoiceNumber = number, InvoiceDate = new DateOnly(2026, 12, 2),
+            Lines = [new() { MaterialId = material.Id, Quantity = quantity, UnitPrice = 100 }]
+        };
+        var cancelRequest = new PurchaseDraftCancellationRequest { Reason = "Concurrent draft correction" };
+        async Task<HttpStatusCode> DraftAction(PurchaseInvoiceResponse draft, string action, object? body = null)
+        {
+            using var message = new HttpRequestMessage(action == "edit" ? HttpMethod.Put : HttpMethod.Post,
+                $"/api/purchase-invoices/{draft.Id}" + (action == "edit" ? "" : "/" + action));
+            Assert.False(string.IsNullOrWhiteSpace(draft.DraftVersion));
+            message.Headers.TryAddWithoutValidation("If-Match", "\"" + draft.DraftVersion + "\"");
+            if (body is not null) message.Content = JsonContent.Create(body);
+            using var result = await client.SendAsync(message);
+            Assert.True(result.IsSuccessStatusCode || result.StatusCode == HttpStatusCode.Conflict,
+                $"{action}: {result.StatusCode} {await result.Content.ReadAsStringAsync()}");
+            return result.StatusCode;
+        }
+        async Task<PurchaseInvoiceResponse> ReadRace(PurchaseInvoiceResponse draft) =>
+            (await client.GetFromJsonAsync<PurchaseInvoiceResponse>($"/api/purchase-invoices/{draft.Id}"))!;
+
+        foreach (var warehouse in new[] { false, true })
+        {
+            var suffix = warehouse ? "WH" : "SITE";
+            // Cancel versus receive: exactly one final state and at most one receipt.
+            var draft = await Create<PurchaseInvoiceResponse>(client, "/api/purchase-invoices", RaceDraft("SQL-C-R-" + suffix, warehouse));
+            var race = await Task.WhenAll(DraftAction(draft, "cancel", cancelRequest), DraftAction(draft, "receive"));
+            Assert.Single(race, x => x == HttpStatusCode.Conflict);
+            var final = await ReadRace(draft);
+            if (race[0] == HttpStatusCode.OK)
+            {
+                Assert.Equal("Cancelled", final.Status);
+                Assert.Null(final.Outstanding);
+                Assert.NotNull(final.CancelledUtc);
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.Created, race[1]);
+                Assert.Equal("Received", final.Status);
+                Assert.Equal(300m, final.Outstanding);
+                if (warehouse) expectedWarehouse += 3; else expectedSite += 3;
+                expectedPayable += 300;
+            }
+
+            // Edit versus receipt: a stale reviewed version may never post changed quantities.
+            draft = await Create<PurchaseInvoiceResponse>(client, "/api/purchase-invoices", RaceDraft("SQL-E-R-" + suffix, warehouse));
+            race = await Task.WhenAll(DraftAction(draft, "edit", RaceDraft(draft.InvoiceNumber, warehouse, 7)), DraftAction(draft, "receive"));
+            Assert.Single(race, x => x == HttpStatusCode.Conflict);
+            final = await ReadRace(draft);
+            if (race[0] == HttpStatusCode.OK)
+            {
+                Assert.Equal("Draft", final.Status);
+                Assert.Equal(700m, final.Amount);
+                Assert.Null(final.Outstanding);
+                Assert.Equal(HttpStatusCode.OK, await DraftAction(final, "cancel", cancelRequest));
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.Created, race[1]);
+                Assert.Equal("Received", final.Status);
+                Assert.Equal(300m, final.Outstanding);
+                if (warehouse) expectedWarehouse += 3; else expectedSite += 3;
+                expectedPayable += 300;
+            }
+
+            // Edit versus cancel: cancellation must not discard an unreviewed edit.
+            draft = await Create<PurchaseInvoiceResponse>(client, "/api/purchase-invoices", RaceDraft("SQL-E-C-" + suffix, warehouse));
+            race = await Task.WhenAll(DraftAction(draft, "edit", RaceDraft(draft.InvoiceNumber, warehouse, 7)), DraftAction(draft, "cancel", cancelRequest));
+            Assert.Single(race, x => x == HttpStatusCode.Conflict);
+            final = await ReadRace(draft);
+            if (race[0] == HttpStatusCode.OK)
+            {
+                Assert.Equal("Draft", final.Status);
+                Assert.Equal(700m, final.Amount);
+                Assert.Equal(HttpStatusCode.OK, await DraftAction(final, "cancel", cancelRequest));
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.OK, race[1]);
+                Assert.Equal("Cancelled", final.Status);
+                Assert.Equal(300m, final.Amount);
+            }
+            Assert.Null(final.Outstanding);
+
+            // The SQL filtered unique index must release the cancelled number, not
+            // permit two active documents. Keep both cancelled audit records.
+            var replace = RaceDraft("SQL-VOID-" + suffix, warehouse);
+            draft = await Create<PurchaseInvoiceResponse>(client, "/api/purchase-invoices", replace);
+            Assert.Equal(HttpStatusCode.OK, await DraftAction(draft, "cancel", cancelRequest));
+            var replacement = await Create<PurchaseInvoiceResponse>(client, "/api/purchase-invoices", replace);
+            Assert.NotEqual(draft.Id, replacement.Id);
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/purchase-invoices", replace)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, await DraftAction(replacement, "cancel", cancelRequest));
+        }
+        Assert.Equal(beforeSite + expectedSite, (await StockBalance(client, site.Id, material.Id)).Quantity);
+        var warehouseBalance = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?warehouseId={raceWarehouse.Id}&materialId={material.Id}"))!;
+        Assert.Equal(expectedWarehouse, warehouseBalance.Items.Sum(x => x.Quantity));
+        var afterLedger = (await client.GetFromJsonAsync<PagedResult<SupplierLedgerEntryResponse>>(
+            $"/api/supplier-ledger?supplierId={supplier.Id}&pageSize=100"))!;
+        Assert.Equal(beforeLedger + expectedPayable, afterLedger.Items.Sum(x => x.Credit - x.Debit));
+        using (var verificationScope = factory.Services.CreateScope())
+        {
+            var db = verificationScope.ServiceProvider.GetRequiredService<ConstructionDbContext>();
+            var races = await db.PurchaseInvoices.AsNoTracking().Include(x => x.Receipt)
+                .Where(x => x.InvoiceNumber.StartsWith("SQL-C-R-") || x.InvoiceNumber.StartsWith("SQL-E-R-") ||
+                    x.InvoiceNumber.StartsWith("SQL-E-C-") || x.InvoiceNumber.StartsWith("SQL-VOID-")).ToListAsync();
+            Assert.Equal(10, races.Count);
+            Assert.All(races, x => Assert.True((x.Receipt != null) ^ x.CancelledUtc.HasValue));
+            Assert.All(races.Where(x => x.CancelledUtc.HasValue), x =>
+            {
+                Assert.NotNull(x.CancelledByUserId);
+                Assert.Equal(cancelRequest.Reason, x.CancellationReason);
+            });
         }
     }
 
