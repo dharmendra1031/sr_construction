@@ -84,6 +84,35 @@ public sealed class AuthenticationApiTests : IClassFixture<ConstructionApiFactor
     }
 
     [Fact]
+    public async Task ExistingSession_CannotAccessApiAtLicenceExpiry()
+    {
+        var expiry = new DateTimeOffset(2026, 12, 30, 12, 30, 0, TimeSpan.Zero);
+        var clock = new AdjustableTimeProvider(expiry.AddSeconds(-1));
+        using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock))));
+        using var client = factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest
+        {
+            Email = ConstructionApiFactory.AdminEmail,
+            Password = ConstructionApiFactory.TestPassword
+        });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var login = (await response.Content.ReadFromJsonAsync<LoginResponse>())!;
+        client.DefaultRequestHeaders.Authorization = new("Bearer", login.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/projects")).StatusCode);
+        clock.Now = expiry;
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/projects")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/money-transfers", new { })).StatusCode);
+    }
+
+    private sealed class AdjustableTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
     public async Task Viewer_CanReadButCannotWriteProjects()
     {
         using var client = _factory.CreateAuthenticatedClient(UserRoles.Viewer);
@@ -179,6 +208,17 @@ public sealed class AuthenticationApiTests : IClassFixture<ConstructionApiFactor
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await staff.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task StaffRoleChange_RevokesExistingToken()
+    {
+        using var admin = _factory.CreateAuthenticatedClient();
+        using var staff = _factory.CreateAuthenticatedClient(UserRoles.Viewer);
+        var target = (await staff.GetFromJsonAsync<UserResponse>("/api/auth/me"))!;
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PatchAsJsonAsync(
+            $"/api/users/{target.Id}/role", new UserRoleRequest { Role = UserRoles.Accountant })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await staff.GetAsync("/api/auth/me")).StatusCode);
     }
 
     private static int _counter;

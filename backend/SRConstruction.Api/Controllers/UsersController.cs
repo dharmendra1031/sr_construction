@@ -1,3 +1,4 @@
+using System.Data;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -6,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using SRConstruction.Api.Contracts;
 using SRConstruction.Api.Data;
 using SRConstruction.Api.Entities;
+using SRConstruction.Api.Services;
 
 namespace SRConstruction.Api.Controllers;
 
@@ -14,7 +16,7 @@ namespace SRConstruction.Api.Controllers;
 [Route("api/users")]
 public sealed class UsersController(
     UserManager<AppUser> users,
-    ConstructionDbContext db) : ControllerBase
+    ConstructionDbContext db, StockPostingService posting) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<UserResponse>>> List(
@@ -37,6 +39,8 @@ public sealed class UsersController(
         if (string.IsNullOrWhiteSpace(request.FullName))
             return BadRequest(new { message = "Full name is required." });
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        if (!await LockStaffAdminAsync()) return Forbid();
         var email = request.Email.Trim();
         var user = new AppUser
         {
@@ -51,6 +55,7 @@ public sealed class UsersController(
         if (!created.Succeeded)
             return BadRequest(new { errors = created.Errors.Select(x => x.Description) });
 
+        await transaction.CommitAsync();
         return CreatedAtAction(nameof(List), new UserResponse(
             user.Id, user.FullName, user.Email!, user.Role, user.IsActive));
     }
@@ -61,6 +66,8 @@ public sealed class UsersController(
         if (!UserRoles.IsValid(request.Role))
             return BadRequest(new { message = "Invalid user role." });
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        if (!await LockStaffAdminAsync()) return Forbid();
         var user = await users.FindByIdAsync(id.ToString());
         if (user is null)
             return NotFound();
@@ -68,17 +75,19 @@ public sealed class UsersController(
             return Conflict(new { message = "You cannot change your own role." });
 
         user.Role = request.Role;
-        var saved = await users.UpdateAsync(user);
+        // Identity persists the changed role and fresh security stamp together.
+        var saved = await users.UpdateSecurityStampAsync(user);
         if (!saved.Succeeded)
             return BadRequest(new { errors = saved.Errors.Select(x => x.Description) });
-
-        var revoked = await users.UpdateSecurityStampAsync(user);
-        return revoked.Succeeded ? NoContent() : StatusCode(500);
+        await transaction.CommitAsync();
+        return NoContent();
     }
 
     [HttpPatch("{id:int}/status")]
     public async Task<IActionResult> ChangeStatus(int id, StatusRequest request)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        if (!await LockStaffAdminAsync()) return Forbid();
         var user = await users.FindByIdAsync(id.ToString());
         if (user is null)
             return NotFound();
@@ -86,11 +95,22 @@ public sealed class UsersController(
             return Conflict(new { message = "You cannot deactivate your own account." });
 
         user.IsActive = request.IsActive;
-        var saved = await users.UpdateAsync(user);
+        var saved = await users.UpdateSecurityStampAsync(user);
         if (!saved.Succeeded)
             return BadRequest(new { errors = saved.Errors.Select(x => x.Description) });
+        await transaction.CommitAsync();
+        return NoContent();
+    }
 
-        var revoked = await users.UpdateSecurityStampAsync(user);
-        return revoked.Succeeded ? NoContent() : StatusCode(500);
+    // Recheck the caller after the lock: two administrators cannot concurrently
+    // deactivate/demote each other using sessions validated before either change.
+    private async Task<bool> LockStaffAdminAsync()
+    {
+        await posting.LockAsync("SRStaffAdministration", HttpContext.RequestAborted);
+        var actorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var stamp = User.FindFirstValue("session_stamp");
+        if (!int.TryParse(actorId, out var id) || string.IsNullOrEmpty(stamp)) return false;
+        return await db.Users.AsNoTracking().AnyAsync(x => x.Id == id && x.IsActive &&
+            x.Role == UserRoles.Admin && x.SecurityStamp == stamp, HttpContext.RequestAborted);
     }
 }

@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SRConstruction.Api.Data;
@@ -12,6 +13,10 @@ public static class InitialAdminSetup
         using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ConstructionDbContext>();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        var posting = scope.ServiceProvider.GetRequiredService<StockPostingService>();
+        await posting.LockAsync("SRStaffAdministration", CancellationToken.None);
 
         if (await db.Users.AnyAsync())
             throw new InvalidOperationException(
@@ -41,6 +46,7 @@ public static class InitialAdminSetup
             throw new InvalidOperationException(
                 string.Join("; ", result.Errors.Select(x => x.Description)));
 
+        await transaction.CommitAsync();
         Console.WriteLine("Initial administrator created successfully.");
     }
 }

@@ -17,16 +17,13 @@ public sealed class AuthController(
     AccessTokenService tokens,
     TimeProvider timeProvider) : ControllerBase
 {
-    private static readonly DateTimeOffset LicenceExpiresAt =
-        new(2026, 12, 30, 18, 0, 0, TimeSpan.FromMinutes(330));
-
     [AllowAnonymous]
     [EnableRateLimiting("login")]
     [HttpPost("login")]
     public async Task<ActionResult<LoginResponse>> Login(
         LoginRequest request)
     {
-        if (timeProvider.GetUtcNow() >= LicenceExpiresAt)
+        if (LicenceValidity.IsExpired(timeProvider))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Licence expired." });
 
         var user = await users.FindByEmailAsync(request.Email.Trim());

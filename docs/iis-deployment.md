@@ -35,3 +35,14 @@ If deployed in a virtual directory rather than the site root, test frontend asse
 - Verify the HTTPS certificate, binding, redirection, application pool identity, SQL permissions, log access, and backup/restore process.
 
 The GitHub Browser E2E verifies Release-published same-origin HTTP hosting on **Linux**, SQL Server 2022, and Chromium. It does **not** test IIS integration, Windows permissions, certificate validation, or HTTPS in a real deployment. Bank reconciliation and GST/TDS are also separate pending work.
+
+## Backup and restore acceptance (required before release)
+
+- Confirm the authorised SQL Server instance, database and backup location. Take a full database backup with checksum before migrations, and protect the backup using restricted file permissions and encryption appropriate to the host.
+- Record the backup date, database name, SQL Server version, migration version, backup location and restore operator in the deployment record. Keep an independently protected copy off the application machine.
+- Run RESTORE VERIFYONLY WITH CHECKSUM on the backup, then perform a real restore under a separate database name on an isolated SQL Server using distinct data/log paths. VERIFYONLY alone is not acceptance.
+- Run DBCC CHECKDB on the restored database. Connect an isolated application instance to that restored database only, using its own signing key. Check login, project/site stock, posted vouchers, customer/supplier outstanding and cash/bank balances against the pre-backup evidence. Do not post to production during restore testing.
+- Record actual restore time and the latest recoverable transaction time. Agree recovery time and recovery point targets with the owner. Never overwrite the live database as a test.
+- The existing hard-coded licence expires at 18:00 IST on 30 December 2026. Login and authenticated API access must both stop at expiry. Validate Windows time synchronisation and the configured expiry before deployment. This is an expiry check, not hardware binding or tamper-proof licensing.
+
+No actual backup, restore, IIS installation or production data access is implied by this checklist.

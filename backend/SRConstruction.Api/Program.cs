@@ -57,6 +57,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         {
             OnTokenValidated = async context =>
             {
+                var clock = context.HttpContext.RequestServices.GetRequiredService<TimeProvider>();
+                if (LicenceValidity.IsExpired(clock))
+                {
+                    context.Fail("Licence expired.");
+                    return;
+                }
+
                 var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
                 var stamp = context.Principal?.FindFirstValue("session_stamp");
                 if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(stamp))
