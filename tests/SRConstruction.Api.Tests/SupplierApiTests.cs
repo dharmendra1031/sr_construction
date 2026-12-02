@@ -61,6 +61,10 @@ public sealed class SupplierApiTests : IClassFixture<ConstructionApiFactory>
 
         Assert.NotNull(result);
         Assert.Contains(result.Items, x => x.Code == supplier.Code);
+        var byContact = await client.GetFromJsonAsync<PagedResult<SupplierResponse>>(
+            "/api/suppliers?search=Purchase%20Manager");
+        Assert.NotNull(byContact);
+        Assert.Contains(byContact.Items, x => x.Code == supplier.Code);
     }
 
     [Fact]

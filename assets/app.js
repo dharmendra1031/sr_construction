@@ -624,6 +624,7 @@ function details(r,s) {
       `<p class="small text-secondary mt-3">Reversed on ${e(r.reversalDate)}. Reason: ${e(r.reversalReason)}</p>`);
   }
   if(state.page==="suppliers"){
+    if(r.balance==null)document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",'<p class="small text-secondary mt-2 mb-0">Outstanding is calculated from received invoices, returns and payments. Open Supplier ledger for the current balance.</p>');
     footer.insertAdjacentHTML("beforeend",
       '<button type="button" class="btn btn-outline-primary master-action" id="supplierStatement">Supplier ledger</button>');
     footer.querySelector("#supplierStatement").addEventListener("click",()=>{
@@ -671,6 +672,7 @@ function details(r,s) {
     });
   }
   if(state.page==="customers"){
+    if(r.balance==null)document.getElementById("detailModalBody").insertAdjacentHTML("beforeend",'<p class="small text-secondary mt-2 mb-0">Receivables are calculated from posted bills, credits and receipts. Open Billing statement for the current balance.</p>');
     footer.insertAdjacentHTML("beforeend",
       '<button type="button" class="btn btn-outline-primary master-action" id="customerStatement">Billing statement</button>');
     footer.querySelector("#customerStatement").addEventListener("click",()=>{
@@ -910,13 +912,15 @@ function showForm(s,row=null) {
     customers:["code","name","contact","phone","city"]
   }[key];
   const labelsMap={projectId:"Project",min:"Minimum stock",budget:"Contract value (₹)",progress:"Progress (%)"};
+  const partyMaster=["customers","suppliers"].includes(key);
+  if(partyMaster)Object.assign(labelsMap,{contact:"Contact person (optional)",city:"City (optional)"});
   if(key==="items")labelsMap.name="Description (optional)";
   if(key==="sites")Object.assign(labelsMap,{site:"Site / block name",location:"Site address",supervisor:"Site in-charge",stage:"Current work stage"});
   document.getElementById("recordDrawerGroup").textContent=s.title;
   document.getElementById("recordDrawerTitle").textContent=row?"Edit "+s.title:s.action;
   document.getElementById("recordFormFields").innerHTML=fields.map(name=>{
     if(name==="customerId")return `<div class="col-12"><label class="form-label" for="projectClientSearch">Find client by code or name</label><input class="form-control mb-2" id="projectClientSearch" type="search" autocomplete="off" placeholder="Search clients" aria-controls="field_customerId" disabled><label class="form-label" for="field_customerId">Client *</label><select class="form-select" id="field_customerId" name="customerId" required disabled><option value="">Loading clients…</option></select><p id="projectClientSearchStatus" class="form-text mb-0" role="status"></p></div>`;
-    if(name==="phone")return `<div class="col-12"><label class="form-label" for="field_phone">Mobile number</label><input class="form-control" id="field_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9." aria-describedby="mobileFormat"><div id="mobileFormat" class="form-text">10-digit Indian mobile number.</div></div>`;
+    if(name==="phone")return `<div class="col-sm-6"><label class="form-label" for="field_phone">Mobile number (optional)</label><input class="form-control" id="field_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9." aria-describedby="mobileFormat"><div id="mobileFormat" class="form-text">10 digits, starting with 6–9. Leave blank if unavailable.</div></div>`;
     if(name==="projectId")return `<div class="col-12"><label class="form-label" for="field_projectId">Project *</label><select class="form-select" id="field_projectId" name="projectId" required><option value="">Select an active project</option>${state.projects.filter(p=>p.isActive).map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div>`;
     if(key==="items"&&["group","subgroup","categoryId","unitId"].includes(name)){
       const label={group:"Material group",subgroup:"Subgroup",categoryId:"Category",unitId:"Base unit"}[name];
@@ -926,7 +930,7 @@ function showForm(s,row=null) {
     const numeric=["budget","progress","rate","min"].includes(name);
     const required=!["contact","city"].includes(name) && !(key==="items" && name==="name") && !(key==="warehouses" && name==="supervisor");
     const max=name==="code"?30:name==="location"?200:["contact","manager","supervisor","stage"].includes(name)?120:name==="city"?100:150;
-    return `<div class="${numeric||key==="projects"||(key==="sites"&&name!=="location")?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${["projects","sites"].includes(key)&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"${key==="sites"&&name==="stage"?' placeholder="e.g. Foundation, Structure, Finishing"':""}>${key==="sites"&&name==="code"?'<div class="form-text">Unique within the selected project.</div>':""}</div>`;
+    return `<div class="${numeric||key==="projects"||(key==="sites"&&name!=="location")||partyMaster?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${(["projects","sites"].includes(key)||partyMaster)&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"${key==="sites"&&name==="stage"?' placeholder="e.g. Foundation, Structure, Finishing"':""}>${key==="sites"&&name==="code"?'<div class="form-text">Unique within the selected project.</div>':""}</div>`;
   }).join("");
   const form=document.getElementById("recordForm");form.reset();
   if(row)fields.forEach(name=>{
@@ -1209,7 +1213,7 @@ function showFieldErrors(form,errors) {
   const aliases={ContractValue:"budget",ProgressPercentage:"progress",
     ClientName:"client",ManagerName:"manager",ReorderLevel:"min",
     StandardRate:"rate",ClassificationId:"categoryId",UnitId:"unitId",
-    Category:"categoryId",Unit:"unitId",SupervisorName:"supervisor"};
+    Category:"categoryId",Unit:"unitId",SupervisorName:"supervisor",ContactName:"contact"};
   for(const [key,messages] of Object.entries(errors)){
     const raw=key.split(".").pop();
     if(!raw)continue;
@@ -2680,7 +2684,8 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
     await refreshAfterSave(page);
   } catch(error){
     errorBox.textContent=error.message;
-    const validationErrors=page==="sites"&&error.status===409&&error.message==="Site code already exists for this project."
+    const duplicateCodeMessage={sites:"Site code already exists for this project.",projects:"Project code already exists.",customers:"Customer code already exists.",suppliers:"Supplier code already exists."}[page];
+    const validationErrors=error.status===409&&duplicateCodeMessage&&error.message===duplicateCodeMessage
       ? {Code:[error.message]} : error.validationErrors;
     showFieldErrors(form,validationErrors);
     errorBox.focus();

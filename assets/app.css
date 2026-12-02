@@ -225,4 +225,4 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .record-drawer:has(#paymentExtraBills){width:min(780px,100vw)}
 
 /* Compact project entry; fields stack on small screens. */
-.record-drawer:has(#projectClientSearch),.record-drawer:has(#field_projectId){width:min(680px,100vw)}
+.record-drawer:has(#projectClientSearch),.record-drawer:has(#field_projectId),.record-drawer:has(#field_phone){width:min(680px,100vw)}

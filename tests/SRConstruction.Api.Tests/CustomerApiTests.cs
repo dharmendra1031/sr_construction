@@ -40,6 +40,10 @@ public sealed class CustomerApiTests : IClassFixture<ConstructionApiFactory>
             $"/api/customers?search={request.Code}&page=1&pageSize=20");
         Assert.NotNull(result);
         Assert.Contains(result.Items, x => x.Id == customer.Id);
+        var byContact = await client.GetFromJsonAsync<PagedResult<CustomerResponse>>(
+            "/api/customers?search=Billing%20Contact");
+        Assert.NotNull(byContact);
+        Assert.Contains(byContact.Items, x => x.Id == customer.Id);
     }
 
     [Fact]
@@ -123,6 +127,10 @@ public sealed class CustomerApiTests : IClassFixture<ConstructionApiFactory>
         var customer = await created.Content.ReadFromJsonAsync<CustomerResponse>();
         Assert.NotNull(customer);
         Assert.Equal("9876543210", customer.Phone);
+        var byPhone = await client.GetFromJsonAsync<PagedResult<CustomerResponse>>(
+            "/api/customers?search=9876543210");
+        Assert.NotNull(byPhone);
+        Assert.Equal(customer.Id, Assert.Single(byPhone.Items).Id);
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync(
             $"/api/customers/{customer.Id}", request)).StatusCode);
 

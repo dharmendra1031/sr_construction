@@ -30,6 +30,8 @@ public sealed class CustomersController(ConstructionDbContext db) : ControllerBa
             var term = search.Trim();
             query = query.Where(x => x.Code.Contains(term) ||
                                      x.Name.Contains(term) ||
+                                     x.ContactName.Contains(term) ||
+                                     x.Phone.Contains(term) ||
                                      x.City.Contains(term));
         }
 
