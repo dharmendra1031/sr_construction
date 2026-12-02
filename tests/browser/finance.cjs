@@ -232,6 +232,20 @@ async function main() {
     assert.equal(warehouseBalance.items[0].quantity,5);
     assert.equal(warehouseBalance.items[0].value,500);
     await page.locator("#createButton").click();
+    await page.locator("#field_siteId").selectOption("warehouse:"+warehouse.id);
+    await page.locator("#field_materialId").selectOption(String(material.id));
+    await page.locator('#recordForm [name="quantity"]').fill("2");
+    await page.locator('#recordForm [name="unitCost"]').fill("100");
+    await page.locator('#recordForm button[type="submit"]').click();
+    await page.locator("#recordFormError").getByText("Opening stock already posted for this location and material.",{exact:true}).waitFor();
+    assert.equal(await page.locator('#recordForm [name="quantity"]').inputValue(),"2");
+    const unchangedWarehouse=await request("/api/stock/balances",{warehouseId:warehouse.id,materialId:material.id});
+    assert.equal(unchangedWarehouse.items[0].quantity,5);
+    assert.equal(unchangedWarehouse.items[0].value,500);
+    page.once("dialog",dialog=>dialog.accept());
+    await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
+    await page.locator("#recordDrawer").waitFor({state:"hidden"});
+    await page.locator("#createButton").click();
     await page.locator("#field_siteId").selectOption(String(site.id));
     await page.locator("#field_materialId").selectOption(String(material.id));
     await page.locator('#recordForm [name="quantity"]').fill("2.125");
@@ -294,6 +308,9 @@ async function main() {
     const invoice = await submit(page, "/api/purchase-invoices");
     assert.equal(invoice.amount, 1000);
     assert.equal(invoice.status, "Draft");
+    assert.equal(invoice.outstanding,null);
+    const beforeReceiptStock=await request("/api/stock/balances",{siteId:site.id,materialId:material.id});
+    assert.equal(beforeReceiptStock.items.length,0);
     assert.equal((await request("/api/purchase-invoices",{search:invoiceNumber,status:"Draft"})).total,1);
     assert.equal((await request("/api/purchase-invoices",{search:invoiceNumber,status:"Received"})).total,0);
 

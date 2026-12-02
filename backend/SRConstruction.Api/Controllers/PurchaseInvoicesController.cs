@@ -188,11 +188,14 @@ public sealed class PurchaseInvoicesController(
             return NotFound();
         if (invoice.Receipt is not null)
             return Conflict("This purchase invoice has already been received.");
-        if (!invoice.Supplier.IsActive ||
-            !(invoice.Site is { IsActive: true } && invoice.Site.Project.IsActive || invoice.Warehouse is { IsActive: true }) ||
-            invoice.Lines.Any(x => !x.Material.IsActive ||
-                !string.Equals(x.Unit, x.Material.Unit, StringComparison.OrdinalIgnoreCase)))
-            return Conflict("Supplier, stock location and material units must be active and unchanged.");
+        if (!invoice.Supplier.IsActive)
+            return Conflict("Supplier is inactive. Reactivate the supplier before receiving materials.");
+        if (!(invoice.Site is { IsActive: true } && invoice.Site.Project.IsActive || invoice.Warehouse is { IsActive: true }))
+            return Conflict("Stock location or its project is inactive. Reactivate it before receiving materials.");
+        var invalidLine = invoice.Lines.FirstOrDefault(x => !x.Material.IsActive ||
+            !string.Equals(x.Unit, x.Material.Unit, StringComparison.OrdinalIgnoreCase));
+        if (invalidLine is not null)
+            return Conflict($"Material {invalidLine.Material.Code} is inactive or its unit has changed. Review the material master before receiving.");
 
         // Lock in consistent order to avoid deadlocks across overlapping receipts.
         foreach (var materialId in invoice.Lines.Select(x => x.MaterialId).OrderBy(x => x))

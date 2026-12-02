@@ -56,6 +56,25 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
     }
 
     [Fact]
+    public async Task SupplierWithPendingPurchaseDraftCannotDeactivateButPostedPayableRemainsValid()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (supplierId, siteId, materials) = await CreateMasters(client);
+        var created = await client.PostAsJsonAsync("/api/purchase-invoices", NewInvoice(supplierId, siteId, materials));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var invoice = (await created.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>())!;
+        var statusUrl = $"/api/suppliers/{supplierId}/status";
+        var deactivate = await client.PatchAsJsonAsync(statusUrl, new StatusRequest { IsActive = false });
+        Assert.Equal(HttpStatusCode.Conflict, deactivate.StatusCode);
+        Assert.Contains("pending purchase invoices", await deactivate.Content.ReadAsStringAsync());
+        Assert.True((await client.GetFromJsonAsync<SupplierResponse>($"/api/suppliers/{supplierId}"))!.IsActive);
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PatchAsJsonAsync(statusUrl, new StatusRequest { IsActive = false })).StatusCode);
+        var received = (await client.GetFromJsonAsync<PurchaseInvoiceResponse>($"/api/purchase-invoices/{invoice.Id}"))!;
+        Assert.Equal(invoice.Amount, received.Outstanding);
+    }
+
+    [Fact]
     public async Task SiteWithPendingPurchaseDraftCannotDeactivateOrChangeProject()
     {
         using var client = _factory.CreateAuthenticatedClient();

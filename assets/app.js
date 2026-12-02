@@ -563,7 +563,7 @@ function details(r,s) {
         await api.setStatus(state.page,r.id,r.status!=="Active");
         modal.hide();toast("Status updated.");await refreshAfterSave(state.page);
       } catch(error) {
-        if(["sites","warehouses"].includes(state.page)){
+        if(["sites","warehouses","suppliers"].includes(state.page)){
           const body=document.getElementById("detailModalBody");
           let note=body.querySelector("#siteStatusError");
           if(!note){note=document.createElement("p");note.id="siteStatusError";note.className="alert alert-danger mt-3 mb-0";note.setAttribute("role","alert");body.append(note);}
@@ -755,7 +755,15 @@ function details(r,s) {
           await api.receivePurchase(r.id);
           modal.hide();toast("Materials received into location stock.");
           await refreshAfterSave("purchase");
-        }catch(error){toast(error.message);button.disabled=false;}
+        }catch(error){
+          const body=document.getElementById("detailModalBody");
+          if(button.isConnected){
+            let note=body.querySelector("#purchaseReceiptError");
+            if(!note){note=document.createElement("p");note.id="purchaseReceiptError";note.className="alert alert-danger mt-3 mb-0";note.setAttribute("role","alert");body.append(note);}
+            note.textContent=error.message;
+            button.disabled=false;
+          }else toast(error.message);
+        }
       });
     }
     if(r.status==="Received" && r.lines.some(line =>
@@ -1750,7 +1758,7 @@ async function showPurchaseDraftForm() {
   document.getElementById("recordDrawerGroup").textContent="Purchase";
   document.getElementById("recordDrawerTitle").textContent="Create invoice draft";
   document.querySelector(".form-preview-message").textContent=
-    "Draft only. This will not add site stock or create supplier payable.";
+    "Draft only. Stock and supplier payable are posted together when all materials are received.";
   const fields=document.getElementById("recordFormFields");
   const submit=document.querySelector("#recordForm button[type=submit]");
   fields.innerHTML='<div class="text-secondary small">Loading suppliers, sites and materials…</div>';
@@ -1765,7 +1773,7 @@ async function showPurchaseDraftForm() {
       loadActiveOptions("items")
     ]);
     if(state.page!=="purchase"||formRequestVersion!==formVersion)return;
-    const options=(items, label)=>`<option value="">Select ${e(label)}</option>${items.map(item=>`<option value="${item.id}">${e(item.name)}</option>`).join("")}`;
+    const options=(items, label)=>`<option value="">Select ${e(label)}</option>${items.map(item=>`<option value="${item.id}">${e(item.code)} · ${e(item.name)}</option>`).join("")}`;
     const materialOptions='<option value="">Select material</option>'+materials.map(item=>`<option value="${item.id}">${e(item.code)} · ${e(item.name)} (${e(item.unit)})</option>`).join("");
     fields.innerHTML=`<div class="col-12 col-md-6"><label class="form-label" for="purchaseSupplier">Supplier</label><select class="form-select" name="supplierId" id="purchaseSupplier" required>${options(suppliers,"supplier")}</select></div><div class="col-12 col-md-6"><label class="form-label" for="purchaseSite">Receive material at</label><select class="form-select" name="siteId" id="purchaseSite" required><option value="">Select site or warehouse</option>${sites.map(site=>`<option value="${site.locationType==="Warehouse"?"warehouse:":""}${site.id}">${e(site.locationType==="Warehouse"?"Warehouse":site.projectName)} / ${e(site.name)}</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="purchaseNumber">Supplier invoice no.</label><input class="form-control" id="purchaseNumber" name="invoiceNumber" maxlength="60" required></div><div class="col-sm-6"><label class="form-label" for="purchaseDate">Invoice date</label><input class="form-control" id="purchaseDate" name="invoiceDate" type="date" required></div><div class="col-12"><label class="form-label" for="purchaseNotes">Notes</label><textarea class="form-control" id="purchaseNotes" name="notes" maxlength="500" rows="2"></textarea></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Materials</strong><button type="button" class="btn btn-sm btn-outline-primary" id="addPurchaseLine">Add material</button></div><div id="purchaseLines"></div><div id="purchaseDraftTotals" class="text-end fw-semibold mt-2" role="status" aria-live="polite">Draft total: ₹0.00</div><p class="small text-danger mb-0" id="purchaseDuplicateNote" role="alert" hidden>Each material can appear only once on an invoice.</p></div>`;
     const form=document.getElementById("recordForm");
@@ -1775,6 +1783,7 @@ async function showPurchaseDraftForm() {
       [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),
         String(today.getDate()).padStart(2,"0")].join("-");
 
+    if(state.project)fields.querySelector("#purchaseSite").insertAdjacentHTML("afterend",'<p class="form-text mb-0">Only sites in the selected project are shown. For warehouse purchases, close this form and select All projects.</p>');
     const lines=fields.querySelector("#purchaseLines");
     function updateDraftTotal(){
       const amount=[...lines.querySelectorAll(".purchase-line")].reduce((sum,row)=>{
@@ -1819,13 +1828,13 @@ async function showPurchaseDraftForm() {
         const stillCurrent=()=>version===stockVersion&&state.page==="purchase"&&
           state.user===user&&formRequestVersion===formVersion&&row.isConnected&&
           Number(materialInput.value)===materialId;
-        check.disabled=true;result.textContent="Checking all site balances…";
+        check.disabled=true;result.textContent="Checking all location balances…";
         try{
           const balances=await fetchEveryFilteredRow("valuation",{materialId},stillCurrent);
           if(!stillCurrent())return;
           const positive=balances.filter(item=>Number(item.qty)>0);
           if(!positive.length){
-            result.textContent="No positive recorded stock at any site.";
+            result.textContent="No positive recorded stock at any site or warehouse.";
             return;
           }
           result.textContent=positive.map(item=>item.project+": "+
@@ -1842,10 +1851,10 @@ async function showPurchaseDraftForm() {
       updateDraftTotal();
       lines.querySelectorAll(".remove-purchase-line").forEach(button=>{button.disabled=lines.children.length===1;});
     }
-    fields.querySelector("#addPurchaseLine").addEventListener("click",addLine);
+    fields.querySelector("#addPurchaseLine").addEventListener("click",()=>{addLine();formDirty=true;});
     lines.addEventListener("click",event=>{
       if(!event.target.closest(".remove-purchase-line")||lines.children.length<=1)return;
-      event.target.closest(".purchase-line").remove();
+      event.target.closest(".purchase-line").remove();formDirty=true;
       fields.querySelector("#addPurchaseLine").disabled=false;
       updateDraftTotal();
       lines.querySelectorAll(".remove-purchase-line").forEach(button=>{button.disabled=lines.children.length===1;});
@@ -1853,7 +1862,11 @@ async function showPurchaseDraftForm() {
     addLine();
     if(!sites.length||!suppliers.length||!materials.length){
       fields.insertAdjacentHTML("beforeend",
-        '<p class="text-danger small">Create active suppliers, sites and materials first.</p>');
+        '<p class="text-danger small mb-0">'+[
+          !suppliers.length?(canEdit("suppliers")?'No active suppliers. <a href="#suppliers">Open Supplier Master</a>.':'Ask an Admin or Accountant to create or activate a supplier.'):null,
+          !sites.length?(state.project?'No active sites in the selected project. Select All projects for warehouses or other sites.':'No active stock locations. Create or activate a site or warehouse first.'):null,
+          !materials.length?(canEdit("items")?'No active materials. <a href="#items">Open Material Master</a>.':'Ask an authorized user to create or activate materials.'):null
+        ].filter(Boolean).join(" ")+'</p>');
     }
     submit.disabled=!sites.length||!suppliers.length||!materials.length;
   } catch(error){
@@ -2697,7 +2710,8 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
     errorBox.textContent=error.message;
     const duplicateCodeMessage={sites:"Site code already exists for this project.",projects:"Project code already exists.",customers:"Customer code already exists.",suppliers:"Supplier code already exists.",warehouses:"Warehouse code already exists."}[page];
     const validationErrors=error.status===409&&duplicateCodeMessage&&error.message===duplicateCodeMessage
-      ? {Code:[error.message]} : error.validationErrors;
+      ? {Code:[error.message]} : page==="purchase"&&error.status===409&&error.message==="Supplier invoice number already exists."
+        ? {InvoiceNumber:[error.message]} : error.validationErrors;
     showFieldErrors(form,validationErrors);
     errorBox.focus();
   }

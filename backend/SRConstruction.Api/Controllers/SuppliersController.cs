@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -144,12 +145,18 @@ public sealed class SuppliersController(ConstructionDbContext db) : ControllerBa
     public async Task<IActionResult> ChangeStatus(
         int id, StatusRequest request, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var supplier = await db.Suppliers.FindAsync([id], cancellationToken);
         if (supplier is null)
             return NotFound();
 
+        if (!request.IsActive && supplier.IsActive &&
+            await db.PurchaseInvoices.AnyAsync(x => x.SupplierId == id && x.Receipt == null, cancellationToken))
+            return Conflict("Receive pending purchase invoices before deactivating the supplier.");
+
         supplier.IsActive = request.IsActive;
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return NoContent();
     }
 
