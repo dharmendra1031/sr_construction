@@ -133,7 +133,7 @@ public sealed class OpeningStockController(
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         if (requestId.HasValue)
-                await stock.LockAsync($"SROpeningRequest:{requestId}", cancellationToken);
+            await stock.LockAsync($"SROpeningRequest:{requestId}", cancellationToken);
         // Acquire stock locks before serializable request reads to avoid lock inversion.
         var materialIds = lines.Select(x => x.MaterialId).OrderBy(x => x).ToArray();
         foreach (var id in materialIds)

@@ -109,7 +109,7 @@ public sealed class StockMovementsController(
         reason = reason.Trim();
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         if (requestId.HasValue)
-                await stock.LockAsync($"SRAdjustmentRequest:{requestId}", cancellationToken);
+            await stock.LockAsync($"SRAdjustmentRequest:{requestId}", cancellationToken);
         // Acquire stock locks before serializable request reads to avoid lock inversion.
         var materialIds = lines.Select(x => x.MaterialId).OrderBy(x => x).ToArray();
         foreach (var id in materialIds) await stock.LockLocationAsync(siteId, warehouseId, id, cancellationToken);

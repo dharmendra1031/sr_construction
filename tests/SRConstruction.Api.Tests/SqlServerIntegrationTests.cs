@@ -755,6 +755,7 @@ public sealed class SqlServerIntegrationTests
 
         await VerifyTransferConcurrency(client, customer.Id);
         await VerifyIssueVoucherConcurrency(client, customer.Id);
+        await VerifyPurchaseStockConcurrency(client, site.Id, raceWarehouse.Id, supplier.Id);
     }
 
     private static async Task VerifyIssueVoucherConcurrency(HttpClient client, int customerId)
@@ -858,6 +859,73 @@ public sealed class SqlServerIntegrationTests
             Assert.Equal(0m, company.ResolvedTransferLossValue);
         }
         await VerifyOpeningAndAdjustmentConcurrency(client, site.Id, warehouse.Id);
+    }
+
+    private static async Task VerifyPurchaseStockConcurrency(HttpClient client, int siteId, int warehouseId, int supplierId)
+    {
+        foreach (var (locationSite, locationWarehouse, suffix) in new (int?, int?, string)[]
+            { (siteId, null, "S"), (null, warehouseId, "W") })
+        {
+            var material = await Create<MaterialResponse>(client, "/api/materials", new MaterialRequest
+            {
+                Code = "SQL-PST-" + suffix, Name = "Purchase stock race " + suffix,
+                Category = "Civil", Unit = "Bag", StandardRate = 10, ReorderLevel = 0
+            });
+            var invoice = await Create<PurchaseInvoiceResponse>(client, "/api/purchase-invoices",
+                new PurchaseInvoiceDraftRequest
+                {
+                    SiteId = locationSite, WarehouseId = locationWarehouse, SupplierId = supplierId,
+                    InvoiceNumber = "SQL-PST-" + suffix, InvoiceDate = new DateOnly(2026, 12, 2),
+                    Lines = [new() { MaterialId = material.Id, Quantity = 80, UnitPrice = 10 }]
+                });
+            var location = locationSite.HasValue ? $"siteId={locationSite}" : $"warehouseId={locationWarehouse}";
+            async Task CheckStock(decimal expected)
+            {
+                var balance = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+                    $"/api/stock/balances?{location}&materialId={material.Id}"))!;
+                var row = Assert.Single(balance.Items);
+                Assert.Equal(expected, row.Quantity);
+                Assert.Equal(expected * 10m, row.Value);
+            }
+            var opening = new OpeningStockVoucherRequest
+            {
+                SiteId = locationSite, WarehouseId = locationWarehouse, RequestId = Guid.NewGuid(),
+                Lines = [new() { MaterialId = material.Id, Quantity = 20, UnitCost = 10 }]
+            };
+            var receipt = await Task.WhenAll(
+                client.PostAsync($"/api/purchase-invoices/{invoice.Id}/receive", null),
+                client.PostAsJsonAsync("/api/opening-stock/vouchers", opening));
+            Assert.Equal(HttpStatusCode.Created, receipt[0].StatusCode);
+            Assert.True(receipt[1].StatusCode is HttpStatusCode.Created or HttpStatusCode.Conflict);
+            var quantity = receipt[1].StatusCode == HttpStatusCode.Created ? 100m : 80m;
+            await CheckStock(quantity);
+            var returned = new PurchaseReturnVoucherRequest
+            {
+                PurchaseInvoiceId = invoice.Id, RequestId = Guid.NewGuid(), Reason = "SQL return race",
+                Lines = [new() { PurchaseInvoiceLineId = Assert.Single(invoice.Lines).Id, Quantity = 60 }]
+            };
+            var adjustment = new StockAdjustmentVoucherRequest
+            {
+                SiteId = locationSite, WarehouseId = locationWarehouse, RequestId = Guid.NewGuid(), Reason = "SQL count",
+                Lines = [new() { MaterialId = material.Id, BookQuantity = quantity, PhysicalQuantity = 30 }]
+            };
+            var results = await Task.WhenAll(
+                client.PostAsJsonAsync("/api/purchase-returns/vouchers", returned),
+                client.PostAsJsonAsync("/api/stock-adjustments/vouchers", adjustment));
+            Assert.Single(results, x => x.StatusCode == HttpStatusCode.Created);
+            Assert.Single(results, x => x.StatusCode == HttpStatusCode.Conflict);
+            var returnWins = results[0].StatusCode == HttpStatusCode.Created;
+            var saved = (await client.GetFromJsonAsync<PurchaseInvoiceResponse>($"/api/purchase-invoices/{invoice.Id}"))!;
+            Assert.Equal(returnWins ? 600m : 0m, saved.ReturnedAmount);
+            Assert.Equal(returnWins ? 200m : 800m, saved.Outstanding);
+            Assert.Equal(returnWins ? 60m : 0m, Assert.Single(saved.Lines).ReturnedQuantity);
+            if (returnWins)
+            {
+                var replay = await client.PostAsJsonAsync("/api/purchase-returns/vouchers", returned);
+                Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+            }
+            await CheckStock(returnWins ? quantity - 60 : 30);
+        }
     }
 
     private static async Task VerifyOpeningAndAdjustmentConcurrency(HttpClient client, int siteId, int warehouseId)
@@ -1049,9 +1117,29 @@ public sealed class SqlServerIntegrationTests
             Assert.Single(competing, x => x.StatusCode == HttpStatusCode.Conflict);
             var received = competing[0].StatusCode == HttpStatusCode.OK ? 45m : 15m;
             var lost = 50 - received;
-            var finishSecond = await client.PostAsJsonAsync(route + $"/{line2.Id}/receive",
-                new MaterialTransferReceiptRequest { RequestId = Guid.NewGuid(), Quantity = 35 });
-            Assert.Equal(HttpStatusCode.OK, finishSecond.StatusCode);
+            // An incoming receipt and a stale physical count share the destination stock lock.
+            var count = new StockAdjustmentVoucherRequest
+            {
+                SiteId = toWarehouse ? null : targetSite.Id, WarehouseId = toWarehouse ? targetWarehouse.Id : null,
+                RequestId = Guid.NewGuid(), Reason = "SQL competing transfer count",
+                Lines = [new() { MaterialId = second.Id, BookQuantity = 15, PhysicalQuantity = 10 }]
+            };
+            var incoming = new MaterialTransferReceiptRequest { RequestId = Guid.NewGuid(), Quantity = 35 };
+            var mixed = await Task.WhenAll(client.PostAsJsonAsync(route + $"/{line2.Id}/receive", incoming),
+                client.PostAsJsonAsync("/api/stock-adjustments/vouchers", count));
+            Assert.Equal(HttpStatusCode.OK, mixed[0].StatusCode);
+            Assert.True(mixed[1].StatusCode is HttpStatusCode.Created or HttpStatusCode.Conflict);
+            var countWins = mixed[1].StatusCode == HttpStatusCode.Created;
+            // Restore the counted difference to keep the remaining conservation assertions unchanged.
+            if (countWins)
+            {
+                await CheckBalance(second.Id, to, 45, 125);
+                count.RequestId = Guid.NewGuid();
+                count.Lines[0].BookQuantity = 45;
+                count.Lines[0].PhysicalQuantity = 50;
+                Assert.Equal(HttpStatusCode.Created,
+                    (await client.PostAsJsonAsync("/api/stock-adjustments/vouchers", count)).StatusCode);
+            }
 
             current = (await client.GetFromJsonAsync<MaterialTransferVoucherResponse>(route + $"/vouchers/{voucher.Id}"))!;
             Assert.All(current.Lines, x =>

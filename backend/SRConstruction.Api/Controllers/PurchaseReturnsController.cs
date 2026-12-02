@@ -140,10 +140,19 @@ public sealed class PurchaseReturnsController(
         var userId = StockPostingService.GetUserId(User);
         if (userId is null) return (Unauthorized(), null, false);
         reason = reason.Trim();
+        var lineIds = requested.Select(x => x.PurchaseInvoiceLineId).ToArray();
+        var keys = await db.PurchaseInvoiceLines.AsNoTracking()
+            .Where(x => x.PurchaseInvoiceId == invoiceId && lineIds.Contains(x.Id))
+            .Select(x => new { x.Id, x.PurchaseInvoice.SiteId, x.PurchaseInvoice.WarehouseId, x.MaterialId })
+            .ToListAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         if (requestId.HasValue)
-        {
             await stock.LockAsync($"SRReturnRequest:{requestId}", cancellationToken);
+        await stock.LockInvoiceAsync(invoiceId, cancellationToken);
+        foreach (var key in keys.OrderBy(x => x.MaterialId))
+            await stock.LockLocationAsync(key.SiteId, key.WarehouseId, key.MaterialId, cancellationToken);
+        if (requestId.HasValue)
+        {
             var existing = await db.PurchaseReturns.AsNoTracking().SingleOrDefaultAsync(x => x.RequestId == requestId, cancellationToken);
             if (existing is not null)
             {
@@ -156,7 +165,6 @@ public sealed class PurchaseReturnsController(
                 return (null, previous, true);
             }
         }
-        await stock.LockInvoiceAsync(invoiceId, cancellationToken);
         var invoice = await db.PurchaseInvoices
             .Include(x => x.Receipt).Include(x => x.Supplier).Include(x => x.Site).Include(x => x.Warehouse)
             .Include(x => x.Lines).ThenInclude(x => x.Material)
@@ -171,8 +179,10 @@ public sealed class PurchaseReturnsController(
             return (BadRequest("All return lines must belong to the selected invoice."), null, false);
         var selected = requested.Select(x => (Request: x, Line: invoice.Lines.Single(line => line.Id == x.PurchaseInvoiceLineId))).ToList();
         var materialIds = selected.Select(x => x.Line.MaterialId).Distinct().OrderBy(x => x).ToArray();
-        foreach (var materialId in materialIds)
-            await stock.LockLocationAsync(invoice.SiteId, invoice.WarehouseId, materialId, cancellationToken);
+        if (keys.Count != selected.Count || selected.Any(x => !keys.Any(key =>
+            key.Id == x.Line.Id && key.MaterialId == x.Line.MaterialId &&
+            key.SiteId == invoice.SiteId && key.WarehouseId == invoice.WarehouseId)))
+            return (Conflict("Purchase changed. Reload the invoice before returning materials."), null, false);
         var balances = await stock.ReadBalancesAsync(invoice.SiteId is int sid ? [sid] : [], materialIds,
             cancellationToken, invoice.WarehouseId is int wid ? [wid] : []);
         foreach (var group in selected.GroupBy(x => x.Line.MaterialId))

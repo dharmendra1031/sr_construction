@@ -237,9 +237,15 @@ public sealed class PurchaseInvoicesController(
         if (userId is null)
             return Unauthorized();
 
+        // Discover lock coordinates without retaining serializable database locks.
+        var keys = await db.PurchaseInvoiceLines.AsNoTracking().Where(x => x.PurchaseInvoiceId == id)
+            .Select(x => new { x.PurchaseInvoice.SiteId, x.PurchaseInvoice.WarehouseId, x.MaterialId })
+            .Distinct().ToListAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(
             System.Data.IsolationLevel.Serializable, cancellationToken);
         await stock.LockInvoiceAsync(id, cancellationToken);
+        foreach (var key in keys.OrderBy(x => x.MaterialId))
+            await stock.LockLocationAsync(key.SiteId, key.WarehouseId, key.MaterialId, cancellationToken);
 
         var invoice = await WithDetails(db.PurchaseInvoices)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
@@ -260,9 +266,10 @@ public sealed class PurchaseInvoicesController(
         if (invalidLine is not null)
             return Conflict($"Material {invalidLine.Material.Code} is inactive or its unit has changed. Review the material master before receiving.");
 
-        // Lock in consistent order to avoid deadlocks across overlapping receipts.
-        foreach (var materialId in invoice.Lines.Select(x => x.MaterialId).OrderBy(x => x))
-            await stock.LockLocationAsync(invoice.SiteId, invoice.WarehouseId, materialId, cancellationToken);
+        // A concurrent draft edit may have changed the lock coordinates.
+        if (keys.Count != invoice.Lines.Count || invoice.Lines.Any(line => !keys.Any(key =>
+            key.SiteId == invoice.SiteId && key.WarehouseId == invoice.WarehouseId && key.MaterialId == line.MaterialId)))
+            return Conflict("Purchase draft changed. Close and reopen the invoice before continuing.");
 
         var receipt = new PurchaseReceipt
         {

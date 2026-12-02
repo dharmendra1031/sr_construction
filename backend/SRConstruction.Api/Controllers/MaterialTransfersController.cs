@@ -259,16 +259,32 @@ public sealed class MaterialTransfersController(ConstructionDbContext db, StockP
         var userId = StockPostingService.GetUserId(User);
         if (userId is null) return (Unauthorized(), null);
 
+        var ids = commands.Select(x => x.TransferId).OrderBy(x => x).ToArray();
+        // Dispatch coordinates are immutable. Discover them before the serializable transaction.
+        var keys = await db.MaterialTransfers.AsNoTracking().Where(x => ids.Contains(x.Id))
+            .Select(x => new { x.Id, x.MaterialId, x.FromSiteId, x.FromWarehouseId, x.ToSiteId, x.ToWarehouseId })
+            .ToListAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         foreach (var requestId in commands.Select(x => x.RequestId).OrderBy(x => x))
             await stock.LockAsync($"SRTransferEventRequest:{requestId}", cancellationToken);
-        var ids = commands.Select(x => x.TransferId).OrderBy(x => x).ToArray();
         foreach (var id in ids)
             await stock.LockAsync($"SRTransfer:{id}", cancellationToken);
+        // Both sides read the transfer row during stock reconciliation, even for loss events.
+        var locations = keys.SelectMany(x => new[] {
+            (x.MaterialId, SiteId: x.FromSiteId, WarehouseId: x.FromWarehouseId),
+            (x.MaterialId, SiteId: x.ToSiteId, WarehouseId: x.ToWarehouseId) }).Distinct();
+        foreach (var location in locations.OrderBy(x => x.MaterialId)
+            .ThenBy(x => x.SiteId.HasValue ? 0 : 1).ThenBy(x => x.SiteId ?? x.WarehouseId))
+            await stock.LockLocationAsync(location.SiteId, location.WarehouseId, location.MaterialId, cancellationToken);
 
         var rows = await Details(db.MaterialTransfers.Where(x => ids.Contains(x.Id)))
             .OrderBy(x => x.Id).ToListAsync(cancellationToken);
         if (rows.Count != ids.Length) return (NotFound(), null);
+        if (keys.Count != rows.Count || rows.Any(row => !keys.Any(key => key.Id == row.Id &&
+            key.MaterialId == row.MaterialId && key.FromSiteId == row.FromSiteId &&
+            key.FromWarehouseId == row.FromWarehouseId && key.ToSiteId == row.ToSiteId &&
+            key.ToWarehouseId == row.ToWarehouseId)))
+            return (Conflict("Transfer changed. Reload before posting."), null);
         if (voucherId.HasValue && rows.Any(x => x.VoucherId != voucherId.Value))
             return (Conflict("All receipt lines must belong to the selected voucher."), null);
 
@@ -285,11 +301,6 @@ public sealed class MaterialTransfersController(ConstructionDbContext db, StockP
         }
 
         var byId = commands.ToDictionary(x => x.TransferId);
-        foreach (var item in rows.Where(x => byId[x.Id].Kind == "Received")
-            .OrderBy(x => x.MaterialId).ThenBy(x => x.ToSiteId.HasValue ? 0 : 1)
-            .ThenBy(x => x.ToSiteId ?? x.ToWarehouseId))
-            await stock.LockLocationAsync(item.ToSiteId, item.ToWarehouseId, item.MaterialId, cancellationToken);
-
         // Validate every line before changing any tracked balance.
         foreach (var item in rows)
         {
