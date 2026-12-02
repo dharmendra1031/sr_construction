@@ -67,7 +67,7 @@ Sabse pahle masters, uske baad transactions, phir reports. Ek simple working seq
 
 Customer Management \> Add customer → Projects \> New project → Construction Sites \> Add site → Inventory \> Material Settings (Groups, Subgroups, Categories, Units) → Material / Item Master \> Add material
 
-## B. site stock
+## B. Site and warehouse stock
 
 Opening Stock (sirf old stock ke liye) ya Purchase Invoices \> Receive all materials → Site Material Issues \> New material issue → Location Stock mein balance verify
 
@@ -77,7 +77,7 @@ Supplier Management \> Add supplier → Purchase Invoices \> New draft invoice �
 
 ## D. Customer billing
 
-Customer Management \> Add customer → Sales Invoices / RA Bills \> New RA draft → Admin Issue RA bill for project client → Customer Receipts \> Record receipt; Sales Invoices / RA Bills ka History tab check
+Customer Management \> Add customer → Project Client link verify → Sales Invoices / RA Bills \> New RA draft → Admin Issue RA bill for project client → Customer Receipts \> Record receipt; Sales Invoices / RA Bills ka History tab check
 
 ## E. Finance & reports
 
@@ -137,7 +137,7 @@ Exact access server-side check hota hai. Button dikhne/na dikhne par bhi server 
 | **Stage**   | **User action**                                       | **Business impact**                       |
 |-------------|-------------------------------------------------------|-------------------------------------------|
 | 1\. Draft   | Purchase Invoices \> New draft invoice \> Save purchase draft | Stock: no change; Payable: no change      |
-| 2\. Receive | Draft View \> Receive all materials                   | site stock +Qty; Supplier payable created |
+| 2\. Receive | Draft View \> Receive all materials                   | Selected location stock +Qty; Supplier payable created |
 | 3\. Payment | Purchase Payments \> Record payment                   | Supplier outstanding reduces              |
 | 4\. Funding | Payment View \> Select paying account                     | Cash/Bank book balance reduces            |
 | 5\. Review  | Outstanding Report / Supplier Ledger   | Outstanding and account balances checked   |
@@ -188,7 +188,7 @@ Neeche kisi screen naam par click karke guide par ja sakte hain.
 
 > [06 Stock Adjustment](#screen-06-stock-adjustment)
 
-> [07 Location Stock](#screen-07-site-stock)
+> [07 Location Stock](#screen-07-location-stock)
 
 > [08 Site Material Issues](#screen-08-site-material-issues)
 
@@ -242,7 +242,7 @@ Neeche kisi screen naam par click karke guide par ja sakte hain.
 
 > [30 Supplier Outstanding](#screen-30-supplier-outstanding)
 
-## SCREEN 01 \| Dashboard
+## SCREEN 01 Dashboard
 
 DASHBOARD • Open: Dashboard
 
@@ -262,7 +262,7 @@ DASHBOARD • Open: Dashboard
 
 **Access: Read: signed-in staff \| Write: none**
 
-## SCREEN 02 | Projects
+## SCREEN 02 Projects
 
 **Open:** Projects → Projects → New project.
 
@@ -281,7 +281,7 @@ DASHBOARD • Open: Dashboard
 
 **Access:** Admin / ProjectManager for project management; final financial closing/reopening restricted.
 
-## SCREEN 03 \| Construction Sites
+## SCREEN 03 Construction Sites
 
 PROJECTS • Open: Projects \> Construction Sites • New: Add site
 
@@ -303,7 +303,7 @@ PROJECTS • Open: Projects \> Construction Sites • New: Add site
 
 **Access: View: signed-in staff \| Add/Edit: Admin, ProjectManager**
 
-## SCREEN 04 \| Material / Item Master
+## SCREEN 04 Material Item Master
 
 INVENTORY • Open: Inventory \> Material / Item Master • New: Add material
 
@@ -325,7 +325,7 @@ INVENTORY • Open: Inventory \> Material / Item Master • New: Add material
 
 **Access: View: signed-in staff \| Add/Edit: Admin, ProjectManager, StoreKeeper**
 
-## SCREEN 05 | Opening Stock
+## SCREEN 05 Opening Stock
 
 **Open:** Inventory → Opening Stock → New opening entry.
 
@@ -344,7 +344,7 @@ INVENTORY • Open: Inventory \> Material / Item Master • New: Add material
 
 **Access:** Admin, StoreKeeper.
 
-## SCREEN 06 | Stock Adjustment
+## SCREEN 06 Stock Adjustment
 
 **Open:** Inventory → Stock Adjustment → New adjustment.
 
@@ -361,7 +361,7 @@ INVENTORY • Open: Inventory \> Material / Item Master • New: Add material
 
 **Access:** Admin, StoreKeeper.
 
-## SCREEN 07 | Location Stock
+## SCREEN 07 Location Stock
 
 **Open:** Inventory → Location Stock.
 
@@ -375,7 +375,7 @@ INVENTORY • Open: Inventory \> Material / Item Master • New: Add material
 
 **Result:** Read-only report. Correction original receipt, issue, transfer ya authorized adjustment se karein.
 
-## SCREEN 08 | Site Material Issues
+## SCREEN 08 Site Material Issues
 
 **Open:** Inventory → Material Issue → New material issue.
 
@@ -392,7 +392,7 @@ INVENTORY • Open: Inventory \> Material / Item Master • New: Add material
 
 **Access:** Admin, StoreKeeper.
 
-## SCREEN 09 \| Material Groups
+## SCREEN 09 Material Groups
 
 INVENTORY • Open: Inventory \> Material Settings \> Groups • New: Add group
 
@@ -412,7 +412,7 @@ INVENTORY • Open: Inventory \> Material Settings \> Groups • New: Add group
 
 **Access: View: signed-in staff \| Manage: Admin, ProjectManager**
 
-## SCREEN 10 \| Material Subgroups
+## SCREEN 10 Material Subgroups
 
 INVENTORY • Open: Inventory \> Material Settings \> Subgroups • New: Add subgroup
 
@@ -434,7 +434,7 @@ INVENTORY • Open: Inventory \> Material Settings \> Subgroups • New: Add sub
 
 **Access: View: signed-in staff \| Manage: Admin, ProjectManager**
 
-## SCREEN 11 \| Material Categories
+## SCREEN 11 Material Categories
 
 INVENTORY • Open: Inventory \> Material Settings \> Categories • New: Add category
 
@@ -454,7 +454,7 @@ INVENTORY • Open: Inventory \> Material Settings \> Categories • New: Add ca
 
 **Access: View: signed-in staff \| Manage: Admin, ProjectManager**
 
-## SCREEN 12 \| Material Units
+## SCREEN 12 Material Units
 
 INVENTORY • Open: Inventory \> Material Settings \> Units • New: Add unit
 
@@ -474,7 +474,7 @@ INVENTORY • Open: Inventory \> Material Settings \> Units • New: Add unit
 
 **Access: View: signed-in staff \| Manage: Admin, ProjectManager**
 
-## SCREEN 13 \| Supplier Management
+## SCREEN 13 Supplier Management
 
 PURCHASE • Open: Purchase \> Supplier Management • New: Add supplier
 
@@ -494,7 +494,7 @@ PURCHASE • Open: Purchase \> Supplier Management • New: Add supplier
 
 **Access: View: signed-in staff \| Add/Edit: Admin, Accountant**
 
-## SCREEN 14 | Purchase Invoices
+## SCREEN 14 Purchase Invoices
 
 **Open:** Purchase → Purchase Invoices → New draft invoice.
 
@@ -511,7 +511,7 @@ PURCHASE • Open: Purchase \> Supplier Management • New: Add supplier
 
 **Access:** Draft: Admin, Accountant; Receive: Admin, StoreKeeper.
 
-## SCREEN 15 | Purchase History
+## SCREEN 15 Purchase History
 
 **Open:** Purchase → Purchase Invoices → History.
 
@@ -523,7 +523,7 @@ PURCHASE • Open: Purchase \> Supplier Management • New: Add supplier
 
 **Result:** Read-only report; invoice aur material wise totals ka meaning alag hai.
 
-## SCREEN 16 | Purchase Returns
+## SCREEN 16 Purchase Returns
 
 **Open:** Purchase → Purchase Returns → Return material.
 
@@ -540,7 +540,7 @@ PURCHASE • Open: Purchase \> Supplier Management • New: Add supplier
 
 **Access:** Admin.
 
-## SCREEN 17 | Purchase Payments
+## SCREEN 17 Purchase Payments
 
 **Open:** Purchase → Purchase Payments → Record payment.
 
@@ -558,7 +558,7 @@ PURCHASE • Open: Purchase \> Supplier Management • New: Add supplier
 
 **Access:** Admin, Accountant record/fund; Admin reverse.
 
-## SCREEN 18 \| Customer Management
+## SCREEN 18 Customer Management
 
 SALES & BILLING • Open: Sales & Billing \> Customer Management • New: Add customer
 
@@ -572,13 +572,13 @@ SALES & BILLING • Open: Sales & Billing \> Customer Management • New: Add cu
 
 **Example:** CUS-101, Rohan Developers, Kanpur.
 
-**After action:** RA bill issue karte waqt customer select kar sakte hain.
+**After action:** Project banate waqt existing Customer Master record ko Client select karein; RA bill mein wahi linked client verify hota hai.
 
 **Check:** Customer balance manually edit nahi hota; issued bills/receipts se banta hai.
 
 **Access: View: signed-in staff \| Add/Edit: Admin, Accountant**
 
-## SCREEN 19 | Sales Invoices / RA Bills
+## SCREEN 19 Sales Invoices RA Bills
 
 **Open:** Sales & Billing → Sales Invoices / RA Bills → New RA draft.
 
@@ -596,7 +596,7 @@ SALES & BILLING • Open: Sales & Billing \> Customer Management • New: Add cu
 
 **Access:** Admin/ProjectManager draft; Admin issue.
 
-## SCREEN 20 \| Sales History
+## SCREEN 20 Sales History
 
 SALES & BILLING • Open: Sales & Billing \> Sales Invoices / RA Bills \> History
 
@@ -618,7 +618,7 @@ SALES & BILLING • Open: Sales & Billing \> Sales Invoices / RA Bills \> Histor
 
 **Access: View: signed-in staff \| Write: none**
 
-## SCREEN 21 \| Credit Notes
+## SCREEN 21 Credit Notes
 
 SALES & BILLING • Open: Sales & Billing \> Credit Notes • New: New credit note
 
@@ -640,7 +640,7 @@ SALES & BILLING • Open: Sales & Billing \> Credit Notes • New: New credit no
 
 **Access: View: signed-in staff \| Credit note: Admin**
 
-## SCREEN 22 | Customer Receipts
+## SCREEN 22 Customer Receipts
 
 **Open:** Sales & Billing → Customer Receipts → Record receipt.
 
@@ -655,7 +655,7 @@ SALES & BILLING • Open: Sales & Billing \> Credit Notes • New: New credit no
 
 **Access:** Admin, Accountant record; Admin reverse.
 
-## SCREEN 23 \| Cash Account
+## SCREEN 23 Cash Account
 
 ACCOUNTS • Open: Accounts \> Cash Account • New: Add cash account
 
@@ -675,7 +675,7 @@ ACCOUNTS • Open: Accounts \> Cash Account • New: Add cash account
 
 **Access: View: signed-in staff \| Manage: Admin, Accountant**
 
-## SCREEN 24 \| Bank Account
+## SCREEN 24 Bank Account
 
 ACCOUNTS • Open: Accounts \> Bank Account • New: Add bank account
 
@@ -695,7 +695,7 @@ ACCOUNTS • Open: Accounts \> Bank Account • New: Add bank account
 
 **Access: View: signed-in staff \| Manage: Admin, Accountant**
 
-## SCREEN 25 \| Internal Transfers
+## SCREEN 25 Internal Transfers
 
 ACCOUNTS • Open: Accounts \> Internal Transfers • New: New transfer
 
@@ -717,7 +717,7 @@ ACCOUNTS • Open: Accounts \> Internal Transfers • New: New transfer
 
 **Access: View: signed-in staff \| Transfer: Admin, Accountant**
 
-## SCREEN 26 \| Customer Ledger
+## SCREEN 26 Customer Ledger
 
 ACCOUNTS • Open: Accounts \> Customer Ledger
 
@@ -739,7 +739,7 @@ ACCOUNTS • Open: Accounts \> Customer Ledger
 
 **Access: View: signed-in staff \| Write: none**
 
-## SCREEN 27 \| Supplier Ledger
+## SCREEN 27 Supplier Ledger
 
 ACCOUNTS • Open: Accounts \> Supplier Ledger
 
@@ -761,7 +761,7 @@ ACCOUNTS • Open: Accounts \> Supplier Ledger
 
 **Access: View: signed-in staff \| Write: none**
 
-## SCREEN 28 \| Day Book
+## SCREEN 28 Day Book
 
 ACCOUNTS • Open: Accounts \> Day Book
 
@@ -783,7 +783,7 @@ ACCOUNTS • Open: Accounts \> Day Book
 
 **Access: View: signed-in staff \| Write: none**
 
-## SCREEN 29 \| Outstanding Report
+## SCREEN 29 Outstanding Report
 
 ACCOUNTS • Open: Accounts \> Outstanding Report
 
@@ -805,7 +805,7 @@ ACCOUNTS • Open: Accounts \> Outstanding Report
 
 **Access: View: signed-in staff \| Write: none**
 
-## SCREEN 30 \| Supplier Outstanding
+## SCREEN 30 Supplier Outstanding
 
 ACCOUNTS • Open: Accounts \> Outstanding Report \> Supplier summary
 
@@ -827,7 +827,7 @@ ACCOUNTS • Open: Accounts \> Outstanding Report \> Supplier summary
 
 **Access: View: signed-in staff \| Write: none**
 
-## SCREEN 31 | Warehouse Master
+## SCREEN 31 Warehouse Master
 
 **Open:** Inventory → Warehouse Master → Add warehouse.
 
@@ -838,7 +838,7 @@ ACCOUNTS • Open: Accounts \> Outstanding Report \> Supplier summary
 
 **Example:** WH-01 / Main Godown. Warehouse kisi ek project's construction site nahi hai. Warehouse master save karne se stock automatic add nahi hota.
 
-## SCREEN 32 | Material Transfer
+## SCREEN 32 Material Transfer
 
 **Open:** Inventory → Material Transfer → Dispatch material.
 
@@ -861,7 +861,7 @@ ACCOUNTS • Open: Accounts \> Outstanding Report \> Supplier summary
 1. Project ki linked Client, sites aur pending stock/financial entries check karein.
 2. Construction Sites mein site View se available status action use karein only after actual work/stock/transit checks; material physically move karna ho to Material Transfer use karein, artificial zero adjustment nahi.
 3. Projects → View → Complete project when operations actually complete and system permits.
-4. Admin project View mein financial closing review action kholein. Operational completion, Active sites, Sites with stock / transit, Pending purchase invoices, Pending RA bills, Client outstanding, Supplier outstanding aur Pending payment funding check karein.
+4. Admin project View mein **Closing review** click karein. Operational completion, Active sites, Sites with stock / transit, Pending purchase invoices, Pending RA bills, Client outstanding, Supplier outstanding aur Pending payment funding check karein.
 5. Closing blocked ho to listed blockers ke original workflows complete karein. Outstanding ko fake payment se clear na karein.
 6. Ready to close hone par Reason bharein → Financially close project.
 7. Financial audit history mein action, date/time, user ID aur reason verify karein.
@@ -912,5 +912,5 @@ Purchase Invoice aur RA Bill mein desktop par ek material/work line ek compact r
 
 ### Keyboard navigation
 
-Enter moves to the next editable field after validation. Arrow Up returns to the previous editable field without validating the current value, and does not increase a numeric quantity or change a closed single-select value. Use Alt+Down to open a native dropdown, then choose an option. Multiline notes, date/time fields and native selection controls such as radio buttons retain their usual arrow-key behaviour. Tab and Shift+Tab remain available as standard browser navigation.
+Enter dabane par valid field se next editable field par jayenge. Arrow Up se previous editable field par jayenge; numeric quantity increase nahi hogi aur closed dropdown ki selection nahi badlegi. Native dropdown kholne ke liye Alt+Down use karein. Multiline notes, date/time aur radio buttons mein usual arrow keys kaam karti hain. Tab aur Shift+Tab bhi available hain.
 
