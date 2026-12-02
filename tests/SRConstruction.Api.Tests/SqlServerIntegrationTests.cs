@@ -857,6 +857,80 @@ public sealed class SqlServerIntegrationTests
             Assert.Equal((issueWins ? 10 : 30) * rate, company.TotalInventoryValue);
             Assert.Equal(0m, company.ResolvedTransferLossValue);
         }
+        await VerifyOpeningAndAdjustmentConcurrency(client, site.Id, warehouse.Id);
+    }
+
+    private static async Task VerifyOpeningAndAdjustmentConcurrency(HttpClient client, int siteId, int warehouseId)
+    {
+        const string openingRoute = "/api/opening-stock/vouchers";
+        const string adjustmentRoute = "/api/stock-adjustments/vouchers";
+        foreach (var (locationSite, locationWarehouse, suffix) in new (int?, int?, string)[]
+            { (siteId, null, "S"), (null, warehouseId, "W") })
+        {
+            async Task<MaterialResponse> NewMaterial(string number) =>
+                await Create<MaterialResponse>(client, "/api/materials", new MaterialRequest
+                {
+                    Code = "SQL-OA-" + suffix + number, Name = "Opening adjustment race " + suffix + number,
+                    Category = "Civil", Unit = "Bag", StandardRate = 10, ReorderLevel = 0
+                });
+            var first = await NewMaterial("1");
+            var second = await NewMaterial("2");
+            OpeningStockVoucherRequest Opening() => new()
+            {
+                SiteId = locationSite, WarehouseId = locationWarehouse, RequestId = Guid.NewGuid(),
+                Lines = [new() { MaterialId = first.Id, Quantity = 80, UnitCost = 10 },
+                    new() { MaterialId = second.Id, Quantity = 80, UnitCost = 10 }]
+            };
+            StockAdjustmentVoucherRequest Adjustment(decimal book, decimal physical) => new()
+            {
+                SiteId = locationSite, WarehouseId = locationWarehouse, RequestId = Guid.NewGuid(), Reason = "SQL count",
+                Lines = [new() { MaterialId = first.Id, BookQuantity = book, PhysicalQuantity = physical },
+                    new() { MaterialId = second.Id, BookQuantity = book, PhysicalQuantity = physical }]
+            };
+            async Task CheckQuantity(decimal expected)
+            {
+                var location = locationSite.HasValue ? $"siteId={locationSite}" : $"warehouseId={locationWarehouse}";
+                foreach (var id in new[] { first.Id, second.Id })
+                {
+                    var balances = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+                        $"/api/stock/balances?{location}&materialId={id}"))!;
+                    Assert.Equal(expected, Assert.Single(balances.Items).Quantity);
+                }
+            }
+            var openings = new[] { Opening(), Opening() };
+            var posted = await Task.WhenAll(openings.Select(x => client.PostAsJsonAsync(openingRoute, x)));
+            Assert.Single(posted, x => x.StatusCode == HttpStatusCode.Created);
+            Assert.Single(posted, x => x.StatusCode == HttpStatusCode.Conflict);
+            var winner = Array.FindIndex(posted, x => x.StatusCode == HttpStatusCode.Created);
+            var opening = (await posted[winner].Content.ReadFromJsonAsync<OpeningStockVoucherResponse>())!;
+            Assert.Equal(2, opening.Lines.Count);
+            Assert.Equal(1600m, opening.Value);
+            var openingReplay = await client.PostAsJsonAsync(openingRoute, openings[winner]);
+            Assert.Equal(HttpStatusCode.OK, openingReplay.StatusCode);
+            Assert.Equal(opening.Id, (await openingReplay.Content.ReadFromJsonAsync<OpeningStockVoucherResponse>())!.Id);
+            await CheckQuantity(80);
+
+            var adjustments = new[] { Adjustment(80, 60), Adjustment(80, 60) };
+            // Distinct request IDs must not post the same physical count twice.
+            var counted = await Task.WhenAll(adjustments.Select(x => client.PostAsJsonAsync(adjustmentRoute, x)));
+            Assert.Single(counted, x => x.StatusCode == HttpStatusCode.Created);
+            Assert.Single(counted, x => x.StatusCode == HttpStatusCode.Conflict);
+            winner = Array.FindIndex(counted, x => x.StatusCode == HttpStatusCode.Created);
+            var adjustment = (await counted[winner].Content.ReadFromJsonAsync<StockAdjustmentVoucherResponse>())!;
+            Assert.Equal(2, adjustment.Lines.Count);
+            var replays = await Task.WhenAll(client.PostAsJsonAsync(adjustmentRoute, adjustments[winner]),
+                client.PostAsJsonAsync(adjustmentRoute, adjustments[winner]));
+            foreach (var replay in replays)
+            {
+                Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+                Assert.Equal(adjustment.Id, (await replay.Content.ReadFromJsonAsync<StockAdjustmentVoucherResponse>())!.Id);
+            }
+            await CheckQuantity(60);
+            var stale = Adjustment(60, 50);
+            stale.Lines[1].BookQuantity = 80;
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(adjustmentRoute, stale)).StatusCode);
+            await CheckQuantity(60);
+        }
     }
 
     private static async Task VerifyTransferConcurrency(HttpClient client, int customerId)

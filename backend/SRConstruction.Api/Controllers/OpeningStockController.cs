@@ -133,8 +133,13 @@ public sealed class OpeningStockController(
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         if (requestId.HasValue)
+                await stock.LockAsync($"SROpeningRequest:{requestId}", cancellationToken);
+        // Acquire stock locks before serializable request reads to avoid lock inversion.
+        var materialIds = lines.Select(x => x.MaterialId).OrderBy(x => x).ToArray();
+        foreach (var id in materialIds)
+            await stock.LockLocationAsync(siteId, warehouseId, id, cancellationToken);
+        if (requestId.HasValue)
         {
-            await stock.LockAsync($"SROpeningRequest:{requestId}", cancellationToken);
             var existing = await db.OpeningStockEntries.AsNoTracking().SingleOrDefaultAsync(x => x.RequestId == requestId, cancellationToken);
             if (existing is not null)
             {
@@ -147,9 +152,6 @@ public sealed class OpeningStockController(
                 return (null, previous, true);
             }
         }
-        var materialIds = lines.Select(x => x.MaterialId).OrderBy(x => x).ToArray();
-        foreach (var id in materialIds)
-            await stock.LockLocationAsync(siteId, warehouseId, id, cancellationToken);
         if (siteId is int sid)
         {
             var site = await db.Sites.AsNoTracking().Include(x => x.Project).FirstOrDefaultAsync(x => x.Id == sid, cancellationToken);
