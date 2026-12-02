@@ -752,6 +752,160 @@ public sealed class SqlServerIntegrationTests
                 Assert.Equal(cancelRequest.Reason, x.CancellationReason);
             });
         }
+
+        await VerifyTransferConcurrency(client, customer.Id);
+    }
+
+    private static async Task VerifyTransferConcurrency(HttpClient client, int customerId)
+    {
+        const string route = "/api/material-transfers";
+        var project = await Create<ProjectResponse>(client, "/api/projects", new ProjectRequest
+        {
+            Code = "SQL-TR-RACE", Name = "Transfer concurrency project", CustomerId = customerId,
+            Location = "Kanpur", ManagerName = "Manager", ContractValue = 100000
+        });
+        async Task<SiteResponse> NewSite(string suffix) => await Create<SiteResponse>(client, "/api/sites",
+            new SiteRequest { ProjectId = project.Id, Code = "SQL-TR-S-" + suffix, Name = "Transfer site " + suffix,
+                Location = "Kanpur", SupervisorName = "Supervisor", WorkStage = "Foundation" });
+        async Task<WarehouseResponse> NewWarehouse(string suffix) => await Create<WarehouseResponse>(client, "/api/warehouses",
+            new WarehouseRequest { Code = "SQL-TR-W-" + suffix, Name = "Transfer warehouse " + suffix, Location = "Kanpur" });
+        var sourceSite = await NewSite("A");
+        var targetSite = await NewSite("B");
+        var sourceWarehouse = await NewWarehouse("A");
+        var targetWarehouse = await NewWarehouse("B");
+
+        foreach (var (fromWarehouse, toWarehouse) in new[] { (false, false), (false, true), (true, false), (true, true) })
+        {
+            var suffix = (fromWarehouse ? "W" : "S") + (toWarehouse ? "W" : "S");
+            var from = fromWarehouse ? $"warehouseId={sourceWarehouse.Id}" : $"siteId={sourceSite.Id}";
+            var to = toWarehouse ? $"warehouseId={targetWarehouse.Id}" : $"siteId={targetSite.Id}";
+            var first = await Create<MaterialResponse>(client, "/api/materials", new MaterialRequest
+            {
+                Code = "SQL-TR-M-" + suffix + "-1", Name = "Race material " + suffix + " first",
+                Category = "Civil", Unit = "Bag", StandardRate = 350, ReorderLevel = 0
+            });
+            var second = await Create<MaterialResponse>(client, "/api/materials", new MaterialRequest
+            {
+                Code = "SQL-TR-M-" + suffix + "-2", Name = "Race material " + suffix + " second",
+                Category = "Civil", Unit = "Bag", StandardRate = 125, ReorderLevel = 0
+            });
+            foreach (var (id, rate) in new[] { (first.Id, 350m), (second.Id, 125m) })
+                await Create<OpeningStockResponse>(client, "/api/opening-stock", new OpeningStockRequest
+                {
+                    SiteId = fromWarehouse ? null : sourceSite.Id, WarehouseId = fromWarehouse ? sourceWarehouse.Id : null,
+                    MaterialId = id, Quantity = 80, UnitCost = rate
+                });
+            MaterialTransferVoucherRequest DispatchRequest() => new()
+            {
+                RequestId = Guid.NewGuid(), FromSiteId = fromWarehouse ? null : sourceSite.Id,
+                FromWarehouseId = fromWarehouse ? sourceWarehouse.Id : null,
+                ToSiteId = toWarehouse ? null : targetSite.Id, ToWarehouseId = toWarehouse ? targetWarehouse.Id : null,
+                Lines = [new() { MaterialId = first.Id, Quantity = 50 }, new() { MaterialId = second.Id, Quantity = 50 }]
+            };
+            async Task CheckBalance(int id, string location, decimal qty, decimal rate)
+            {
+                var page = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+                    $"/api/stock/balances?{location}&materialId={id}"))!;
+                Assert.Equal(qty, page.Items.Sum(x => x.Quantity));
+                Assert.Equal(qty * rate, page.Items.Sum(x => x.Value));
+            }
+            async Task CheckCompany(int id, decimal rate, decimal transit, decimal loss)
+            {
+                var company = (await client.GetFromJsonAsync<CompanyInventoryValueResponse>(
+                    $"/api/stock/balances/company-value?materialId={id}"))!;
+                Assert.Equal(transit * rate, company.InTransitValue);
+                Assert.Equal(loss * rate, company.ResolvedTransferLossValue);
+                Assert.Equal((80 - loss) * rate, company.TotalInventoryValue);
+                Assert.Equal(transit > 0 ? 1 : 0, company.PendingTransferCount);
+            }
+            // Distinct requests compete for the same two materials: one complete voucher or none.
+            var requests = new[] { DispatchRequest(), DispatchRequest() };
+            var dispatches = await Task.WhenAll(requests.Select(x => client.PostAsJsonAsync(route + "/vouchers", x)));
+            Assert.Single(dispatches, x => x.StatusCode == HttpStatusCode.Created);
+            Assert.Single(dispatches, x => x.StatusCode == HttpStatusCode.Conflict);
+            var winner = Array.FindIndex(dispatches, x => x.StatusCode == HttpStatusCode.Created);
+            var voucher = (await dispatches[winner].Content.ReadFromJsonAsync<MaterialTransferVoucherResponse>())!;
+            Assert.Equal(2, voucher.Lines.Count);
+            var replay = await client.PostAsJsonAsync(route + "/vouchers", requests[winner]);
+            Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+            Assert.Equal(voucher.Id, (await replay.Content.ReadFromJsonAsync<MaterialTransferVoucherResponse>())!.Id);
+            foreach (var (id, rate) in new[] { (first.Id, 350m), (second.Id, 125m) })
+            {
+                await CheckBalance(id, from, 30, rate);
+                await CheckBalance(id, to, 0, rate);
+                await CheckCompany(id, rate, 50, 0);
+            }
+            var line1 = voucher.Lines.Single(x => x.MaterialId == first.Id);
+            var line2 = voucher.Lines.Single(x => x.MaterialId == second.Id);
+            var receiptPath = route + $"/vouchers/{voucher.Id}/receive";
+            var partial = new MaterialTransferVoucherReceiptRequest
+            {
+                Lines = [new() { TransferId = line1.Id, RequestId = Guid.NewGuid(), Quantity = 15 },
+                    new() { TransferId = line2.Id, RequestId = Guid.NewGuid(), Quantity = 15 }]
+            };
+            // Same request replayed concurrently must create exactly one event per line.
+            var partials = await Task.WhenAll(client.PostAsJsonAsync(receiptPath, partial),
+                client.PostAsJsonAsync(receiptPath, partial));
+            Assert.All(partials, x => Assert.Equal(HttpStatusCode.OK, x.StatusCode));
+            var current = (await client.GetFromJsonAsync<MaterialTransferVoucherResponse>(route + $"/vouchers/{voucher.Id}"))!;
+            Assert.All(current.Lines, x =>
+            {
+                Assert.Equal(35m, x.RemainingQuantity);
+                Assert.Equal(15m, x.ReceivedQuantity);
+                Assert.Single(x.Events);
+            });
+            await CheckCompany(first.Id, 350, 35, 0);
+            await CheckCompany(second.Id, 125, 35, 0);
+
+            async Task<HttpResponseMessage> Loss(decimal quantity, string kind) =>
+                await client.PostAsJsonAsync(route + $"/{line1.Id}/resolve-loss", new MaterialTransferLossRequest
+                { RequestId = Guid.NewGuid(), Quantity = quantity, Kind = kind, Remarks = "Verified transit discrepancy" });
+            Assert.Equal(HttpStatusCode.OK, (await Loss(2, "Shortage")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Loss(3, "Damage")).StatusCode);
+            await CheckCompany(first.Id, 350, 30, 5);
+
+            // Receipt and loss compete for all remaining units of the first line.
+            var finalReceipt = new MaterialTransferReceiptRequest { RequestId = Guid.NewGuid(), Quantity = 30 };
+            var competing = await Task.WhenAll(client.PostAsJsonAsync(route + $"/{line1.Id}/receive", finalReceipt),
+                Loss(30, "Shortage"));
+            Assert.Single(competing, x => x.StatusCode == HttpStatusCode.OK);
+            Assert.Single(competing, x => x.StatusCode == HttpStatusCode.Conflict);
+            var received = competing[0].StatusCode == HttpStatusCode.OK ? 45m : 15m;
+            var lost = 50 - received;
+            var finishSecond = await client.PostAsJsonAsync(route + $"/{line2.Id}/receive",
+                new MaterialTransferReceiptRequest { RequestId = Guid.NewGuid(), Quantity = 35 });
+            Assert.Equal(HttpStatusCode.OK, finishSecond.StatusCode);
+
+            current = (await client.GetFromJsonAsync<MaterialTransferVoucherResponse>(route + $"/vouchers/{voucher.Id}"))!;
+            Assert.All(current.Lines, x =>
+            {
+                Assert.Equal(0m, x.RemainingQuantity);
+                Assert.Equal(0m, x.RemainingValue);
+                Assert.Equal(x.Quantity, x.ReceivedQuantity + x.LostQuantity);
+                Assert.Equal(x.Value, x.Events.Sum(e => e.Value));
+            });
+            var settled = current.Lines.Single(x => x.MaterialId == first.Id);
+            Assert.Equal(received, settled.ReceivedQuantity);
+            Assert.Equal(lost, settled.LostQuantity);
+            Assert.Equal(4, settled.Events.Count);
+            Assert.Equal(2, current.Lines.Single(x => x.MaterialId == second.Id).Events.Count);
+            await CheckBalance(first.Id, from, 30, 350);
+            await CheckBalance(first.Id, to, received, 350);
+            await CheckBalance(second.Id, from, 30, 125);
+            await CheckBalance(second.Id, to, 50, 125);
+            await CheckCompany(first.Id, 350, 0, lost);
+            await CheckCompany(second.Id, 125, 0, 0);
+            var register = (await client.GetFromJsonAsync<PagedResult<MaterialTransferRegisterResponse>>(
+                route + $"/register?search=MV-{voucher.Id:D6}&materialId={first.Id}&pending=false"))!;
+            var row = Assert.Single(register.Items);
+            Assert.Equal("Resolved", row.Status);
+            Assert.Equal(2, row.LineCount);
+            Assert.Equal(0m, row.RemainingValue);
+            Assert.Equal(50 * 350m + 50 * 125m, row.Value);
+            Assert.Equal(lost * 350m, row.LossValue);
+            Assert.Equal(received * 350m + 50 * 125m, row.ReceivedValue);
+            Assert.Equal(row.Value, row.ReceivedValue + row.LossValue);
+        }
     }
 
     private static async Task<T> Create<T>(
