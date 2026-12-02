@@ -56,6 +56,49 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
     }
 
     [Fact]
+    public async Task DraftEditReusesInvoiceAndBlocksStaleReceiptAndReceivedEdit()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (supplierId, siteId, materials) = await CreateMasters(client);
+        var draft = NewInvoice(supplierId, siteId, materials);
+        var created = await client.PostAsJsonAsync("/api/purchase-invoices", draft);
+        created.EnsureSuccessStatusCode();
+        var invoice = (await created.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>())!;
+        var path = $"/api/purchase-invoices/{invoice.Id}";
+        Assert.False(string.IsNullOrEmpty(invoice.DraftVersion));
+        draft.Lines.RemoveAt(1);
+        draft.Lines[0].Quantity = 7;
+        draft.Lines[0].UnitPrice = 125;
+        using var viewer = _factory.CreateAuthenticatedClient(UserRoles.Viewer);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PutAsJsonAsync(path, draft)).StatusCode);
+        client.DefaultRequestHeaders.TryAddWithoutValidation("If-Match", "\"" + invoice.DraftVersion + "\"");
+        var updated = await client.PutAsJsonAsync(path, draft);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        var saved = (await updated.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>())!;
+        Assert.Equal(invoice.Id, saved.Id);
+        Assert.Equal(invoice.CreatedUtc, saved.CreatedUtc);
+        Assert.Equal("Draft", saved.Status);
+        Assert.Equal(875m, saved.Amount);
+        Assert.Null(saved.Outstanding);
+        Assert.Single(saved.Lines);
+        Assert.Equal(invoice.Lines.Single(x => x.MaterialId == materials[0]).Id, saved.Lines[0].Id);
+        Assert.NotEqual(invoice.DraftVersion, saved.DraftVersion);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(path, draft)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(path + "/receive", null)).StatusCode);
+        Assert.Empty((await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}"))!.Items);
+        client.DefaultRequestHeaders.Remove("If-Match");
+        client.DefaultRequestHeaders.TryAddWithoutValidation("If-Match", "\"" + saved.DraftVersion + "\"");
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsync(path + "/receive", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(path, draft)).StatusCode);
+        var received = (await client.GetFromJsonAsync<PurchaseInvoiceResponse>(path))!;
+        Assert.Equal(875m, received.Outstanding);
+        var balance = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}"))!;
+        Assert.Equal(7m, Assert.Single(balance.Items).Quantity);
+    }
+
+    [Fact]
     public async Task SupplierWithPendingPurchaseDraftCannotDeactivateButPostedPayableRemainsValid()
     {
         using var client = _factory.CreateAuthenticatedClient();

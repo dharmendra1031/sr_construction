@@ -193,7 +193,8 @@
       notes: item.notes,
       siteId: item.siteId,
       warehouseId: item.warehouseId,
-      returnedAmount: item.returnedAmount ?? 0
+      returnedAmount: item.returnedAmount ?? 0,
+      draftVersion: item.draftVersion ?? null
     }),
     sales: item => ({
       id: item.id,

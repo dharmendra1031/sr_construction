@@ -48,7 +48,8 @@ public sealed record PurchaseInvoiceResponse(
     string InvoiceNumber, DateOnly InvoiceDate, string Notes,
     string Status, decimal Amount, DateTime CreatedUtc,
     IReadOnlyList<PurchaseInvoiceLineResponse> Lines, decimal? Outstanding,
-    decimal ReturnedAmount, int? WarehouseId = null, string? WarehouseName = null);
+    decimal ReturnedAmount, int? WarehouseId = null, string? WarehouseName = null,
+    string? DraftVersion = null);
 
 public sealed record PurchaseReceiptResponse(
     int Id, int PurchaseInvoiceId, int? SiteId, string InvoiceNumber,

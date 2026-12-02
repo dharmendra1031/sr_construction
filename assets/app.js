@@ -742,6 +742,13 @@ function details(r,s) {
     });
   }
   if(state.page==="purchase"){
+    if(r.status==="Draft" && canEdit("purchase")){
+      footer.insertAdjacentHTML("beforeend",
+        '<button type="button" class="btn btn-outline-primary master-action" id="editPurchaseDraft">Edit draft</button>');
+      footer.querySelector("#editPurchaseDraft").addEventListener("click",()=>{
+        afterDetailsClose(()=>showPurchaseDraftForm(r));
+      });
+    }
     if(r.status==="Draft" && ["Admin","StoreKeeper"].includes(state.user?.role)){
       footer.insertAdjacentHTML("beforeend",
         '<button type="button" class="btn btn-primary master-action" id="receiveInvoice">Receive all materials</button>');
@@ -752,7 +759,7 @@ function details(r,s) {
         const button=footer.querySelector("#receiveInvoice");
         button.disabled=true;
         try{
-          await api.receivePurchase(r.id);
+          await api.receivePurchase(r.id,r.draftVersion);
           modal.hide();toast("Materials received into location stock.");
           await refreshAfterSave("purchase");
         }catch(error){
@@ -1749,14 +1756,15 @@ async function showStockForm() {
   }catch(error){if(current()){fields.textContent=error.message;submit.disabled=true;}}
 }
 
-async function showPurchaseDraftForm() {
-  if(state.page!=="purchase"||!canEdit("purchase"))return;
-  state.editId=null;
+async function showPurchaseDraftForm(invoice=null) {
+  if(state.page!=="purchase"||!canEdit("purchase")||(invoice&&invoice.status!=="Draft"))return;
+  state.editId=invoice?.id??null;
+  state.purchaseDraftVersion=invoice?.draftVersion??null;
   state.paymentInvoiceId=null;
   state.returnInvoiceId=null;
-  setSaveLabel("Save purchase draft");
+  setSaveLabel(invoice?"Save draft changes":"Save purchase draft");
   document.getElementById("recordDrawerGroup").textContent="Purchase";
-  document.getElementById("recordDrawerTitle").textContent="Create invoice draft";
+  document.getElementById("recordDrawerTitle").textContent=invoice?"Edit invoice draft":"Create invoice draft";
   document.querySelector(".form-preview-message").textContent=
     "Draft only. Stock and supplier payable are posted together when all materials are received.";
   const fields=document.getElementById("recordFormFields");
@@ -1769,7 +1777,7 @@ async function showPurchaseDraftForm() {
   try {
     const [suppliers,sites,materials]=await Promise.all([
       loadActiveOptions("suppliers"),
-      loadActiveOptions("stockLocations").then(items=>items.filter(x=>!state.project||x.projectId===Number(state.project))),
+      loadActiveOptions("stockLocations").then(items=>items.filter(x=>invoice||!state.project||x.projectId===Number(state.project))),
       loadActiveOptions("items")
     ]);
     if(state.page!=="purchase"||formRequestVersion!==formVersion)return;
@@ -1783,7 +1791,7 @@ async function showPurchaseDraftForm() {
       [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),
         String(today.getDate()).padStart(2,"0")].join("-");
 
-    if(state.project)fields.querySelector("#purchaseSite").insertAdjacentHTML("afterend",'<p class="form-text mb-0">Only sites in the selected project are shown. For warehouse purchases, close this form and select All projects.</p>');
+    if(state.project&&!invoice)fields.querySelector("#purchaseSite").insertAdjacentHTML("afterend",'<p class="form-text mb-0">Only sites in the selected project are shown. For warehouse purchases, close this form and select All projects.</p>');
     const lines=fields.querySelector("#purchaseLines");
     function updateDraftTotal(){
       const amount=[...lines.querySelectorAll(".purchase-line")].reduce((sum,row)=>{
@@ -1807,7 +1815,7 @@ async function showPurchaseDraftForm() {
     }
     lines.addEventListener("input",updateDraftTotal);
     lines.addEventListener("change",updateDraftTotal);
-    function addLine(){
+    function addLine(saved=null){
       if(lines.children.length>=50)return;
       const row=document.createElement("div");
       row.className="purchase-line border rounded p-2 mb-2";
@@ -1846,6 +1854,12 @@ async function showPurchaseDraftForm() {
           if(stillCurrent())check.disabled=false;
         }
       });
+      if(saved){
+        materialInput.value=String(saved.materialId);
+        row.querySelector('[name="lineQuantity"]').value=saved.quantity;
+        row.querySelector('[name="lineUnitPrice"]').value=saved.unitPrice;
+        check.disabled=!materialInput.value;
+      }
       lines.appendChild(row);
       fields.querySelector("#addPurchaseLine").disabled=lines.children.length>=50;
       updateDraftTotal();
@@ -1859,7 +1873,14 @@ async function showPurchaseDraftForm() {
       updateDraftTotal();
       lines.querySelectorAll(".remove-purchase-line").forEach(button=>{button.disabled=lines.children.length===1;});
     });
-    addLine();
+    if(invoice){
+      form.elements.namedItem("supplierId").value=String(invoice.supplierId);
+      form.elements.namedItem("siteId").value=invoice.warehouseId?"warehouse:"+invoice.warehouseId:String(invoice.siteId);
+      form.elements.namedItem("invoiceNumber").value=invoice.number;
+      form.elements.namedItem("invoiceDate").value=invoice.date;
+      form.elements.namedItem("notes").value=invoice.notes??"";
+      invoice.lines.forEach(line=>addLine(line));
+    }else addLine();
     if(!sites.length||!suppliers.length||!materials.length){
       fields.insertAdjacentHTML("beforeend",
         '<p class="text-danger small mb-0">'+[
@@ -2702,7 +2723,7 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
       }
     }
     const payload=contract.createRequest(page,fields);
-    await api.save(page,payload,state.editId);
+    await api.save(page,payload,state.editId,page==="purchase"?state.purchaseDraftVersion:null);
     if(["opening","adjustment","siteIssues","purchase"].includes(page))state.current=1;
     closeRecordDrawer();toast(({purchase:"Purchase draft saved. Receive materials when delivered.",sales:"RA draft saved. Issue the bill after verification.",opening:"Opening stock posted.",adjustment:"Stock adjustment posted.",siteIssues:"Material issued. Site stock updated."})[page]||"Record saved.");state.editId=null;
     await refreshAfterSave(page);

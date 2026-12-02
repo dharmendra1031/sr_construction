@@ -1,4 +1,6 @@
 using System.Data;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -68,8 +70,18 @@ public sealed class PurchaseInvoicesController(
 
     [Authorize(Roles = UserRoles.SupplierEditors)]
     [HttpPost]
-    public async Task<ActionResult<PurchaseInvoiceResponse>> Create(
-        PurchaseInvoiceDraftRequest request, CancellationToken cancellationToken)
+    public Task<ActionResult<PurchaseInvoiceResponse>> Create(
+        PurchaseInvoiceDraftRequest request, CancellationToken cancellationToken) =>
+        SaveDraft(null, request, cancellationToken);
+
+    [Authorize(Roles = UserRoles.SupplierEditors)]
+    [HttpPut("{id:int}")]
+    public Task<ActionResult<PurchaseInvoiceResponse>> Update(
+        int id, PurchaseInvoiceDraftRequest request, CancellationToken cancellationToken) =>
+        SaveDraft(id, request, cancellationToken);
+
+    private async Task<ActionResult<PurchaseInvoiceResponse>> SaveDraft(
+        int? id, PurchaseInvoiceDraftRequest request, CancellationToken cancellationToken)
     {
         if (request.InvoiceDate == default ||
             string.IsNullOrWhiteSpace(request.InvoiceNumber) ||
@@ -81,6 +93,18 @@ public sealed class PurchaseInvoicesController(
             return BadRequest("Each material must appear once per invoice.");
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        PurchaseInvoice? existing = null;
+        if (id is int invoiceId)
+        {
+            await stock.LockInvoiceAsync(invoiceId, cancellationToken);
+            existing = await WithDetails(db.PurchaseInvoices)
+                .FirstOrDefaultAsync(x => x.Id == invoiceId, cancellationToken);
+            if (existing is null) return NotFound();
+            if (existing.Receipt is not null)
+                return Conflict("A received purchase invoice cannot be edited.");
+            if (!MatchesDraftVersion(existing))
+                return Conflict("Purchase draft changed. Close and reopen the invoice before continuing.");
+        }
         var supplier = await db.Suppliers.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == request.SupplierId, cancellationToken);
         if (supplier is null)
@@ -120,7 +144,7 @@ public sealed class PurchaseInvoicesController(
         var number = request.InvoiceNumber.Trim().ToUpperInvariant();
         if (await db.PurchaseInvoices.AnyAsync(
                 x => x.SupplierId == request.SupplierId &&
-                     x.InvoiceNumber == number, cancellationToken))
+                     x.InvoiceNumber == number && x.Id != (id ?? 0), cancellationToken))
             return Conflict("Supplier invoice number already exists.");
 
         var userId = StockPostingService.GetUserId(User);
@@ -128,26 +152,36 @@ public sealed class PurchaseInvoicesController(
             return Unauthorized();
 
         var materialById = materials.ToDictionary(x => x.Id);
-        var invoice = new PurchaseInvoice
+        var invoice = existing ?? new PurchaseInvoice
         {
-            SupplierId = request.SupplierId,
-            SiteId = request.SiteId,
-            WarehouseId = request.WarehouseId,
-            InvoiceNumber = number,
-            InvoiceDate = request.InvoiceDate,
-            Notes = request.Notes?.Trim() ?? "",
             CreatedUtc = DateTime.UtcNow,
-            CreatedByUserId = userId.Value,
-            Lines = request.Lines.Select(line => new PurchaseInvoiceLine
-            {
-                MaterialId = line.MaterialId,
-                Quantity = line.Quantity,
-                UnitPrice = line.UnitPrice,
-                Unit = materialById[line.MaterialId].Unit
-            }).ToList()
+            CreatedByUserId = userId.Value
         };
+        invoice.SupplierId = request.SupplierId;
+        invoice.SiteId = request.SiteId;
+        invoice.WarehouseId = request.WarehouseId;
+        invoice.InvoiceNumber = number;
+        invoice.InvoiceDate = request.InvoiceDate;
+        invoice.Notes = request.Notes?.Trim() ?? "";
 
-        db.PurchaseInvoices.Add(invoice);
+        foreach (var removed in invoice.Lines.Where(x => !materialIds.Contains(x.MaterialId)).ToArray())
+        {
+            invoice.Lines.Remove(removed);
+            db.PurchaseInvoiceLines.Remove(removed);
+        }
+        var existingLines = invoice.Lines.ToDictionary(x => x.MaterialId);
+        foreach (var line in request.Lines)
+        {
+            if (!existingLines.TryGetValue(line.MaterialId, out var savedLine))
+            {
+                savedLine = new PurchaseInvoiceLine { MaterialId = line.MaterialId };
+                invoice.Lines.Add(savedLine);
+            }
+            savedLine.Quantity = line.Quantity;
+            savedLine.UnitPrice = line.UnitPrice;
+            savedLine.Unit = materialById[line.MaterialId].Unit;
+        }
+        if (existing is null) db.PurchaseInvoices.Add(invoice);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -158,14 +192,11 @@ public sealed class PurchaseInvoicesController(
             return Conflict("Supplier invoice number already exists.");
         }
 
+        var saved = await WithDetails(db.PurchaseInvoices.AsNoTracking())
+            .SingleAsync(x => x.Id == invoice.Id, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        invoice.Supplier = supplier;
-        invoice.Site = site;
-        invoice.Warehouse = warehouse;
-        foreach (var line in invoice.Lines)
-            line.Material = materialById[line.MaterialId];
-
-        return CreatedAtAction(nameof(Get), new { id = invoice.Id }, Map(invoice));
+        if (existing is not null) return Ok(Map(saved));
+        return CreatedAtAction(nameof(Get), new { id = saved.Id }, Map(saved));
     }
 
 
@@ -188,6 +219,8 @@ public sealed class PurchaseInvoicesController(
             return NotFound();
         if (invoice.Receipt is not null)
             return Conflict("This purchase invoice has already been received.");
+        if (!MatchesDraftVersion(invoice))
+            return Conflict("Purchase draft changed. Close and reopen the invoice before continuing.");
         if (!invoice.Supplier.IsActive)
             return Conflict("Supplier is inactive. Reactivate the supplier before receiving materials.");
         if (!(invoice.Site is { IsActive: true } && invoice.Site.Project.IsActive || invoice.Warehouse is { IsActive: true }))
@@ -237,6 +270,28 @@ public sealed class PurchaseInvoicesController(
             receipt.Invoice.InvoiceNumber, receipt.ReceivedUtc, Total(receipt.Invoice), receipt.Invoice.WarehouseId));
     }
 
+    // The browser sends the reviewed draft version for edits and receipts.
+    // Preserve legacy API callers which do not supply an If-Match header.
+    private bool MatchesDraftVersion(PurchaseInvoice invoice)
+    {
+        var expected = Request.Headers["If-Match"].ToString();
+        return string.IsNullOrEmpty(expected) ||
+            string.Equals(expected, "\"" + DraftVersion(invoice) + "\"", StringComparison.Ordinal);
+    }
+
+    private static string DraftVersion(PurchaseInvoice invoice) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            invoice.Id, invoice.SupplierId, invoice.SiteId, invoice.WarehouseId,
+            invoice.InvoiceNumber, invoice.InvoiceDate, invoice.Notes,
+            Lines = invoice.Lines.OrderBy(x => x.MaterialId).Select(x => new
+            {
+                x.Id, x.MaterialId, x.Unit,
+                Quantity = x.Quantity.ToString("G29", System.Globalization.CultureInfo.InvariantCulture),
+                UnitPrice = x.UnitPrice.ToString("G29", System.Globalization.CultureInfo.InvariantCulture)
+            })
+        })));
+
     private static decimal Total(PurchaseInvoice invoice) =>
         invoice.Lines.Sum(x => decimal.Round(x.Quantity * x.UnitPrice, 2,
             MidpointRounding.AwayFromZero));
@@ -275,6 +330,7 @@ public sealed class PurchaseInvoicesController(
                 lines.Sum(x => x.Amount) - returnedAmount -
                     invoice.Payments.Where(x => x.Reversal == null).Sum(x => x.Amount) -
                     (invoice.Withholding?.Amount ?? 0m),
-            returnedAmount, invoice.WarehouseId, invoice.Warehouse?.Name);
+            returnedAmount, invoice.WarehouseId, invoice.Warehouse?.Name,
+            invoice.Receipt is null ? DraftVersion(invoice) : null);
     }
 }

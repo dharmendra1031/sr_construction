@@ -315,6 +315,21 @@ async function main() {
     assert.equal((await request("/api/purchase-invoices",{search:invoiceNumber,status:"Received"})).total,0);
 
     await detail(page, invoiceNumber);
+    await page.locator("#editPurchaseDraft").click();
+    await page.locator("#purchaseNumber").waitFor();
+    assert.equal(await page.locator("#purchaseNumber").inputValue(),invoiceNumber);
+    assert.equal(await page.locator('#purchaseLines [name="lineQuantity"]').inputValue(),"10");
+    await page.locator("#purchaseNotes").fill("Verified edited draft");
+    const editing=page.waitForResponse(response=>response.request().method()==="PUT"&&new URL(response.url()).pathname===`/api/purchase-invoices/${invoice.id}`);
+    await page.locator('#recordForm button[type="submit"]').click();
+    assert.equal((await editing).status(),200);
+    await page.locator("#recordDrawer").waitFor({state:"hidden"});
+    const edited=await request(`/api/purchase-invoices/${invoice.id}`);
+    assert.equal(edited.notes,"Verified edited draft");
+    assert.equal(edited.amount,1000);
+    assert.equal(edited.outstanding,null);
+    assert.equal((await request("/api/stock/balances",{siteId:site.id,materialId:material.id})).items.length,0);
+    await detail(page, invoiceNumber);
     page.once("dialog", dialog => dialog.accept());
     const receiving = page.waitForResponse(response =>
       response.request().method() === "POST" &&

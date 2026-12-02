@@ -10,6 +10,7 @@
     const headers = { Accept: "application/json" };
     if (options.body !== undefined) headers["Content-Type"] = "application/json";
     if (!options.anonymous && token) headers.Authorization = "Bearer " + token;
+    if (options.draftVersion) headers["If-Match"] = '"' + options.draftVersion + '"';
 
     let response;
     try {
@@ -68,9 +69,9 @@
         if (key !== "view" && value !== "" && value != null) url.set(key, String(value));
       return request(routes[screen] + (["opening","adjustment","siteIssues","purchaseReturns","customerReceipts","purchasePayments"].includes(screen) ? "/vouchers" : screen === "materialTransfers" ? "/register" : screen === "purchaseHistory" && params.view === "invoice" ? "/invoices" : "") + "?" + url.toString());
     },
-    save(screen, body, id) {
+    save(screen, body, id, draftVersion) {
       return request(routes[screen] + (id ? "/" + id : ""), {
-        method: id ? "PUT" : "POST", body
+        method: id ? "PUT" : "POST", body, draftVersion
       });
     },
     postAdjustmentVoucher(body) {
@@ -203,9 +204,9 @@
     resolveMaterialTransferLoss(id, body) {
       return request(routes.materialTransfers + "/" + id + "/resolve-loss", { method: "POST", body });
     },
-    receivePurchase(invoiceId) {
+    receivePurchase(invoiceId, draftVersion) {
       return request(routes.purchase + "/" + invoiceId + "/receive", {
-        method: "POST"
+        method: "POST", draftVersion
       });
     },
     listLegacyProjectClients() {
