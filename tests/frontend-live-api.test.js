@@ -151,8 +151,24 @@ test("master lookups share bounded pagination with report reads",async()=>{
   assert.equal(calls.length,2);
   assert.equal(calls[0].active,true);
   assert.equal(calls[1].page,2);
+  api.list=async(screen,params)=>({items:params.page===1?Array.from({length:100},(_,id)=>({id})):[{id:99}],
+    total:101,page:params.page,pageSize:100});
+  await assert.rejects(load("items"),/Records changed/);
+  api.list=async()=>({items:[{id:1}],total:101,page:1,pageSize:100});
+  await assert.rejects(load("items"),/response is invalid/);
   api.list=async()=>({items:[{id:1}],total:1,page:2,pageSize:100});
   await assert.rejects(load("items"),/response is invalid/);
   api.list=async()=>{state.page="sales";return {items:[],total:0,page:1,pageSize:100};};
   await assert.rejects(load("items"),/Loading cancelled/);
+});
+
+test("existing financial dashboard cards use one summary request per balance",async()=>{
+  const calls=[];
+  const api=client(async url=>{calls.push(url);return reply(200,{amount:123.45});});
+  assert.equal((await api.financialSummary("outstanding","Customer")).amount,123.45);
+  assert.equal((await api.financialSummary("bank","Bank")).amount,123.45);
+  assert.match(calls[0],/\/api\/outstanding-report\/summary\?type=Customer$/);
+  assert.match(calls[1],/\/api\/money-accounts\/summary\?type=Bank$/);
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  assert.match(app,/api\.financialSummary\(page,params\.type\)/);
 });

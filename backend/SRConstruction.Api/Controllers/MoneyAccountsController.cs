@@ -16,6 +16,19 @@ namespace SRConstruction.Api.Controllers;
 public sealed class MoneyAccountsController(
     ConstructionDbContext db, StockPostingService posting) : ControllerBase
 {
+    [HttpGet("summary")]
+    public async Task<IActionResult> Summary([FromQuery] MoneyAccountType? type, CancellationToken cancellationToken)
+    {
+        if (!type.HasValue || !Enum.IsDefined(type.Value)) return BadRequest("Select Cash or Bank.");
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        // Include inactive accounts, exactly as the existing dashboard and register do.
+        var accounts = await db.MoneyAccounts.AsNoTracking().Where(x => x.Type == type.Value)
+            .ToListAsync(cancellationToken);
+        var balances = await MoneyAccountBalance.ReadAsync(db, accounts, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return Ok(new { Amount = balances.Values.Sum() });
+    }
+
     [HttpGet]
     public async Task<ActionResult<PagedResult<MoneyAccountResponse>>> List(
         [FromQuery] MoneyAccountType? type, [FromQuery] string? search,

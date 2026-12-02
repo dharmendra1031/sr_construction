@@ -358,10 +358,10 @@ function overview() {
   if(["Admin","ProjectManager"].includes(user.role))cards.push(["sales","RA drafts awaiting issue","sales",{status:"Draft"}]);
   if(finance)cards.push(["purchasePayments","Payments awaiting account","purchasePayments",{status:"Unallocated"}]);
   const financialCards=[
-    ["supplier","Amount to pay suppliers","outstanding",{type:"Supplier"},"amount"],
-    ["customer","Amount to receive from customers","outstanding",{type:"Customer"},"amount"],
-    ["cash","Cash book balance","cash",{type:"Cash"},"balance"],
-    ["bank","Bank book balance","bank",{type:"Bank"},"balance"]
+    ["supplier","Amount to pay suppliers","outstanding",{type:"Supplier"}],
+    ["customer","Amount to receive from customers","outstanding",{type:"Customer"}],
+    ["cash","Cash book balance","cash",{type:"Cash"}],
+    ["bank","Bank book balance","bank",{type:"Bank"}]
   ];
   const card=([id,label,page,params])=>
     '<a class="dashboard-card" href="#'+e(page)+'" data-dashboard-id="'+e(id)+'" data-filter-status="'+e(params.status||(params.active?"Active":""))+'" data-filter-type="'+e(page==="outstanding"?params.type:"")+'">'+
@@ -394,14 +394,11 @@ function overview() {
     if(!Number.isInteger(response.total)||response.total<0)throw new Error("Invalid count");
     return response.total;
   },value=>number.format(value));
-  if(finance)for(const [id,,page,params,key] of financialCards)showValue(id,async()=>{
-    const rows=await fetchEveryFilteredRow(page,params,stillCurrent);
-    const cents=rows.reduce((sum,row)=>{
-      if(typeof row[key]!=="number"||!Number.isFinite(row[key]))throw new Error("Invalid balance");
-      return sum+Math.round((page==="outstanding"?Math.max(0,row[key]):row[key])*100);
-    },0);
-    if(!Number.isSafeInteger(cents))throw new Error("Balance exceeds display precision");
-    return cents/100;
+  if(finance)for(const [id,,page,params] of financialCards)showValue(id,async()=>{
+    const summary=await api.financialSummary(page,params.type);
+    if(typeof summary?.amount!=="number"||!Number.isSafeInteger(Math.round(summary.amount*100)))
+      throw new Error("Invalid balance or balance exceeds display precision");
+    return summary.amount;
   },value=>money.format(value));
   dashboard.addEventListener("click",event=>{
     const link=event.target.closest("[data-dashboard-id]");
@@ -1081,7 +1078,7 @@ function showForm(s,row=null) {
   document.getElementById("recordDrawer").addEventListener("shown.bs.offcanvas",()=>form.querySelector("input,select")?.focus(),{once:true});
 }
 async function fetchEveryFilteredRow(page, params, stillCurrent, mapRows=true) {
-  const rows=[];
+  const rows=[], seen=new Set();
   let total=null, pageNo=1;
   do {
     if(!stillCurrent())throw new Error("Screen or filters changed. Loading cancelled.");
@@ -1090,10 +1087,19 @@ async function fetchEveryFilteredRow(page, params, stillCurrent, mapRows=true) {
     const response=mapRows?contract.mapList(page,raw):raw;
     if(!Array.isArray(response?.items) || !Number.isSafeInteger(response.total) || response.total<0 ||
        response.page!==pageNo || response.pageSize!==100 ||
-       response.items.length>100 || (total!==null && response.total!==total) ||
-       (response.items.length===0 && response.total>rows.length))
+       response.items.length!==Math.min(100,Math.max(0,response.total-rows.length)) ||
+       (total!==null && response.total!==total))
       throw new Error("Records changed while loading or response is invalid. Please retry.");
     if(total===null)total=response.total;
+    for(const row of raw.items){
+      // Numeric IDs can overlap between location types, party types and ledger events.
+      const identity=JSON.stringify(page==="valuation"?[row.siteId??null,row.warehouseId??null,row.materialId]:
+        page==="outstanding"?[row.type,row.partyId]:
+        page==="stockLocations"?[row.locationType,row.id]:
+        page==="customerLedger"?[row.type,row.id]:[row.id??row.supplierId]);
+      if(seen.has(identity))throw new Error("Records changed while loading. Please retry.");
+      seen.add(identity);
+    }
     rows.push(...response.items);
     if(rows.length>total)
       throw new Error("Records changed while loading. Please retry.");
@@ -1162,7 +1168,13 @@ async function calculateFilteredStockTotal(){
     }
     const rows=await fetchEveryFilteredRow("valuation",params,stillCurrent);
     if(!stillCurrent()||!target.isConnected)return;
-    const cents=rows.reduce((sum,row)=>sum+Math.round(Number(row.value||0)*100),0);
+    const cents=rows.reduce((sum,row)=>{
+      if(typeof row.value!=="number"||!Number.isSafeInteger(Math.round(row.value*100)))
+        throw new Error("Invalid stock value or value exceeds display precision");
+      const next=sum+Math.round(row.value*100);
+      if(!Number.isSafeInteger(next))throw new Error("Stock total exceeds display precision");
+      return next;
+    },0);
     const low=rows.filter(row=>row.stockState==="Low").length;
     target.textContent="All "+rows.length+" matching location-material balances · On-hand value (excludes transit): "+
       money.format(cents/100)+" · "+low+" at or below the stock alert limit.";

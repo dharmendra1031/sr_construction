@@ -758,6 +758,7 @@ public sealed class SqlServerIntegrationTests
         await VerifyPurchaseStockConcurrency(client, site.Id, raceWarehouse.Id, supplier.Id);
         await VerifySupplierReconciliation(client, site.Id, raceWarehouse.Id);
         await VerifyCustomerClosingReconciliation(client);
+        await VerifyDashboardFinancialTotals(client);
     }
 
     private static async Task VerifyIssueVoucherConcurrency(HttpClient client, int customerId)
@@ -861,6 +862,44 @@ public sealed class SqlServerIntegrationTests
             Assert.Equal(0m, company.ResolvedTransferLossValue);
         }
         await VerifyOpeningAndAdjustmentConcurrency(client, site.Id, warehouse.Id);
+    }
+
+    private static async Task VerifyDashboardFinancialTotals(HttpClient client)
+    {
+        async Task<decimal> ReadSummary(string path)
+        {
+            using var result = await client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+            using var json = System.Text.Json.JsonDocument.Parse(await result.Content.ReadAsStringAsync());
+            return json.RootElement.GetProperty("amount").GetDecimal();
+        }
+
+        foreach (var type in new[] { "Customer", "Supplier" })
+        {
+            decimal expected = 0;
+            for (int page = 1;; page++)
+            {
+                var rows = (await client.GetFromJsonAsync<PagedResult<OutstandingReportResponse>>(
+                    $"/api/outstanding-report?type={type}&page={page}&pageSize=1"))!;
+                expected += rows.Items.Sum(x => Math.Max(0m, x.Outstanding));
+                if (page >= rows.Total) break;
+            }
+            Assert.Equal(expected, await ReadSummary($"/api/outstanding-report/summary?type={type}"));
+        }
+        foreach (var type in new[] { "Cash", "Bank" })
+        {
+            decimal expected = 0;
+            for (int page = 1;; page++)
+            {
+                var rows = (await client.GetFromJsonAsync<PagedResult<MoneyAccountResponse>>(
+                    $"/api/money-accounts?type={type}&page={page}&pageSize=1"))!;
+                expected += rows.Items.Sum(x => x.Balance);
+                if (page >= rows.Total) break;
+            }
+            Assert.Equal(expected, await ReadSummary($"/api/money-accounts/summary?type={type}"));
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/outstanding-report/summary?type=All")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/money-accounts/summary?type=99")).StatusCode);
     }
 
     private static async Task VerifyCustomerClosingReconciliation(HttpClient client)

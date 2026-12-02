@@ -69,6 +69,9 @@
         if (key !== "view" && value !== "" && value != null) url.set(key, String(value));
       return request(routes[screen] + (["opening","adjustment","siteIssues","purchaseReturns","customerReceipts","purchasePayments"].includes(screen) ? "/vouchers" : screen === "materialTransfers" ? "/register" : screen === "purchaseHistory" && params.view === "invoice" ? "/invoices" : "") + "?" + url.toString());
     },
+    financialSummary(screen, type) {
+      return request(routes[screen] + "/summary?type=" + encodeURIComponent(type));
+    },
     save(screen, body, id, draftVersion) {
       return request(routes[screen] + (id ? "/" + id : ""), {
         method: id ? "PUT" : "POST", body, draftVersion

@@ -13,6 +13,35 @@ namespace SRConstruction.Api.Controllers;
 [Route("api/outstanding-report")]
 public sealed class OutstandingReportController(ConstructionDbContext db) : ControllerBase
 {
+    // Existing dashboard total: one consistent read, using the same document balances
+    // as the report. Clamp at party level, not individual invoice level.
+    [HttpGet("summary")]
+    public async Task<IActionResult> Summary([FromQuery] string? type, CancellationToken cancellationToken)
+    {
+        if (type is not ("Customer" or "Supplier")) return BadRequest("Select Customer or Supplier.");
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        decimal amount;
+        if (type == "Customer")
+        {
+            var bills = await db.RaBillIssues.AsNoTracking().Include(x => x.CreditNotes)
+                .Include(x => x.Receipts).ThenInclude(x => x.Reversal)
+                .AsSplitQuery().ToListAsync(cancellationToken);
+            amount = bills.GroupBy(x => x.CustomerId)
+                .Sum(g => Math.Max(0m, g.Sum(FinancialOutstanding.Receivable)));
+        }
+        else
+        {
+            var invoices = await db.PurchaseInvoices.AsNoTracking().Where(x => x.Receipt != null)
+                .Include(x => x.Lines).ThenInclude(x => x.Returns)
+                .Include(x => x.Payments).ThenInclude(x => x.Reversal)
+                .Include(x => x.Withholding).AsSplitQuery().ToListAsync(cancellationToken);
+            amount = invoices.GroupBy(x => x.SupplierId)
+                .Sum(g => Math.Max(0m, g.Sum(FinancialOutstanding.Payable)));
+        }
+        await transaction.CommitAsync(cancellationToken);
+        return Ok(new { Amount = amount });
+    }
+
     [HttpGet]
     public async Task<ActionResult<PagedResult<OutstandingReportResponse>>> List(
         [FromQuery] string? type, [FromQuery] string? search,
