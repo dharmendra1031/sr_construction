@@ -111,6 +111,18 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+if (args.Contains("--migrate-database", StringComparer.Ordinal))
+{
+    if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")))
+        throw new InvalidOperationException("Set ConnectionStrings__DefaultConnection before --migrate-database.");
+
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<ConstructionDbContext>();
+    await db.Database.MigrateAsync();
+    Console.WriteLine("Database migrations applied successfully.");
+    return;
+}
+
 if (args.Contains("--init-admin", StringComparer.Ordinal))
 {
     await InitialAdminSetup.RunAsync(app.Services);
