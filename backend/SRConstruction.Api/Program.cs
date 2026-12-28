@@ -138,11 +138,36 @@ if (app.Environment.IsDevelopment())
 }
 
 if (!app.Environment.IsDevelopment())
+{
     app.UseHsts();
+    app.UseHttpsRedirection();
+}
 
-app.UseHttpsRedirection();
-app.UseDefaultFiles();
-app.UseStaticFiles();
+// In a source checkout, serve only the existing frontend files in Development.
+// Published builds already contain these files in wwwroot. Never expose the repo root.
+var sourceRoot = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", ".."));
+var sourceIndex = Path.Combine(sourceRoot, "index.html");
+var sourceAssets = Path.Combine(sourceRoot, "assets");
+if (app.Environment.IsDevelopment() &&
+    File.Exists(Path.Combine(sourceRoot, "SRConstruction.slnx")) &&
+    File.Exists(sourceIndex) && Directory.Exists(sourceAssets))
+{
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(sourceAssets),
+        RequestPath = "/assets"
+    });
+    app.MapGet("/", () => Results.File(sourceIndex, "text/html; charset=utf-8"));
+    app.MapGet("/index.html", () => Results.File(sourceIndex, "text/html; charset=utf-8"));
+    var manual = Path.Combine(sourceRoot, "user-manual", "README.md");
+    if (File.Exists(manual))
+        app.MapGet("/user-manual.txt", () => Results.File(manual, "text/plain; charset=utf-8"));
+}
+else
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
