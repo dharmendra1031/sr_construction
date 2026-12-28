@@ -12,6 +12,9 @@ public sealed class PurchasePaymentRequest
 
     public DateOnly PaymentDate { get; set; }
 
+    // A selected paying account posts payable and Cash/Bank together.
+    [Range(1, int.MaxValue)] public int? MoneyAccountId { get; set; }
+
     [Required, RegularExpression("Cash|BankTransfer")]
     public string Method { get; set; } = "";
 
@@ -37,6 +40,7 @@ public sealed record SupplierOutstandingResponse(
 public sealed class PurchasePaymentVoucherRequest
 {
     public DateOnly PaymentDate { get; set; }
+    [Range(1, int.MaxValue)] public int? MoneyAccountId { get; set; }
     [Required, RegularExpression("Cash|BankTransfer")] public string Method { get; set; } = "";
     [Required, MaxLength(100)] public string Reference { get; set; } = "";
     [MaxLength(300)] public string Notes { get; set; } = "";

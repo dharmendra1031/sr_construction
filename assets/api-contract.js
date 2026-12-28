@@ -508,6 +508,7 @@
       periodStart: fields.periodStart,
       periodEnd: fields.periodEnd,
       notes: (fields.notes || "").trim(),
+      ...(fields.issueNow==="on"?{issueNow:true,measurementVerified:true,expectedCustomerId:Number(fields.expectedCustomerId)}:{}),
       lines: fields.lines.map(line => ({
         description: (line.description ?? "").trim(),
         unit: line.unit.trim(),
@@ -525,6 +526,7 @@
     }),
     purchasePayments: fields => ({
       paymentDate:fields.paymentDate,method:fields.method,reference:fields.reference.trim(),notes:(fields.notes||"").trim(),
+      ...(fields.moneyAccountId?{moneyAccountId:Number(fields.moneyAccountId)}:{}),
       ...(fields.lines?{lines:fields.lines.map(x=>({purchaseInvoiceId:Number(x.purchaseInvoiceId),amount:Number(x.amount)}))}:
         {purchaseInvoiceId:Number(fields.purchaseInvoiceId),amount:Number(fields.amount)})
     }),
@@ -540,6 +542,7 @@
       invoiceNumber: fields.invoiceNumber.trim(),
       invoiceDate: fields.invoiceDate,
       notes: fields.notes.trim(),
+      ...(fields.receiveNow==="yes"?{receiveNow:true}:{}),
       lines: fields.lines.map(line => ({
         materialId: Number(line.materialId),
         quantity: Number(line.quantity),

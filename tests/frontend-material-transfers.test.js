@@ -70,3 +70,41 @@ test("register displays one grouped voucher without summing mixed units",()=>{
   assert.equal(row.number,"MV-000003");assert.equal(row.lineCount,2);assert.equal(row.pendingLineCount,1);
   assert.equal(row.qty,null);assert.equal(row.value,5500);assert.equal(row.status,"PartiallyReceived");assert.equal(row.lines[1].id,12);
 });
+
+test("transfer register actions and account tabs use existing routes and roles",()=>{
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  const data=ctx.window.SR_DATA;
+  const ids=data.groups.flatMap(group=>group.items.map(([id])=>id));
+  assert.equal(ids.filter(id=>["cash","bank","moneyTransfers"].includes(id)).join(","),"cash");
+  assert.equal(data.tabs.cash.map(([id])=>id).join(","),"cash,bank,moneyTransfers");
+  assert.equal(ids.filter(id=>id==="materialTransfers").length,1);
+  const state={current:1,query:"",status:"",historyFrom:"",historyTo:"",site:"",material:"",project:"",transferTo:"",user:{role:"Admin"}};
+  const helper=vm.runInNewContext(
+    app.slice(app.indexOf("function listParams("),app.indexOf("async function loadMaster("))+
+    app.slice(app.indexOf("function canEdit("),app.indexOf("function showFieldErrors("))+
+    "({listParams,canEdit})",{state}
+  );
+  assert.equal(Object.hasOwn(helper.listParams("materialTransfers"),"pending"),false);
+  state.status="Pending";
+  assert.equal(helper.listParams("materialTransfers").pending,true);
+  state.status="Closed";
+  assert.equal(helper.listParams("materialTransfers").pending,false);
+  state.status="";
+  assert.equal(helper.listParams("cash").type,"Cash");
+  assert.equal(helper.listParams("bank").type,"Bank");
+  assert.equal(Object.hasOwn(helper.listParams("moneyTransfers"),"type"),false);
+  assert.equal(helper.canEdit("materialTransfers"),true);
+  assert.equal(helper.canEdit("cash"),true);
+  state.user.role="StoreKeeper";
+  assert.equal(helper.canEdit("materialTransfers"),true);
+  assert.equal(helper.canEdit("bank"),false);
+  state.user.role="Accountant";
+  assert.equal(helper.canEdit("materialTransfers"),false);
+  assert.equal(helper.canEdit("cash"),true);
+  assert.equal(helper.canEdit("bank"),true);
+  assert.equal(helper.canEdit("moneyTransfers"),true);
+  assert.match(app,/\["Pending","Pending Receipt"\]/);
+  assert.match(app,/\["Closed","Completed \/ Resolved"\]/);
+  assert.ok(app.includes('if(row.voucherId)showVoucherReceipt(row.voucherId)'));
+  assert.ok(app.includes('else if(row.remaining>0)showMaterialTransferForm(row,"receive")'));
+});

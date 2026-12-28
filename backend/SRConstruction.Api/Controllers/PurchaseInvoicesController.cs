@@ -84,6 +84,11 @@ public sealed class PurchaseInvoicesController(
     private async Task<ActionResult<PurchaseInvoiceResponse>> SaveDraft(
         int? id, PurchaseInvoiceDraftRequest request, CancellationToken cancellationToken)
     {
+        // The existing endpoints already require SupplierEditors. Immediate receipt
+        // additionally requires StockEditors: currently only Admin has both roles.
+        if (request.ReceiveNow && !User.IsInRole(UserRoles.Admin))
+            return Forbid();
+
         if (request.InvoiceDate == default ||
             string.IsNullOrWhiteSpace(request.InvoiceNumber) ||
             request.Lines is not { Count: >= 1 and <= 50 } || request.Lines.Any(x => x is null))
@@ -93,11 +98,21 @@ public sealed class PurchaseInvoicesController(
         if (materialIds.Distinct().Count() != materialIds.Length)
             return BadRequest("Each material must appear once per invoice.");
 
+        if (request.SiteId.HasValue == request.WarehouseId.HasValue)
+            return BadRequest("Select exactly one site or warehouse.");
+
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        if (id is int lockInvoiceId)
+            await stock.LockInvoiceAsync(lockInvoiceId, cancellationToken);
+        // Same invoice-then-location ordering as the existing Receive action.
+        // Acquire stock locks before reads so validation/posting form one atomic operation.
+        if (request.ReceiveNow)
+            foreach (var materialId in materialIds.Order())
+                await stock.LockLocationAsync(request.SiteId, request.WarehouseId, materialId, cancellationToken);
+
         PurchaseInvoice? existing = null;
         if (id is int invoiceId)
         {
-            await stock.LockInvoiceAsync(invoiceId, cancellationToken);
             existing = await WithDetails(db.PurchaseInvoices)
                 .FirstOrDefaultAsync(x => x.Id == invoiceId, cancellationToken);
             if (existing is null) return NotFound();
@@ -113,8 +128,6 @@ public sealed class PurchaseInvoicesController(
         if (!supplier.IsActive)
             return Conflict("Supplier must be active.");
 
-        if (request.SiteId.HasValue == request.WarehouseId.HasValue)
-            return BadRequest("Select exactly one site or warehouse.");
         if (request.Lines.Any(x => decimal.Round(x.Quantity, 3) != x.Quantity ||
             decimal.Round(x.UnitPrice, 2) != x.UnitPrice))
             return BadRequest("Invalid quantity or unit price precision.");
@@ -183,6 +196,13 @@ public sealed class PurchaseInvoicesController(
             savedLine.Unit = materialById[line.MaterialId].Unit;
         }
         if (existing is null) db.PurchaseInvoices.Add(invoice);
+        if (request.ReceiveNow)
+        {
+            // Posted balances/payables are derived from a receipt. Saving both
+            // entities with the lines in this transaction prevents partial drafts.
+            invoice.Receipt = NewReceipt(invoice, userId.Value);
+            db.PurchaseReceipts.Add(invoice.Receipt);
+        }
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -271,12 +291,7 @@ public sealed class PurchaseInvoicesController(
             key.SiteId == invoice.SiteId && key.WarehouseId == invoice.WarehouseId && key.MaterialId == line.MaterialId)))
             return Conflict("Purchase draft changed. Close and reopen the invoice before continuing.");
 
-        var receipt = new PurchaseReceipt
-        {
-            PurchaseInvoiceId = invoice.Id,
-            ReceivedByUserId = userId.Value,
-            ReceivedUtc = DateTime.UtcNow
-        };
+        var receipt = NewReceipt(invoice, userId.Value);
         db.PurchaseReceipts.Add(receipt);
         try
         {
@@ -294,6 +309,13 @@ public sealed class PurchaseInvoicesController(
                 receipt.Id, invoice.Id, invoice.SiteId, invoice.InvoiceNumber,
                 receipt.ReceivedUtc, Total(invoice), invoice.WarehouseId));
     }
+
+    private static PurchaseReceipt NewReceipt(PurchaseInvoice invoice, int userId) => new()
+    {
+        Invoice = invoice,
+        ReceivedByUserId = userId,
+        ReceivedUtc = DateTime.UtcNow
+    };
 
     [HttpGet("receipts/{id:int}")]
     public async Task<ActionResult<PurchaseReceiptResponse>> GetReceipt(

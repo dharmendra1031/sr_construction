@@ -11,7 +11,7 @@ const runId = Date.now().toString(36).toUpperCase();
 async function navigate(page, route) {
   const parent = { materialSubgroups:"materialGroups", materialCategories:"materialGroups",
     materialUnits:"materialGroups", purchaseHistory:"purchase", salesHistory:"sales",
-    supplierOutstanding:"outstanding" }[route] || route;
+    supplierOutstanding:"outstanding", bank:"cash", moneyTransfers:"cash" }[route] || route;
   const link = page.locator(`#primaryNav a[href="#${parent}"]`);
   const closedGroup = link.locator("xpath=ancestor::details[not(@open)]");
   if (await closedGroup.count()) await closedGroup.locator("summary").click();
@@ -277,6 +277,20 @@ async function main() {
     assert.ok([material.id, supplier.id, customer.id, bank.id]
       .every(id => Number.isInteger(id) && id > 0));
 
+    // Cash, Bank and internal transfers are tabs of the same sidebar entry.
+    assert.equal(await page.locator('#primaryNav a[href="#bank"]').count(),0);
+    assert.equal(await page.locator('#primaryNav a[href="#moneyTransfers"]').count(),0);
+    assert.equal(await page.locator('#primaryNav a[href="#cash"]').getAttribute("aria-current"),"page");
+    await page.locator('nav[aria-label="Section views"] a[href="#cash"]').click();
+    await page.locator(".page-title").getByText("Cash Accounts",{exact:true}).waitFor();
+    assert.equal((await page.locator("#createButton").innerText()).trim(),"Add cash account");
+    await page.locator('nav[aria-label="Section views"] a[href="#moneyTransfers"]').click();
+    await page.locator(".page-title").getByText("Internal Transfers",{exact:true}).waitFor();
+    assert.equal((await page.locator("#createButton").innerText()).trim(),"New transfer");
+    // Legacy deep-link and the dashboard's hash still open the correct account view.
+    await page.evaluate(()=>{location.hash="#bank";});
+    await page.locator(".page-title").getByText("Bank Accounts",{exact:true}).waitFor();
+
     // Detail navigation retains the selected bank account in the destination Day Book.
     await detail(page, bankCode);
     const accountBookFromDetail=page.waitForResponse(response=>{
@@ -459,27 +473,17 @@ async function main() {
     await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
     await page.locator("#recordDrawer").waitFor({ state:"hidden" });
 
-    await open(page, "purchase", "Purchase Invoices");
-    await detail(page, invoiceNumber);
-    await nextAction(page, "recordInvoicePayment");
-    await fill(page, {
-      amount: 200, paymentDate: date,
-      reference: `FIN-PAY-${runId}`
+    // Historical unallocated payment fixture: legacy correction flow remains available,
+    // but the normal browser form now posts directly to the selected money account.
+    const legacyPayment=await post("/api/purchase-payments",{
+      purchaseInvoiceId:invoice.id,amount:200,paymentDate:date,
+      reference:`FIN-PAY-${runId}`,method:"BankTransfer"
     });
-    await choose(page, "method", "Bank transfer");
-    await verifyNumberWheel(page, "amount");
-    const payment = await submit(page, "/api/purchase-payments");
-    assert.equal(payment.amount, 200);
+    assert.equal(legacyPayment.status(),201);
+    const payment=await legacyPayment.json();
+    assert.equal(payment.amount,200);
+    assert.equal(payment.moneyAccountId,null);
 
-    // Payment posting exposes the next account step without debiting it automatically.
-    const fundingShortcut=page.locator('#toastContainer [data-next-action]').getByRole("button",{name:"Select paying account"});
-    await fundingShortcut.waitFor();
-    await page.locator("#recordDrawer").waitFor({state:"hidden"});
-    await fundingShortcut.click();
-    await page.locator("#recordDrawerTitle").getByText("Select paying account",{exact:true}).waitFor();
-    await page.locator('#recordForm [name="moneyAccountId"]').waitFor();
-    await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
-    await page.locator("#recordDrawer").waitFor({state:"hidden"});
     // Record payment entry is also accessible from its own register.
     // Cancel this second draft; the amount already posted must remain unchanged.
     await open(page, "purchasePayments", "Purchase Payments");
@@ -622,9 +626,12 @@ async function main() {
 
     await open(page, "customerReceipts", "Customer Receipts");
     await page.locator("#createButton").click();
+    await page.locator("#receiptSourceCustomer").selectOption(String(customer.id));
     await page.locator("#returnSourceInvoice").selectOption(String(bill.id));
-    await page.locator("#returnSourceNext").click();
+    assert.equal(await page.locator("#returnSourceNext").count(),0);
     await page.locator('#recordForm [name="raBillId"]').waitFor({ state: "attached" });
+    assert.equal(await page.locator("#receiptSourceCustomer").inputValue(),String(customer.id));
+    assert.equal(await page.locator("#returnSourceInvoice").inputValue(),String(bill.id));
     const receiptAccount = await page.locator('#recordForm [name="moneyAccountId"] option')
       .filter({ hasText: bankCode }).getAttribute("value");
     await page.locator('#recordForm [name="moneyAccountId"]')
@@ -633,6 +640,11 @@ async function main() {
       reference: `FIN-RCPT-${runId}`, receiptDate: date,
       amount: 400
     });
+    // Changing source cannot silently discard a filled receipt.
+    page.once("dialog", dialog=>dialog.dismiss());
+    await page.locator("#receiptSourceCustomer").selectOption("");
+    assert.equal(await page.locator("#receiptSourceCustomer").inputValue(),String(customer.id));
+    assert.equal(await page.locator('#recordForm [name="amount"]').inputValue(),"400");
     const receipt = await submit(page, "/api/customer-receipts");
     assert.equal(receipt.amount, 400);
 
@@ -718,6 +730,15 @@ async function main() {
       await accountantPage.waitForFunction(() => location.hash === "#cash");
       await accountantPage.locator(".page-title").getByText("Cash Accounts").waitFor();
       assert.equal(await accountantPage.locator("#taxForm").count(), 0);
+      assert.equal((await accountantPage.locator("#createButton").innerText()).trim(),"Add cash account");
+      await accountantPage.locator('nav[aria-label="Section views"] a[href="#bank"]').click();
+      await accountantPage.locator(".page-title").getByText("Bank Accounts",{exact:true}).waitFor();
+      assert.equal((await accountantPage.locator("#createButton").innerText()).trim(),"Add bank account");
+      await navigate(accountantPage,"materialTransfers");
+      await accountantPage.locator(".page-title").getByText("Material Transfers",{exact:true}).waitFor();
+      assert.equal(await accountantPage.locator("#createButton").count(),0);
+      await accountantPage.locator('[data-transfer-view="Pending"]').click();
+      assert.equal(await accountantPage.locator('[data-transfer-view="Pending"]').getAttribute("aria-pressed"),"true");
       // Exercise the same deployed frontend with only the optional flag changed.
       await accountantPage.route("**/assets/data.js*", async route => {
         const response = await route.fetch();
@@ -1313,7 +1334,8 @@ async function main() {
     await page.locator("#returnSourceInvoice option[value='" + uxPurchase.id + "']")
       .waitFor({ state: "attached" });
     await page.locator("#returnSourceInvoice").selectOption(String(uxPurchase.id));
-    await page.locator("#returnSourceNext").click();
+    assert.equal(await page.locator("#returnSourceNext").count(),0);
+    assert.equal(await page.locator("#returnSourceInvoice").inputValue(),String(uxPurchase.id));
     const returnQty = page.locator('[data-return-line="'+uxPurchase.lines[0].id+'"] .return-voucher-qty');
     await returnQty.fill("1");
     const extraLine=uxPurchase.lines.find(x=>x.materialId===extraReturnMaterial.id);
@@ -1321,6 +1343,10 @@ async function main() {
     assert.match(await page.locator("#recordFormFields").innerText(),/Return from:/);
     await fill(page, { reason: "Returned after inspection" });
     await page.locator("#returnImpact").getByText(/173\.45/).waitFor();
+    page.once("dialog", dialog=>dialog.dismiss());
+    await page.locator("#returnSourceInvoice").selectOption("");
+    assert.equal(await page.locator("#returnSourceInvoice").inputValue(),String(uxPurchase.id));
+    assert.equal(await returnQty.inputValue(),"1");
     const uxReturned = await submit(page, "/api/purchase-returns/vouchers");
     assert.equal(uxReturned.amount, 173.45);
     assert.equal(uxReturned.lines.length,2);
@@ -1338,19 +1364,24 @@ async function main() {
 
 
     const uxBillNumber = "UX-RA-" + runId;
-    const uxBillResponse = await post("/api/ra-bills", {
-      projectId: project.id, billNumber: uxBillNumber,
-      billDate: date, periodStart: date, periodEnd: date,
-      lines: [{ description: "Measured civil work", unit: "Sqm",
-        quantity: 1, rate: 321.75 }]
+    await open(page, "sales", "Sales Invoices / RA Bills");
+    await page.locator("#createButton").click();
+    await page.locator("#raProject").selectOption(String(project.id));
+    await fill(page, {
+      billNumber: uxBillNumber, billDate: date, periodStart: date, periodEnd: date,
+      workDescription: "Measured civil work", workUnit: "Sqm", workQuantity: 1, workRate: 321.75
     });
-    assert.equal(uxBillResponse.status(), 201);
-    const uxBill = await uxBillResponse.json();
+    assert.equal(await page.locator("#raExpectedCustomer").inputValue(),String(customer.id));
+    await page.locator("#raIssueNow").check();
+    await page.locator('[name="workRate"]').fill("321.74");
+    assert.equal(await page.locator("#raIssueNow").isChecked(),false);
+    await page.locator('[name="workRate"]').fill("321.75");
+    await page.locator("#raIssueNow").check();
+    const uxBill = await submit(page, "/api/ra-bills");
+    assert.equal(uxBill.status, "Issued");
     assert.equal(uxBill.amount, 321.75);
-    assert.equal((await post("/api/ra-bills/" + uxBill.id + "/issue", {
-      customerId: customer.id, measurementVerified: true
-    })).status(), 201);
-
+    assert.equal(uxBill.openAmount, 321.75);
+    assert.equal(uxBill.customerId, customer.id);
     await open(page, "sales", "Sales Invoices / RA Bills");
     await detail(page, uxBillNumber);
     const salesAmounts = await page.locator('[aria-label="Sales invoice amounts"]').innerText();
@@ -1444,8 +1475,9 @@ async function main() {
     const balanceBeforeVoucher=(await request("/api/money-accounts/"+bank.id)).balance;
     await open(page,"customerReceipts","Customer Receipts");
     await page.locator("#createButton").click();
+    await page.locator("#receiptSourceCustomer").selectOption(String(customer.id));
     await page.locator("#returnSourceInvoice").selectOption(String(voucherBills[0].id));
-    await page.locator("#returnSourceNext").click();
+    assert.equal(await page.locator("#returnSourceNext").count(),0);
     await page.locator('#recordForm [name="raBillId"]').waitFor({state:"attached"});
     await page.locator('#recordForm [name="moneyAccountId"]').selectOption(String(bank.id));
     const groupReference=("GROUP-RCPT-"+runId).toUpperCase();
@@ -1468,7 +1500,7 @@ async function main() {
     assert.equal((await request("/api/money-accounts/"+bank.id)).balance,balanceBeforeVoucher);
     for(const b of voucherBills)assert.equal((await request("/api/ra-bills/"+b.id)).openAmount,1000);
 
-    // Multi-invoice supplier voucher keeps payable posting separate from one combined funding.
+    // Multi-invoice supplier voucher posts payable and funding together.
     const voucherInvoices=[];
     for(const suffix of ["A","B"]){
       const draft=await post("/api/purchase-invoices",{
@@ -1488,7 +1520,7 @@ async function main() {
     await page.locator("#returnSourceInvoice").selectOption(String(voucherInvoices[0].id));
     await page.locator("#returnSourceNext").click();
     await page.locator('#recordForm [name="purchaseInvoiceId"]').waitFor({state:"attached"});
-    await page.locator("#paymentMethod").selectOption("BankTransfer");
+    await page.locator("#paymentAccount").selectOption(String(voucherBank.id));
     await fill(page,{reference:"GROUP-PAY-"+runId,paymentDate:date,amount:300});
     await page.locator("#addPaymentInvoice").click();
     const extraInvoice=page.locator(".payment-allocation").first();
@@ -1496,11 +1528,12 @@ async function main() {
     await extraInvoice.locator("input").fill("500");
     const groupedPayment=await submit(page,"/api/purchase-payments/vouchers");
     assert.equal(groupedPayment.amount,800);assert.equal(groupedPayment.lines.length,2);
-    assert.equal((await request("/api/money-accounts/"+voucherBank.id)).balance,1000);
+    assert.equal((await request("/api/money-accounts/"+voucherBank.id)).balance,200);
+    assert.ok(groupedPayment.lines.every(line=>line.moneyAccountId===voucherBank.id));
     assert.equal((await request("/api/purchase-invoices/"+voucherInvoices[0].id)).outstanding,700);
     assert.equal((await request("/api/purchase-invoices/"+voucherInvoices[1].id)).outstanding,500);
     const groupFunding=await post("/api/supplier-payment-allocations",{purchasePaymentId:groupedPayment.id,moneyAccountId:voucherBank.id});
-    assert.equal(groupFunding.status(),201);
+    assert.equal(groupFunding.status(),409,"Already-funded voucher cannot be debited again");
     assert.equal((await request("/api/money-accounts/"+voucherBank.id)).balance,200);
     const groupedRegister=await request("/api/purchase-payments/vouchers",{purchaseInvoiceId:voucherInvoices[1].id,status:"Funded"});
     assert.equal(groupedRegister.total,1);
@@ -1549,6 +1582,84 @@ async function main() {
     const closureHistory=await request("/api/projects/"+closingProject.id+"/financial-history");
     assert.deepEqual(closureHistory.map(x=>x.action),["Reopened","Closed"]);
     await page.locator("#statusFilter").selectOption("");
+
+    // Save & Receive posts the invoice, all stock and its payable in one request.
+    await open(page, "purchase", "Purchase Invoices");
+    await page.locator("#activeProject").selectOption(String(project.id));
+    const beforeImmediate=(await request("/api/stock/balances",{siteId:site.id,materialId:material.id})).items[0]?.quantity || 0;
+    await page.locator("#createButton").click();
+    await page.locator("#purchaseSupplier").selectOption(String(supplier.id));
+    await page.locator("#purchaseSite").selectOption(siteValue);
+    const immediateNumber="IMMEDIATE-"+runId;
+    await fill(page,{invoiceNumber:immediateNumber,invoiceDate:date});
+    await page.locator('#purchaseLines [name="lineMaterialId"]').selectOption(String(material.id));
+    await fill(page,{lineQuantity:3,lineUnitPrice:100});
+    const immediateChoice=page.locator("#purchaseReceiveNow");
+    assert.equal(await immediateChoice.isChecked(),false);
+    await immediateChoice.check();
+    assert.equal(await page.locator('#recordForm button[type="submit"]').innerText(),"Save & Receive");
+    const immediate=await submit(page,"/api/purchase-invoices");
+    assert.equal(immediate.status,"Received");
+    assert.equal(immediate.outstanding,300);
+    assert.equal((await request("/api/stock/balances",{siteId:site.id,materialId:material.id})).items[0].quantity,beforeImmediate+3);
+    assert.equal((await request("/api/purchase-invoices",{search:immediateNumber,status:"Draft"})).total,0);
+    assert.equal((await request("/api/purchase-invoices",{search:immediateNumber,status:"Received"})).total,1);
+    await page.locator("#activeProject").selectOption("");
+
+    // Dispatch / Pending Receipt are views of the same live register. Actual destination
+    // inventory must not increase until the physical receipt is posted.
+    await open(page,"materialTransfers","Material Transfers");
+    const quantityAt=async filters=>(await request("/api/stock/balances",{...filters,materialId:material.id})).items.reduce((sum,x)=>sum+x.quantity,0);
+    const warehouseBefore=await quantityAt({warehouseId:warehouse.id});
+    const siteBefore=await quantityAt({siteId:site.id});
+    assert.ok(warehouseBefore>=1);
+    assert.equal(await page.locator('[data-transfer-view=""]').getAttribute("aria-pressed"),"true");
+    await page.locator("#createButton").click();
+    await page.locator("#transferFrom").selectOption("warehouse:"+warehouse.id);
+    await page.locator("#transferTo").selectOption(String(site.id));
+    await page.locator(".transfer-material").first().selectOption(String(material.id));
+    await page.locator(".transfer-quantity").first().fill("1");
+    const dispatched=await submit(page,"/api/material-transfers/vouchers");
+    assert.equal(await quantityAt({warehouseId:warehouse.id}),warehouseBefore-1);
+    assert.equal(await quantityAt({siteId:site.id}),siteBefore);
+    const pendingRequest=page.waitForResponse(response=>{
+      const url=new URL(response.url());
+      return url.pathname==="/api/material-transfers/register"&&url.searchParams.get("pending")==="true";
+    });
+    await page.locator('[data-transfer-view="Pending"]').click();
+    assert.equal((await pendingRequest).status(),200);
+    assert.equal(await page.locator("#createButton").count(),0);
+    const number="MV-"+String(dispatched.id).padStart(6,"0");
+    const pendingRow=page.locator("#results tbody tr").filter({hasText:number});
+    await pendingRow.waitFor();
+    // Pending receipt is directly actionable; view remains for history and loss resolution.
+    await pendingRow.locator("[data-receive-record]").click();
+    await page.locator(".voucher-receipt-qty").fill("0.5");
+    const receiptRequest=page.waitForResponse(response=>
+      response.request().method()==="POST"&&new URL(response.url()).pathname==="/api/material-transfers/vouchers/"+dispatched.id+"/receive");
+    await page.locator('#recordForm button[type="submit"]').click();
+    assert.equal((await receiptRequest).status(),200);
+    await page.locator("#recordDrawer").waitFor({state:"hidden"});
+    assert.equal(await quantityAt({siteId:site.id}),siteBefore+0.5);
+    await pendingRow.locator("[data-receive-record]").click();
+    await page.locator(".voucher-receipt-qty").fill("0.5");
+    const finalReceipt=page.waitForResponse(response=>
+      response.request().method()==="POST"&&new URL(response.url()).pathname==="/api/material-transfers/vouchers/"+dispatched.id+"/receive");
+    await page.locator('#recordForm button[type="submit"]').click();
+    assert.equal((await finalReceipt).status(),200);
+    await page.locator("#recordDrawer").waitFor({state:"hidden"});
+    await pendingRow.waitFor({state:"detached"});
+    assert.equal(await quantityAt({siteId:site.id}),siteBefore+1);
+    const completedRequest=page.waitForResponse(response=>{
+      const url=new URL(response.url());
+      return url.pathname==="/api/material-transfers/register"&&url.searchParams.get("pending")==="false";
+    });
+    await page.locator('[data-transfer-view="Closed"]').click();
+    assert.equal((await completedRequest).status(),200);
+    await pendingRow.waitFor();
+    assert.equal(await pendingRow.locator("[data-receive-record]").count(),0);
+    await page.locator("#resetFilters").click();
+    assert.equal(await page.locator('[data-transfer-view="Closed"]').getAttribute("aria-pressed"),"true");
 
     // Revoked session during an open draft must dismiss modal backdrops and explain the loss.
     await open(page, "projects", "Projects");

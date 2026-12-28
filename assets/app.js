@@ -11,7 +11,7 @@ const api=window.SR_API, contract=window.SR_API_CONTRACT;
 const liveScreens=new Set(Object.keys(contract.routes));
 const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",dayBookAccountId:"",outstandingType:"All",reverseReceiptId:null,reverseSupplierPaymentId:null,site:"",transferTo:"",material:"",historySupplier:"",historyMode:"invoice"};
 let requestVersion=0, searchTimer, formRequestVersion=0, formDirty=false, formSaving=false, allowDrawerClose=false;
-let relatedSearch=null, pendingStockSite=null, pendingDayBookAccount=null, pendingFundingPayment=null, pendingDashboardFilter=null;
+let relatedSearch=null, pendingStockSite=null, pendingDayBookAccount=null, pendingDashboardFilter=null;
 Object.values(screens).forEach(screen=>{screen.rows=[]});
 const labels=new Map(data.groups.flatMap(g=>g.items.map(item=>[item[0],{group:g.label,label:item[1]}])));
 const tabParent=new Map(Object.entries(data.tabs).flatMap(([parent,tabs])=>tabs.map(([id])=>[id,parent])));
@@ -62,7 +62,8 @@ function renderSectionTabs(){
       (state.page===id?' aria-current="page"':'')+'>'+e(label)+'</a>').join("")+'</nav>');
 }
 function head(s,section) {
-  const write = canEdit(state.page) && liveScreens.has(state.page) && !!s.action;
+  const write = canEdit(state.page) && liveScreens.has(state.page) && !!s.action &&
+    (state.page!=="materialTransfers" || !state.status);
   return `<div class="page-head"><div><div class="section-eyebrow">${e(section)}</div><h1 class="page-title">${e(s.title)}</h1><p class="page-subtitle">${e(s.subtitle)}</p></div><div class="page-actions"><!-- <button type="button" class="btn btn-outline-secondary" id="exportButton"><i class="bi bi-download me-2"></i>Export filtered CSV</button> -->${write?`<button type="button" class="btn btn-primary" id="createButton"><i class="bi bi-plus-lg me-2"></i>${e(s.action)}</button>`:""}</div></div>`;
 }
 function filtered() {
@@ -81,7 +82,7 @@ function table() {
   }
   const start=(state.current-1)*20;
   const scopedProject=["materialTransfers","sites","opening","valuation","adjustment","siteIssues","purchase","purchaseHistory","purchaseReturns","sales","salesHistory"].includes(state.page);
-  const filtersActive=Boolean(state.query.trim()||state.status||state.historyFrom||state.historyTo||
+  const filtersActive=Boolean(state.query.trim()||(state.page!=="materialTransfers"&&state.status)||state.historyFrom||state.historyTo||
     (state.page==="outstanding"&&state.outstandingType!=="All")||
     (state.page==="dayBook"&&state.dayBookAccountId)||(scopedProject&&state.project)||
     (state.page==="materialTransfers"&&(state.site||state.transferTo||state.material))||
@@ -89,7 +90,7 @@ function table() {
   const chooseLedger=["customerLedger","supplierLedger"].includes(state.page) &&
     !(state.page==="customerLedger"?state.ledgerCustomerId:state.ledgerSupplierId);
   const emptyMessage=chooseLedger?"Select a party above to view its ledger.":
-    filtersActive?"No records match the selected filters.":"No records have been posted yet.";
+    filtersActive?"No records match the selected filters.":state.page==="materialTransfers"&&state.status==="Pending"?"No materials are pending receipt.":"No records have been posted yet.";
   const clearAction=filtersActive&&!chooseLedger?
     '<button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="clearListFilters">Clear filters</button>':"";
   document.getElementById("pageStatus").textContent=state.total+" "+s.title+" records loaded.";
@@ -101,7 +102,8 @@ function table() {
       '<button type="button" class="btn btn-sm btn-outline-secondary ms-2" id="calculateStockTotal">'+(state.project||state.site?"Total across filtered pages":"Company value including transit")+'</button>'+
       '<span class="d-block mt-2" id="stockFullTotal" role="status" aria-live="polite"></span></div>' : "";
   const issueSummary=state.page==="siteIssues"?'<div class="border-bottom p-3 small">Posted material cost is recorded at issue time. Historical issues without a recorded cost are not estimated. <button type="button" class="btn btn-sm btn-outline-secondary ms-2" id="calculateIssueCost">Total posted issue cost</button><span class="d-block mt-2" id="issueCostTotal" role="status" aria-live="polite"></span></div>':"";
-  result.innerHTML=`${stockPageSummary}${issueSummary}<div class="table-responsive" role="region" tabindex="0" aria-label="${e(s.title)} table; scroll horizontally for more columns"><table class="data-table${state.page==="items"?" material-table":""}" aria-label="${e(s.title)}"><thead><tr>${s.columns.map(c=>`<th scope="col" class="${["money","number","percent"].includes(c.type)?"text-end":""}">${e(c.label)}</th>`).join("")}<th scope="col" class="details-cell">Details</th></tr></thead><tbody>${rows.length?rows.map((row,index)=>`<tr>${s.columns.map((c,i)=>`<td class="${i===0?"primary-cell ":""}${["money","number","percent"].includes(c.type)?"numeric-cell":""}">${format(row[c.key],c)}</td>`).join("")}<td class="details-cell"><button type="button" class="row-action" data-record="${index}">View <i class="bi bi-arrow-up-right"></i></button></td></tr>`).join(""):`<tr><td colspan="${s.columns.length+1}"><div class="empty-state">${e(emptyMessage)}${clearAction}</div></td></tr>`}</tbody></table></div><div class="table-bottom"><span>${state.total?`${start+1}–${start+rows.length}`:"0"} of ${state.total} records</span><div class="table-pages"><button type="button" class="page-number" id="previousPage" ${state.current===1?"disabled":""} aria-label="Previous page">‹</button><span class="mx-2">Page ${state.current} / ${count}</span><button type="button" class="page-number" id="nextPage" ${state.current===count?"disabled":""} aria-label="Next page">›</button></div></div>`;
+  const pendingReceipts=state.page==="materialTransfers" && state.status==="Pending" && canEdit("materialTransfers");
+  result.innerHTML=`${stockPageSummary}${issueSummary}<div class="table-responsive" role="region" tabindex="0" aria-label="${e(s.title)} table; scroll horizontally for more columns"><table class="data-table${state.page==="items"?" material-table":""}" aria-label="${e(s.title)}"><thead><tr>${s.columns.map(c=>`<th scope="col" class="${["money","number","percent"].includes(c.type)?"text-end":""}">${e(c.label)}</th>`).join("")}<th scope="col" class="details-cell">Details</th></tr></thead><tbody>${rows.length?rows.map((row,index)=>`<tr>${s.columns.map((c,i)=>`<td class="${i===0?"primary-cell ":""}${["money","number","percent"].includes(c.type)?"numeric-cell":""}">${format(row[c.key],c)}</td>`).join("")}<td class="details-cell"><button type="button" class="row-action" data-record="${index}">View <i class="bi bi-arrow-up-right"></i></button>${pendingReceipts&&row.pendingLineCount>0?` <button type="button" class="btn btn-sm btn-primary" data-receive-record="${index}">Receive</button>`:""}</td></tr>`).join(""):`<tr><td colspan="${s.columns.length+1}"><div class="empty-state">${e(emptyMessage)}${clearAction}</div></td></tr>`}</tbody></table></div><div class="table-bottom"><span>${state.total?`${start+1}–${start+rows.length}`:"0"} of ${state.total} records</span><div class="table-pages"><button type="button" class="page-number" id="previousPage" ${state.current===1?"disabled":""} aria-label="Previous page">‹</button><span class="mx-2">Page ${state.current} / ${count}</span><button type="button" class="page-number" id="nextPage" ${state.current===count?"disabled":""} aria-label="Next page">›</button></div></div>`;
   result.querySelector("#calculateStockTotal")?.addEventListener("click",calculateFilteredStockTotal);
   result.querySelector("#calculateIssueCost")?.addEventListener("click",calculateIssueCostTotal);
   result.querySelector("#clearListFilters")?.addEventListener("click",clearListFilters);
@@ -111,10 +113,16 @@ function table() {
     const row=rows[Number(button.dataset.record)];
     if(row)details(row,s);
   }));
+  result.querySelectorAll("[data-receive-record]").forEach(button=>button.addEventListener("click",()=>{
+    const row=rows[Number(button.dataset.receiveRecord)];
+    if(!row || state.page!=="materialTransfers" || state.status!=="Pending" || !canEdit("materialTransfers"))return;
+    if(row.voucherId)showVoucherReceipt(row.voucherId);
+    else if(row.remaining>0)showMaterialTransferForm(row,"receive");
+  }));
 }
 function clearListFilters(){
   clearTimeout(searchTimer);
-  state.query="";state.status="";state.historyFrom="";state.historyTo="";
+  state.query="";if(state.page!=="materialTransfers")state.status="";state.historyFrom="";state.historyTo="";
   state.outstandingType="All";state.dayBookAccountId="";state.project="";
   state.site="";state.transferTo="";state.material="";state.historySupplier="";
   projectControl.value="";state.current=1;
@@ -132,7 +140,7 @@ function list() {
     : report
     ? `<span class="text-secondary small">${({materialTransfers:"Dispatch and receipt register · transit is not available stock",opening:"Posted opening vouchers · one opening per location and material",valuation:"Current stock after movements; weighted-average cost includes opening stock, purchases and returns",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",customerLedger:"Customer: "+e(state.ledgerCustomerName)+" · bills less credits and collected receipts",supplierLedger:"Supplier: "+e(state.ledgerSupplierName)+" · received purchases, returns and recorded payments",dayBook:"Recorded Cash/Bank movements only",purchasePayments:"Account pending = Cash/Bank balance not yet updated",moneyTransfers:"Transfers between your own accounts",customerReceipts:"Receipts and audited reversals · no bank refund is initiated",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
     : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="${state.page==="projects"?"Completed":"Inactive"}" ${["Inactive","Completed"].includes(state.status)?"selected":""}>${state.page==="projects"?"Completed":"Inactive"}</option>${state.page==="projects"?'<option value="Closed"'+(state.status==="Closed"?' selected':'')+'>Closed</option>':""}</select>`;
-  const transactionStatuses={materialTransfers:[["Pending","In transit / partial"],["Closed","Received / resolved"]],purchase:[["Draft","Awaiting materials"],["Received","Received"],["Cancelled","Cancelled"]],sales:[["Draft","Draft"],["Issued","Issued"]],purchasePayments:[["Unallocated","Account pending"],["Funded","Account updated"],["Reversed","Reversed"]]};
+  const transactionStatuses={purchase:[["Draft","Awaiting materials"],["Received","Received"],["Cancelled","Cancelled"]],sales:[["Draft","Draft"],["Issued","Issued"]],purchasePayments:[["Unallocated","Account pending"],["Funded","Account updated"],["Reversed","Reversed"]]};
   const transactionStatus=transactionStatuses[state.page]
     ? '<label class="small text-secondary">Status <select class="form-select form-select-sm" id="statusFilter"><option value="">All statuses</option>'+transactionStatuses[state.page].map(([id,label])=>'<option value="'+id+'"'+(state.status===id?' selected':'')+'>'+label+'</option>').join("")+'</select></label>' : "";
   const outstandingFilter=state.page==="outstanding"
@@ -157,6 +165,19 @@ function list() {
     : "";
   content.innerHTML=`${head(s,labels.get(state.page)?.group||"Workspace")}<section class="panel"><div class="table-toolbar">${filters}${transactionStatus}${outstandingFilter}${stockFilters}${transferFilters}${historyView}${ledgerFilter}${accountFilter}${dateFilters}<div class="toolbar-spacer"></div><button type="button" class="btn btn-sm btn-outline-secondary" id="resetFilters">Clear filters</button></div><div id="results"></div></section>`;
   renderSectionTabs();
+  if(state.page==="materialTransfers"){
+    const views=[["","Dispatch Register"],["Pending","Pending Receipt"],["Closed","Completed / Resolved"]];
+    content.querySelector(".page-head").insertAdjacentHTML("afterend",
+      '<nav class="nav nav-tabs mb-3" aria-label="Transfer register views">'+views.map(([status,label])=>
+        '<button type="button" class="nav-link'+(state.status===status?' active':'')+'" data-transfer-view="'+e(status)+'" aria-pressed="'+(state.status===status)+'">'+e(label)+'</button>').join("")+'</nav>');
+    content.querySelectorAll("[data-transfer-view]").forEach(button=>button.addEventListener("click",()=>{
+      if(state.status===button.dataset.transferView)return;
+      clearTimeout(searchTimer);state.status=button.dataset.transferView;state.current=1;
+      list();
+      content.querySelectorAll("[data-transfer-view]").forEach(tab=>{if(tab.dataset.transferView===state.status)tab.focus();});
+      loadMaster();
+    }));
+  }
   if(state.page==="projects" && state.user?.role==="Admin"){
     const panel=document.createElement("section");
     panel.className="panel p-3 mb-3";
@@ -985,8 +1006,7 @@ async function showLegacyProjectClients(panel){
 
 // Optional fields remain in the original form and keep their names/values.
 // Only explicitly listed, non-required controls are moved below the primary inputs.
-function foldOptionalFields(form, names, label="Additional details"){
-  const fields=form.querySelector("#recordFormFields");
+function foldOptionalFields(form, names, label="Additional details", fields=form.querySelector("#recordFormFields")){
   const controls=names.map(name=>form.elements.namedItem(name)).filter(field=>
     field?.matches("input:not([type=hidden]), textarea, select")&&!field.required&&
     field.parentElement?.parentElement===fields);
@@ -1284,7 +1304,6 @@ function render(reopenCurrentScreen = false) {
   }
   else content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">${e(labels.get(next)?.group||"Workspace")}</div><h1 class="page-title">${e(screens[next].title)}</h1></div></div><section class="panel p-4"><h2 class="h6">Module not available yet</h2><p class="text-secondary mb-0">This module has no live posting API. Demo transactions and financial balances are intentionally hidden.</p></section>`;
   if(screens[next]?.catalogType)renderSectionTabs();
-  if(next==="purchasePayments"&&pendingFundingPayment){const payment=pendingFundingPayment;pendingFundingPayment=null;showSupplierAllocationForm(payment);}
   closeMenu();
 }
 navigation.addEventListener("click",event=>{
@@ -1372,7 +1391,7 @@ function showLogin(message="") {
   closeRecordDrawer();
   modal.hide();
   resetFormContext();
-  state.user=null;state.projects=[];state.project="";state.total=0;pendingFundingPayment=null;pendingDashboardFilter=null;
+  state.user=null;state.projects=[];state.project="";state.total=0;pendingDashboardFilter=null;
   document.getElementById("toastContainer").replaceChildren();
   state.ledgerCustomerId=null;state.ledgerCustomerName="";
   state.ledgerSupplierId=null;state.ledgerSupplierName="";
@@ -1873,9 +1892,10 @@ async function showPurchaseDraftForm(invoice=null) {
   state.purchaseDraftVersion=invoice?.draftVersion??null;
   state.paymentInvoiceId=null;
   state.returnInvoiceId=null;
-  setSaveLabel(invoice?"Save draft changes":"Save purchase draft");
+  const mayReceiveNow=state.user?.role==="Admin";
+  setSaveLabel("Save Draft");
   document.getElementById("recordDrawerGroup").textContent="Purchase";
-  document.getElementById("recordDrawerTitle").textContent=invoice?"Edit invoice draft":"Create invoice draft";
+  document.getElementById("recordDrawerTitle").textContent=invoice?"Edit purchase invoice":"New purchase invoice";
   document.querySelector(".form-preview-message").textContent=
     "Draft only — stock and payable update on receipt.";
   const fields=document.getElementById("recordFormFields");
@@ -1992,6 +2012,16 @@ async function showPurchaseDraftForm(invoice=null) {
       form.elements.namedItem("notes").value=invoice.notes??"";
       invoice.lines.forEach(line=>addLine(line));
     }else addLine();
+    if(mayReceiveNow){
+      fields.insertAdjacentHTML("beforeend",'<div class="col-12"><label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="purchaseReceiveNow" name="receiveNow" value="yes"><span class="form-check-label">Materials already received</span></label></div>');
+      const receiveNow=fields.querySelector("#purchaseReceiveNow");
+      receiveNow.addEventListener("change",()=>{
+        setSaveLabel(receiveNow.checked?"Save & Receive":"Save Draft");
+        document.querySelector(".form-preview-message").textContent=receiveNow.checked
+          ?"Stock and supplier payable will be posted together."
+          :"Draft only — stock and payable update on receipt.";
+      });
+    }
     foldOptionalFields(form,["notes"],"Notes (optional)");
     if(!sites.length||!suppliers.length||!materials.length){
       fields.insertAdjacentHTML("beforeend",
@@ -2233,7 +2263,131 @@ async function showRaIssueForm(bill) {
   }
 }
 
+// Purchase returns and receipts use one drawer: source selectors stay in
+// place while the existing, validated posting form loads below them.
+async function showInlineReturnReceiptPicker(page) {
+  const receipt=page==="customerReceipts";
+  if(state.page!==page || !(state.user?.role==="Admin" ||
+    (receipt && state.user?.role==="Accountant")))return;
+  state.editId=null;state.returnInvoiceId=null;state.collectRaId=null;
+  state.paymentInvoiceId=null;state.creditRaId=null;state.issueRaId=null;
+  const form=document.getElementById("recordForm");
+  const fields=document.getElementById("recordFormFields");
+  const submit=form.querySelector('[type="submit"]');
+  setSaveLabel(receipt?"Record receipt":"Confirm material return");
+  document.getElementById("recordDrawerGroup").textContent=receipt?"Customer Receipt":"Purchase Return";
+  document.getElementById("recordDrawerTitle").textContent=receipt?"Record customer payment":"New purchase return voucher";
+  document.querySelector(".form-preview-message").textContent=receipt
+    ?"Updates customer dues and the receiving account together."
+    :"Updates stock and supplier credit together.";
+  fields.innerHTML=(receipt
+    ? '<div class="col-12"><label class="form-label" for="receiptSourceCustomer">Customer</label><select id="receiptSourceCustomer" class="form-select" required disabled><option value="">Loading customers…</option></select></div>'
+    : '')+
+    '<div class="col-sm-6"><label class="form-label" for="returnSourceSearch">Search '+(receipt?"RA bill":"purchase invoice")+'</label><input id="returnSourceSearch" type="search" class="form-control" maxlength="100" autocomplete="off" placeholder="'+(receipt?"Bill number":"Invoice number or supplier")+'"></div>'+
+    '<div class="col-sm-6"><label class="form-label" for="returnSourceInvoice">'+(receipt?"Pending RA bill":"Received invoice")+'</label><select id="returnSourceInvoice" class="form-select" required disabled><option value="">'+(receipt?"Select customer first":"Loading invoices…")+'</option></select></div>'+
+    '<div class="col-12 small text-secondary"><span id="returnSourceStatus" role="status" aria-live="polite"></span> <button type="button" id="returnSourceMore" class="btn btn-link btn-sm p-0" hidden>Load more</button></div>'+
+    '<div id="inlineSourceBody" style="display:contents"></div>';
+  submit.disabled=true;drawer.show();
+  const formVersion=formRequestVersion,user=state.user;
+  const search=fields.querySelector("#returnSourceSearch"),select=fields.querySelector("#returnSourceInvoice");
+  const customer=fields.querySelector("#receiptSourceCustomer"),notice=fields.querySelector("#returnSourceStatus"),moreButton=fields.querySelector("#returnSourceMore");
+  const current=()=>state.user===user&&state.page===page&&formRequestVersion===formVersion&&select.isConnected;
+  let rows=new Map(),version=0,debounce,loadedPage=0,selectedRow=null,selectedCustomer="";
+  function replaceBody() {
+    // Replacing the node (not just its children) invalidates pending stock/
+    // account requests even when the same document is selected again.
+    const previous=fields.querySelector("#inlineSourceBody");
+    const body=previous.cloneNode(false);
+    previous.replaceWith(body);
+    fields.onreturnvoucherrevalidate=null;
+    fields.onreceiptvoucherrevalidate=null;
+    state.returnInvoiceId=null;state.collectRaId=null;
+    document.getElementById("recordFormError").textContent="";
+    submit.disabled=true;formDirty=false;
+    return body;
+  }
+  function renderOptions() {
+    const options=new Map(rows);
+    if(selectedRow)options.set(selectedRow.id,selectedRow);
+    select.innerHTML='<option value="">Select '+(receipt?"bill":"invoice")+'</option>'+
+      [...options.values()].map(row=>'<option value="'+row.id+'">'+e(row.number+" · "+
+        (receipt?money.format(row.balance)+" due":row.supplier))+'</option>').join("");
+    select.value=selectedRow?String(selectedRow.id):"";
+    select.disabled=false;
+    fields.onreturnvoucherrevalidate?.();
+    fields.onreceiptvoucherrevalidate?.();
+  }
+  async function load(append=false) {
+    if(!current()||(receipt&&!customer.value))return;
+    const request=++version;
+    moreButton.hidden=true;select.disabled=true;submit.disabled=true;
+    notice.textContent="Searching posted documents…";
+    try{
+      const next=append?loadedPage+1:1;
+      const result=await api.list(receipt?"salesHistory":"purchase",{
+        page:next,pageSize:100,search:search.value.trim(),
+        ...(receipt?{customerId:Number(customer.value)}:{status:"Received",...(state.project?{projectId:Number(state.project)}:{})})
+      });
+      if(!current()||request!==version)return;
+      if(!append)rows.clear();
+      loadedPage=next;
+      for(const row of contract.mapList(receipt?"sales":"purchase",result).items)
+        if(receipt?row.customerId===Number(customer.value)&&row.status==="Issued"&&row.balance>0:
+          row.status==="Received"&&row.lines.some(line=>(line.returnableQuantity??line.quantity)>0))
+          rows.set(row.id,row);
+      renderOptions();
+      moreButton.hidden=loadedPage*100>=result.total;
+      notice.textContent=rows.size?"":moreButton.hidden?"No eligible documents found.":"No eligible documents on this page. Load more.";
+    }catch(error){
+      if(!current()||request!==version)return;
+      renderOptions();notice.textContent=error.message;
+    }
+  }
+  search.addEventListener("input",()=>{
+    clearTimeout(debounce);version++;select.disabled=true;moreButton.hidden=true;submit.disabled=true;
+    notice.textContent="Searching posted documents…";
+    debounce=setTimeout(()=>load(),300);
+  });
+  moreButton.addEventListener("click",()=>load(true));
+  select.addEventListener("change",()=>{
+    const row=rows.get(Number(select.value))||(selectedRow?.id===Number(select.value)?selectedRow:null);
+    if(row===selectedRow)return;
+    if(formDirty&&!window.confirm("Discard unsaved changes?")){
+      select.value=selectedRow?String(selectedRow.id):"";return;
+    }
+    selectedRow=row||null;
+    const body=replaceBody();
+    if(row){
+      if(receipt)showCustomerReceiptForm(row,body);
+      else showPurchaseReturnForm(row,body);
+    }
+  });
+  if(receipt){
+    search.disabled=true;
+    customer.addEventListener("change",()=>{
+      if(formDirty&&!window.confirm("Discard unsaved changes?")){
+        customer.value=selectedCustomer;return;
+      }
+      selectedCustomer=customer.value;selectedRow=null;
+      clearTimeout(debounce);version++;rows.clear();loadedPage=0;
+      replaceBody();search.value="";search.disabled=!customer.value;
+      select.innerHTML='<option value="">Select bill</option>';select.disabled=true;moreButton.hidden=true;
+      notice.textContent="";
+      if(customer.value)load();
+    });
+    try{
+      // Inactive customers may still have outstanding issued bills.
+      const customers=await loadActiveOptions("customers",{},true);
+      if(!current())return;
+      customer.innerHTML='<option value="">Select customer</option>'+
+        customers.map(x=>'<option value="'+e(x.id)+'">'+e(x.code+" · "+x.name)+'</option>').join("");
+      customer.disabled=false;
+    }catch(error){if(current())notice.textContent=error.message;}
+  }else await load();
+}
+
 async function showReturnSourcePicker(page) {
+  if(["purchaseReturns","customerReceipts"].includes(page))return showInlineReturnReceiptPicker(page);
   const receipt=page==="customerReceipts", payment=page==="purchasePayments";
   if(!["purchaseReturns","purchasePayments","salesReturns","customerReceipts"].includes(page) ||
      state.page!==page ||
@@ -2419,7 +2573,7 @@ function wireFinancialAllocations({fields,primary,partyId,partyKey,source,screen
   return update;
 }
 
-async function showCustomerReceiptForm(bill) {
+async function showCustomerReceiptForm(bill,inlineBody=null) {
   const page=state.page;
   if(!["sales","customerReceipts"].includes(page) ||
      !["Admin","Accountant"].includes(state.user?.role) ||
@@ -2430,22 +2584,23 @@ async function showCustomerReceiptForm(bill) {
   document.getElementById("recordDrawerTitle").textContent="Record customer payment";
   document.querySelector(".form-preview-message").textContent=
     "Updates customer dues and the receiving account together.";
-  const fields=document.getElementById("recordFormFields");
+  const root=document.getElementById("recordFormFields"),fields=inlineBody||root;
   const form=document.getElementById("recordForm");
   const submit=form.querySelector('[type="submit"]');
   fields.innerHTML='<p class="small text-secondary">Loading active accounts…</p>';
-  submit.disabled=true;drawer.show();
-  const formVersion=formRequestVersion;
+  submit.disabled=true;if(!inlineBody)drawer.show();
+  const formVersion=formRequestVersion,user=state.user;
+  const current=()=>state.user===user&&state.page===page&&state.collectRaId===bill.id&&formRequestVersion===formVersion&&fields.isConnected;
   try{
     const [cash,bank]=await Promise.all([
       loadActiveOptions("cash",{type:"Cash"}),
       loadActiveOptions("bank",{type:"Bank"})
     ]);
-    if(state.page!==page||state.collectRaId!==bill.id||formRequestVersion!==formVersion)return;
+    if(!current())return;
     const accounts=[...cash,...bank];
     fields.innerHTML=`<div class="col-12"><p class="fw-semibold mb-1">${e(bill.number)} · ${e(bill.customer)}</p><p class="small text-secondary">Amount still due: ${money.format(bill.balance)}</p><input name="raBillId" type="hidden" value="${bill.id}"></div><div class="col-12"><label class="form-label">Received into</label><select class="form-select" name="moneyAccountId" required><option value="">Select Cash/Bank</option>${accounts.map(a=>`<option value="${a.id}">${e(a.code)} · ${e(a.name)} (${e(a.type)})</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label">Receipt reference</label><input class="form-control" name="reference" maxlength="100" required></div><div class="col-sm-6"><label class="form-label">Receipt date</label><input class="form-control" name="receiptDate" type="date" min="${e(bill.date)}" required></div><div class="col-sm-6"><label class="form-label">Received amount</label><input class="form-control" name="amount" type="number" min="0.01" max="${bill.balance}" step="0.01" required></div><div class="col-12"><label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2" maxlength="300"></textarea></div><div class="col-12" id="receiptExtraBills"><button type="button" class="btn btn-outline-primary btn-sm" id="addReceiptBill">Add another RA bill</button><div id="receiptExtraLines" class="mt-2"></div><p class="small text-secondary mb-0" id="receiptExtraStatus"></p></div><p class="col-12 small fw-semibold mb-0" id="receiptImpact" role="status" aria-live="polite">Select the receiving account and amount to preview balances.</p>`;
-    form.reset();
-    foldOptionalFields(form,["notes"],"Notes (optional)");
+    if(!inlineBody)form.reset();
+    foldOptionalFields(form,["notes"],"Notes (optional)",fields);
     const today=new Date();
     form.elements.namedItem("receiptDate").value=
       [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),
@@ -2453,12 +2608,11 @@ async function showCustomerReceiptForm(bill) {
     const targetAccount=form.elements.namedItem("moneyAccountId");
     const amountField=form.elements.namedItem("amount");
     const impact=fields.querySelector("#receiptImpact");
-    const current=()=>state.page===page&&state.collectRaId===bill.id&&formRequestVersion===formVersion;
     const updateImpact=wireFinancialAllocations({fields,primary:bill,partyId:bill.customerId,partyKey:"customerId",
       source:"salesHistory",screen:"sales",filters:{},eligible:"Issued",kind:"receipt",documentName:"RA bill",addId:"addReceiptBill",
       amountField,current,onPreview:({valid,cents,due})=>{
         const selected=accounts.find(x=>x.id===Number(targetAccount.value));
-        submit.disabled=!valid||!selected;
+        submit.disabled=!valid||!selected||Boolean(inlineBody&&root.querySelector("#returnSourceInvoice").disabled);
         if(!valid||!selected){impact.textContent="Select a receiving account, distinct bills and valid amounts.";return;}
         const after=Math.round(Number(selected.balance)*100)+cents;
         impact.textContent="Cash/Bank before: "+money.format(selected.balance)+" → after: "+money.format(after/100)+
@@ -2466,11 +2620,11 @@ async function showCustomerReceiptForm(bill) {
           " · Server validates current balances before posting.";
       }});
     targetAccount.addEventListener("change",updateImpact);
-    fields.onreceiptvoucherrevalidate=updateImpact;
+    root.onreceiptvoucherrevalidate=updateImpact;
     if(!accounts.length)fields.insertAdjacentHTML("beforeend",
       '<p class="small text-danger">Create an active Cash/Bank account first.</p>');
   }catch(error){
-    if(formRequestVersion!==formVersion)return;
+    if(!current())return;
     fields.textContent=error.message;submit.disabled=true;
   }
 }
@@ -2515,11 +2669,13 @@ function showRaDraftForm() {
   const projects=state.projects.filter(p=>!p.financiallyClosedUtc && (!state.project || p.id===Number(state.project)));
   setSaveLabel("Save RA draft");
   document.getElementById("recordDrawerGroup").textContent="RA Billing";
-  document.getElementById("recordDrawerTitle").textContent="New RA measurement draft";
+  document.getElementById("recordDrawerTitle").textContent="New RA invoice";
   document.querySelector(".form-preview-message").textContent=
     "Draft only — receivable updates when issued.";
   const fields=document.getElementById("recordFormFields");
-  fields.innerHTML=`<div class="col-12 col-md-6"><label class="form-label" for="raProject">Project</label><select class="form-select" name="projectId" id="raProject" required><option value="">Select project</option>${projects.map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div><div class="col-12 col-md-6"><label class="form-label" for="raBillNo">RA bill reference</label><input class="form-control" id="raBillNo" name="billNumber" maxlength="50" required></div><div class="col-sm-6 col-md-4"><label class="form-label" for="raBillDate">Bill date</label><input class="form-control" id="raBillDate" name="billDate" type="date" required></div><div class="col-sm-6 col-md-4"><label class="form-label" for="raPeriodStart">Period start</label><input class="form-control" id="raPeriodStart" name="periodStart" type="date" required></div><div class="col-sm-6 col-md-4"><label class="form-label" for="raPeriodEnd">Period end</label><input class="form-control" id="raPeriodEnd" name="periodEnd" type="date" required></div><div class="col-12"><label class="form-label" for="raNotes">Measurement notes</label><textarea class="form-control" id="raNotes" name="notes" maxlength="500" rows="2"></textarea></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Work measurements</strong><button type="button" class="btn btn-sm btn-outline-primary" id="addRaLine">Add work line</button></div><div id="raLines"></div><div id="raDraftTotals" class="text-end fw-semibold mt-2" role="status" aria-live="polite">Draft total: ₹0.00</div></div>`;
+  fields.innerHTML=`<div class="col-12 col-md-6"><label class="form-label" for="raProject">Project</label><select class="form-select" name="projectId" id="raProject" required><option value="">Select project</option>${projects.map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div><div class="col-12 col-md-6"><label class="form-label" for="raBillNo">RA bill reference</label><input class="form-control" id="raBillNo" name="billNumber" maxlength="50" required></div><div class="col-sm-6 col-md-4"><label class="form-label" for="raBillDate">Bill date</label><input class="form-control" id="raBillDate" name="billDate" type="date" required></div><div class="col-sm-6 col-md-4"><label class="form-label" for="raPeriodStart">Period start</label><input class="form-control" id="raPeriodStart" name="periodStart" type="date" required></div><div class="col-sm-6 col-md-4"><label class="form-label" for="raPeriodEnd">Period end</label><input class="form-control" id="raPeriodEnd" name="periodEnd" type="date" required></div><div class="col-12"><label class="form-label" for="raNotes">Measurement notes</label><textarea class="form-control" id="raNotes" name="notes" maxlength="500" rows="2"></textarea></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Work measurements</strong><button type="button" class="btn btn-sm btn-outline-primary" id="addRaLine">Add work line</button></div><div id="raLines"></div><div id="raDraftTotals" class="text-end fw-semibold mt-2" role="status" aria-live="polite">Invoice total: ₹0.00</div></div>`;
+  if(state.user?.role==="Admin")fields.insertAdjacentHTML("beforeend",
+    '<div class="col-12"><label class="form-check"><input type="checkbox" class="form-check-input" name="issueNow" id="raIssueNow"><span class="form-check-label">Issue invoice now — I verify the measured work and the project client.</span></label><input type="hidden" name="expectedCustomerId" id="raExpectedCustomer"></div>');
   const form=document.getElementById("recordForm");
   form.reset();
   foldOptionalFields(form,["notes"],"Notes (optional)");
@@ -2531,7 +2687,27 @@ function showRaDraftForm() {
   if(state.project)form.elements.namedItem("projectId").value=state.project;
   const clientInfo=document.createElement("p");clientInfo.className="col-12 form-text mb-1";clientInfo.setAttribute("role","status");
   const projectSelect=form.elements.namedItem("projectId");
-  const updateClient=()=>{const project=projects.find(x=>x.id===Number(projectSelect.value));clientInfo.textContent=project?`Client: ${project.clientName}`:"Select a project to view its client.";};
+  const issueNow=fields.querySelector("#raIssueNow"),expectedCustomer=fields.querySelector("#raExpectedCustomer");
+  const updateIssueMode=()=>{
+    setSaveLabel(issueNow?.checked?"Issue invoice":"Save RA draft");
+    document.querySelector(".form-preview-message").textContent=issueNow?.checked?
+      "Issuing creates the customer receivable immediately.":"Draft only — receivable updates when issued.";
+  };
+  const clearIssueConfirmation=()=>{
+    if(issueNow?.checked){issueNow.checked=false;updateIssueMode();}
+  };
+  // Changes after verification require a new explicit confirmation.
+  fields.querySelectorAll("input:not([type=hidden]),select,textarea").forEach(field=>{
+    if(field===issueNow)return;
+    field.addEventListener("input",clearIssueConfirmation);
+    field.addEventListener("change",clearIssueConfirmation);
+  });
+  issueNow?.addEventListener("change",updateIssueMode);
+  const updateClient=()=>{
+    const project=projects.find(x=>x.id===Number(projectSelect.value));
+    clientInfo.textContent=project?`Client: ${project.clientName}`:"Select a project to view its client.";
+    if(expectedCustomer)expectedCustomer.value=project?.customerId||"";
+  };
   projectSelect.closest("div").insertAdjacentElement("afterend",clientInfo);projectSelect.addEventListener("change",updateClient);updateClient();
   const lines=fields.querySelector("#raLines");
   function updateDraftTotal(){
@@ -2543,10 +2719,11 @@ function showRaDraftForm() {
       return sum+lineTotal;
     },0);
     fields.querySelector("#raDraftTotals").textContent=
-      "Draft total: "+money.format(amount);
+      "Invoice total: "+money.format(amount);
   }
-  lines.addEventListener("input",updateDraftTotal);
+  lines.addEventListener("input",()=>{clearIssueConfirmation();updateDraftTotal();});
   function addLine(){
+    clearIssueConfirmation();
     if(lines.children.length>=50)return;
     const row=document.createElement("div");
     row.className="ra-line border rounded p-2 mb-2";
@@ -2560,6 +2737,7 @@ function showRaDraftForm() {
   lines.addEventListener("click",event=>{
     if(!event.target.closest(".remove-ra-line")||lines.children.length<=1)return;
     event.target.closest(".ra-line").remove();
+    clearIssueConfirmation();
     fields.querySelector("#addRaLine").disabled=false;
     updateDraftTotal();
     lines.querySelectorAll(".remove-ra-line").forEach(button=>{button.disabled=lines.children.length===1;});
@@ -2572,7 +2750,7 @@ function showRaDraftForm() {
   drawer.show();
 }
 
-function showPurchaseReturnForm(invoice) {
+function showPurchaseReturnForm(invoice,inlineBody=null) {
   if(!["purchase","purchaseReturns"].includes(state.page)||state.user?.role!=="Admin"||invoice.status!=="Received")return;
   const lines=invoice.lines.filter(line=>(line.returnableQuantity??line.quantity)>0);
   if(!lines.length)return;
@@ -2581,21 +2759,21 @@ function showPurchaseReturnForm(invoice) {
   document.getElementById("recordDrawerGroup").textContent="Purchase Return";
   document.getElementById("recordDrawerTitle").textContent="New purchase return voucher";
   document.querySelector(".form-preview-message").textContent="Updates stock and supplier credit together.";
-  const form=document.getElementById("recordForm"),fields=document.getElementById("recordFormFields"),submit=form.querySelector('[type="submit"]');
+  const form=document.getElementById("recordForm"),root=document.getElementById("recordFormFields"),fields=inlineBody||root,submit=form.querySelector('[type="submit"]');
   fields.innerHTML='<input type="hidden" name="requestId" value="'+e(newTransferRequestId())+'"><input type="hidden" name="purchaseInvoiceId" value="'+e(invoice.id)+'">'+
     '<div class="col-12"><p class="small text-secondary mb-1">'+e(invoice.number)+" — "+e(invoice.supplier)+'</p><p class="small mb-1">Return from: '+e(invoice.project)+'</p><p class="fw-semibold">Outstanding: '+money.format(invoice.balance)+'</p></div>'+
     '<div class="col-12"><div class="table-responsive" id="returnVoucherLines"><table class="table table-sm align-middle"><thead><tr><th>Material</th><th>Invoice returnable</th><th>Location stock</th><th>Return now</th><th>Estimated credit</th></tr></thead><tbody>'+
     lines.map(x=>'<tr data-return-line="'+e(x.id)+'"><td>'+e(x.materialName+" ("+x.unit+")")+'</td><td>'+number.format(x.returnableQuantity??x.quantity)+'</td><td class="return-stock">Checking…</td><td><input class="form-control return-voucher-qty" type="number" name="returnQty" min="0" max="0" step="0.001" value="0" disabled aria-label="Return '+e(x.materialName)+'"></td><td class="return-credit">—</td></tr>').join("")+
     '</tbody></table></div></div><div class="col-12"><label class="form-label" for="returnReason">Return reason</label><input class="form-control" id="returnReason" name="reason" maxlength="200" required></div><p class="col-12 fw-semibold small mb-0" id="returnImpact" role="status" aria-live="polite">Checking stock…</p>';
-  form.reset();submit.disabled=true;drawer.show();
+  if(!inlineBody)form.reset();submit.disabled=true;if(!inlineBody)drawer.show();
   const version=formRequestVersion,user=state.user;
-  const current=()=>state.user===user&&formRequestVersion===version&&state.returnInvoiceId===invoice.id;
+  const current=()=>state.user===user&&formRequestVersion===version&&state.returnInvoiceId===invoice.id&&fields.isConnected;
   const rows=[...fields.querySelectorAll("[data-return-line]")],preview=fields.querySelector("#returnImpact"),positions=new Map(),failed=new Set();
   function previewReturn(){
     if(!current()||formSaving)return;
     if(positions.size!==rows.length){
       submit.disabled=true;
-      preview.textContent=failed.size?"Stock check failed. Close and reopen this return to retry.":"Checking stock for all materials…";
+      preview.textContent=failed.size?"Stock check failed. Reopen the return to retry.":"Checking stock for all materials…";
       return;
     }
     let cents=0,positive=0,valid=true;
@@ -2612,7 +2790,7 @@ function showPurchaseReturnForm(invoice) {
       cents+=amount;row.querySelector(".return-credit").textContent=money.format(amount/100);
     }
     // Final return rounding, stock and payable are authoritatively checked on the server.
-    submit.disabled=!valid||positive===0;
+    submit.disabled=!valid||positive===0||Boolean(inlineBody&&root.querySelector("#returnSourceInvoice").disabled);
     preview.textContent=(valid?"":"Check available quantities. ")+positive+" material line(s) · Estimated supplier credit: "+money.format(cents/100)+
       " · Server verifies outstanding and final rounding.";
   }
@@ -2630,10 +2808,10 @@ function showPurchaseReturnForm(invoice) {
       previewReturn();
     }catch(error){if(current()&&row.isConnected){label.textContent="Unavailable: "+error.message;input.disabled=true;failed.add(row);previewReturn();}}
   });
-  fields.onreturnvoucherrevalidate=previewReturn;
+  root.onreturnvoucherrevalidate=previewReturn;
 }
 
-function showPurchasePaymentForm(invoice) {
+async function showPurchasePaymentForm(invoice) {
   if(!["purchase","purchasePayments"].includes(state.page) || !["Admin","Accountant"].includes(state.user?.role) ||
      invoice.status!=="Received" || !(invoice.balance>0))return;
   state.editId=null;
@@ -2643,8 +2821,8 @@ function showPurchasePaymentForm(invoice) {
   document.getElementById("recordDrawerGroup").textContent="Supplier Payment";
   document.getElementById("recordDrawerTitle").textContent="Record supplier payment";
   document.querySelector(".form-preview-message").textContent=
-    "Payment reduces supplier dues. Select the paying account after saving.";
-  document.getElementById("recordFormFields").innerHTML=`<div class="col-12"><p class="small text-secondary mb-1">${e(invoice.number)} — ${e(invoice.supplier)}</p><p class="fw-semibold">Outstanding: ${money.format(invoice.balance)}</p><input type="hidden" name="purchaseInvoiceId" value="${invoice.id}"></div><div class="col-sm-6"><label class="form-label" for="paymentAmount">Amount (₹)</label><input class="form-control" name="amount" id="paymentAmount" type="number" min="0.01" max="${invoice.balance}" step="0.01" required></div><div class="col-sm-6"><label class="form-label" for="paymentDate">Payment date</label><input class="form-control" name="paymentDate" id="paymentDate" type="date" required></div><div class="col-12"><label class="form-label" for="paymentMethod">Method</label><select class="form-select" name="method" id="paymentMethod" required><option value="Cash">Cash</option><option value="BankTransfer">Bank transfer</option></select></div><div class="col-12"><label class="form-label" for="paymentReference">Payment / voucher reference</label><input class="form-control" name="reference" id="paymentReference" maxlength="100" required></div><div class="col-12"><label class="form-label" for="paymentNotes">Notes</label><textarea class="form-control" name="notes" id="paymentNotes" maxlength="300" rows="2"></textarea></div><div class="col-12" id="paymentExtraBills"><button type="button" class="btn btn-outline-primary btn-sm" id="addPaymentInvoice">Add another invoice</button><div id="paymentExtraLines" class="mt-2"></div><p id="paymentExtraStatus" class="small text-secondary mb-0"></p></div><p class="col-12 small fw-semibold mb-0" id="paymentVoucherImpact" role="status" aria-live="polite"></p>`;
+    "Updates supplier dues and the selected Cash/Bank account together.";
+  document.getElementById("recordFormFields").innerHTML=`<div class="col-12"><p class="small text-secondary mb-1">${e(invoice.number)} — ${e(invoice.supplier)}</p><p class="fw-semibold">Outstanding: ${money.format(invoice.balance)}</p><input type="hidden" name="purchaseInvoiceId" value="${invoice.id}"></div><div class="col-sm-6"><label class="form-label" for="paymentAmount">Amount (₹)</label><input class="form-control" name="amount" id="paymentAmount" type="number" min="0.01" max="${invoice.balance}" step="0.01" required></div><div class="col-sm-6"><label class="form-label" for="paymentDate">Payment date</label><input class="form-control" name="paymentDate" id="paymentDate" type="date" required></div><div class="col-12"><label class="form-label" for="paymentAccount">Paying account</label><select class="form-select" name="moneyAccountId" id="paymentAccount" required disabled><option value="">Loading Cash/Bank…</option></select><input type="hidden" name="method"></div><div class="col-12"><label class="form-label" for="paymentReference">Payment / voucher reference</label><input class="form-control" name="reference" id="paymentReference" maxlength="100" required></div><div class="col-12"><label class="form-label" for="paymentNotes">Notes</label><textarea class="form-control" name="notes" id="paymentNotes" maxlength="300" rows="2"></textarea></div><div class="col-12" id="paymentExtraBills"><button type="button" class="btn btn-outline-primary btn-sm" id="addPaymentInvoice">Add another invoice</button><div id="paymentExtraLines" class="mt-2"></div><p id="paymentExtraStatus" class="small text-secondary mb-0"></p></div><p class="col-12 small fw-semibold mb-0" id="paymentVoucherImpact" role="status" aria-live="polite"></p>`;
   const form=document.getElementById("recordForm");
   form.reset();
   foldOptionalFields(form,["notes"],"Notes (optional)");
@@ -2655,14 +2833,41 @@ function showPurchasePaymentForm(invoice) {
   drawer.show();
   const fields=document.getElementById("recordFormFields"),submit=form.querySelector('[type="submit"]'),formVersion=formRequestVersion,page=state.page;
   const current=()=>state.page===page&&state.paymentInvoiceId===invoice.id&&formRequestVersion===formVersion;
-  fields.onpaymentvoucherrevalidate=wireFinancialAllocations({fields,primary:invoice,partyId:invoice.supplierId,partyKey:"supplierId",
+  submit.disabled=true;
+  try{
+    const [cash,bank]=await Promise.all([loadActiveOptions("cash",{type:"Cash"}),loadActiveOptions("bank",{type:"Bank"})]);
+    if(!current())return;
+    const accounts=[...cash,...bank];
+    const accountField=form.elements.namedItem("moneyAccountId");
+    const methodField=form.elements.namedItem("method");
+    accountField.innerHTML='<option value="">Select Cash/Bank</option>'+accounts.map(account=>'<option value="'+account.id+'">'+e(account.code+" · "+account.name+" ("+account.type+")")+'</option>').join("");
+    accountField.disabled=false;
+    const impact=fields.querySelector("#paymentVoucherImpact");
+    const dateField=form.elements.namedItem("paymentDate");
+    const revalidate=wireFinancialAllocations({fields,primary:invoice,partyId:invoice.supplierId,partyKey:"supplierId",
     source:"purchase",screen:"purchase",filters:{status:"Received"},eligible:"Received",kind:"payment",documentName:"Invoice",addId:"addPaymentInvoice",
     amountField:form.elements.namedItem("amount"),current,onPreview:({valid,cents,due})=>{
-      submit.disabled=!valid;
-      fields.querySelector("#paymentVoucherImpact").textContent=valid?
-        "Total payment: "+money.format(cents/100)+" · Selected invoices due after payment: "+money.format(due/100)+" · Cash/Bank funding is separate.":
-        "Enter valid amounts for distinct invoices.";
+      const account=accounts.find(x=>x.id===Number(accountField.value));
+      methodField.value=account?(account.type==="Cash"?"Cash":"BankTransfer"):"";
+      const available=account?Math.round(Number(account.balance)*100):0;
+      const validDate=account&&dateField.value>=account.openingDate;
+      submit.disabled=!valid||!account||!validDate||cents>available;
+      impact.textContent=!account?"Select the paying account.":!validDate?"Payment date precedes account opening.":
+        !valid?"Enter valid invoice amounts.":cents>available?"Insufficient available cash/bank balance.":
+        "Payment: "+money.format(cents/100)+" · Account after: "+money.format((available-cents)/100)+" · Selected invoices due: "+money.format(due/100);
     }});
+    const refresh=()=>{
+      const account=accounts.find(x=>x.id===Number(accountField.value));
+      methodField.value=account?(account.type==="Cash"?"Cash":"BankTransfer"):"";
+      revalidate();
+    };
+    accountField.addEventListener("change",refresh);
+    dateField.addEventListener("input",refresh);
+    fields.onpaymentvoucherrevalidate=refresh;
+    if(!accounts.length)impact.textContent="Create an active Cash/Bank account first.";
+  }catch(error){
+    if(current()){fields.querySelector("#paymentVoucherImpact").textContent=error.message;submit.disabled=true;}
+  }
 }
 
 document.getElementById("recordForm").addEventListener("invalid",event=>{
@@ -2718,7 +2923,6 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
           quantity:line.querySelector(".transfer-quantity").value
         }));
         await api.dispatchMaterialVoucher(contract.createRequest("materialTransfers",fields));
-        state.current=1;
       }else if(fields.transferMode==="receiveVoucher"){
         const lines=[...form.querySelectorAll(".voucher-receipt-qty")].filter(x=>Number(x.value)>0).map(x=>({
           transferId:Number(x.dataset.transferId),requestId:x.dataset.requestId,quantity:Number(x.value),remarks:fields.remarks.trim()
@@ -2729,7 +2933,7 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
       }else if(fields.transferMode==="loss"){
         await api.resolveMaterialTransferLoss(Number(fields.transferId),{requestId:fields.requestId,quantity:Number(fields.quantity),kind:fields.kind,remarks:fields.remarks.trim()});
       }else throw new Error("Unknown transfer operation.");
-      closeRecordDrawer();toast("Material transfer updated.");
+      state.current=1;closeRecordDrawer();toast("Material transfer updated.");
       await refreshAfterSave(page);
       return;
     }
@@ -2801,18 +3005,11 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
         purchaseInvoiceId:row.querySelector("select").value,amount:row.querySelector("input").value
       }))];
       const payment=contract.createRequest("purchasePayments",fields);
-      const saved=fields.lines?await api.postSupplierPaymentVoucher(payment):await api.save("purchasePayments",payment);
+      if(!payment.moneyAccountId)throw new Error("Select the paying account.");
+      if(fields.lines)await api.postSupplierPaymentVoucher(payment);
+      else await api.save("purchasePayments",payment);
       state.paymentInvoiceId=null;
-      const user=state.user;
-      closeRecordDrawer();
-      toast("Payment recorded. Select the paying account to update Cash/Bank.",{label:"Select paying account",run:()=>{
-        if(state.user!==user)return;
-        if(formSaving||recordDrawer.matches(".show, .showing, .hiding")){toast("Finish or close the current form first.");return false;}
-        const row=contract.mapList("purchasePayments",{items:[saved],total:1,page:1,pageSize:1}).items[0];
-        if(row.status!=="Unallocated")return;
-        if(state.page==="purchasePayments")showSupplierAllocationForm(row);
-        else {pendingFundingPayment=row;location.hash="#purchasePayments";}
-      }});
+      closeRecordDrawer();toast("Payment posted. Supplier dues and Cash/Bank updated.");
       await refreshAfterSave(page);
       return;
     }
@@ -2853,9 +3050,9 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
       }
     }
     const payload=contract.createRequest(page,fields);
-    await api.save(page,payload,state.editId,page==="purchase"?state.purchaseDraftVersion:null);
+    const saved=await api.save(page,payload,state.editId,page==="purchase"?state.purchaseDraftVersion:null);
     if(["opening","adjustment","siteIssues","purchase"].includes(page))state.current=1;
-    closeRecordDrawer();toast(({purchase:"Purchase draft saved. Receive materials when delivered.",sales:"RA draft saved. Issue the bill after verification.",opening:"Opening stock posted.",adjustment:"Stock adjustment posted.",siteIssues:"Material issued. Site stock updated."})[page]||"Record saved.");state.editId=null;
+    closeRecordDrawer();toast(({purchase:payload.receiveNow?"Purchase saved and materials received.":"Purchase draft saved. Receive materials when delivered.",sales:saved?.status==="Issued"?"RA invoice issued.":"RA draft saved. Issue the bill after verification.",opening:"Opening stock posted.",adjustment:"Stock adjustment posted.",siteIssues:"Material issued. Site stock updated."})[page]||"Record saved.");state.editId=null;
     await refreshAfterSave(page);
   } catch(error){
     errorBox.textContent=error.message;
@@ -2981,7 +3178,7 @@ recordForm.addEventListener("focusin",event=>{
   });
 });
 function markFormDirty(event){
-  if(!event.target.matches("#returnSourceSearch, #returnSourceInvoice, #projectClientSearch"))formDirty=true;
+  if(!event.target.matches("#returnSourceSearch, #returnSourceInvoice, #receiptSourceCustomer, #projectClientSearch"))formDirty=true;
 }
 recordForm.addEventListener("input",markFormDirty);
 recordForm.addEventListener("change",markFormDirty);

@@ -106,7 +106,7 @@ public sealed class PurchasePaymentsController(
     public async Task<ActionResult<PurchasePaymentResponse>> Record(PurchasePaymentRequest request, CancellationToken cancellationToken)
     {
         var (error, rows) = await RecordCore(request.PaymentDate, request.Method, request.Reference, request.Notes,
-            [new PurchasePaymentLineRequest { PurchaseInvoiceId = request.PurchaseInvoiceId, Amount = request.Amount }], false, cancellationToken);
+            [new PurchasePaymentLineRequest { PurchaseInvoiceId = request.PurchaseInvoiceId, Amount = request.Amount }], false, request.MoneyAccountId, cancellationToken);
         if (error is not null) return error;
         return CreatedAtAction(nameof(Get), new { id = rows![0].Id }, Map(rows[0]));
     }
@@ -116,7 +116,7 @@ public sealed class PurchasePaymentsController(
     public async Task<ActionResult<PurchasePaymentVoucherResponse>> RecordVoucher(PurchasePaymentVoucherRequest request, CancellationToken cancellationToken)
     {
         var (error, rows) = await RecordCore(request.PaymentDate, request.Method, request.Reference, request.Notes,
-            request.Lines, true, cancellationToken);
+            request.Lines, true, request.MoneyAccountId, cancellationToken);
         if (error is not null) return error;
         var voucher = MapVoucher(rows!);
         return CreatedAtAction(nameof(GetVoucher), new { id = voucher.Id }, voucher);
@@ -124,9 +124,9 @@ public sealed class PurchasePaymentsController(
 
     private async Task<(ActionResult? Error, List<PurchasePayment>? Rows)> RecordCore(
         DateOnly date, string method, string reference, string? notes, List<PurchasePaymentLineRequest> lines,
-        bool voucher, CancellationToken cancellationToken)
+        bool voucher, int? moneyAccountId, CancellationToken cancellationToken)
     {
-        if (date == default || method is not ("Cash" or "BankTransfer") || string.IsNullOrWhiteSpace(reference) ||
+        if (date == default || moneyAccountId is <= 0 || method is not ("Cash" or "BankTransfer") || string.IsNullOrWhiteSpace(reference) ||
             reference.Length > 100 || notes?.Length > 300 || lines is null || lines.Count is < 1 or > 50 ||
             lines.Any(x => x is null || x.PurchaseInvoiceId <= 0 || x.Amount is < 0.01m or > 1000000000000m ||
                 x.Amount != decimal.Round(x.Amount, 2)) || lines.Select(x => x.PurchaseInvoiceId).Distinct().Count() != lines.Count)
@@ -154,6 +154,24 @@ public sealed class PurchasePaymentsController(
             return (Conflict("Receive all invoices before recording payment; select only one supplier."), null);
         if (await ProjectFinancialLock.AnyPurchaseClosedAsync(db, ids, cancellationToken))
             return (Conflict(ProjectFinancialLock.Message), null);
+        // A normal payment selects its account upfront. Lock after projects/invoices
+        // (same order as legacy allocation), and validate before writing either side.
+        MoneyAccount? payingAccount = null;
+        if (moneyAccountId is int accountId)
+        {
+            await stock.LockAsync($"SRMoney:{accountId}", cancellationToken);
+            payingAccount = await db.MoneyAccounts.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == accountId, cancellationToken);
+            if (payingAccount is null) return (BadRequest("Money account does not exist."), null);
+            if (!payingAccount.IsActive) return (Conflict("Money account is inactive."), null);
+            if (date < payingAccount.OpeningDate) return (Conflict("Payment date precedes account opening."), null);
+            if (method == "Cash" && payingAccount.Type != MoneyAccountType.Cash ||
+                method == "BankTransfer" && payingAccount.Type != MoneyAccountType.Bank)
+                return (Conflict("Payment method does not match the account type."), null);
+            var balances = await MoneyAccountBalance.ReadAsync(db, [payingAccount], cancellationToken);
+            if (lines.Sum(x => x.Amount) > balances[accountId])
+                return (Conflict("Insufficient available cash/bank balance."), null);
+        }
         // Preserve historical invoice-local references for old single payments, but never reuse a grouped reference.
         var referenceExists = await db.PurchasePayments.AnyAsync(x => x.Invoice.SupplierId == supplierId &&
             x.Reference == reference && (voucher || x.VoucherId != null || ids.Contains(x.PurchaseInvoiceId)), cancellationToken);
@@ -177,6 +195,15 @@ public sealed class PurchasePaymentsController(
             await db.SaveChangesAsync(cancellationToken);
             foreach (var row in rows.Skip(1)) { row.VoucherId = rows[0].Id; db.PurchasePayments.Add(row); }
             await db.SaveChangesAsync(cancellationToken);
+            if (payingAccount is not null)
+            {
+                db.SupplierPaymentAllocations.AddRange(rows.Select(payment => new SupplierPaymentAllocation
+                {
+                    PurchasePaymentId = payment.Id, MoneyAccountId = payingAccount.Id,
+                    AllocatedUtc = now, AllocatedByUserId = userId.Value
+                }));
+                await db.SaveChangesAsync(cancellationToken);
+            }
             var saved = await ReadVoucher(rows[0].Id, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return (null, saved);

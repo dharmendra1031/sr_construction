@@ -58,6 +58,22 @@ test("receipt screen can start the existing RA bill receipt flow", () => {
   assert.equal(screens.customerReceipts.action, "Record receipt");
   const app = fs.readFileSync(path.join(root, "assets/app.js"), "utf8");
   assert.match(app, /showReturnSourcePicker\(state\.page\)/);
-  assert.match(app, /showCustomerReceiptForm\(row\)/);
+  assert.match(app, /showCustomerReceiptForm\(row,body\)/);
   assert.match(app, /\["sales","customerReceipts"\]\.includes\(page\)/);
+});
+
+test("purchase return and customer receipt select eligible source inside the same drawer", () => {
+  const app = fs.readFileSync(path.join(root, "assets/app.js"), "utf8");
+  const source = app.slice(app.indexOf("async function showInlineReturnReceiptPicker("),app.indexOf("async function showReturnSourcePicker("));
+  assert.match(source,/id="receiptSourceCustomer"/);
+  assert.match(source,/customerId:Number\(customer.value\)/);
+  assert.match(source,/row.customerId===Number\(customer.value\)&&row.status==="Issued"&&row.balance>0/);
+  assert.match(source,/row.status==="Received"&&row.lines.some/);
+  assert.match(source,/showPurchaseReturnForm\(row,body\)/);
+  assert.match(source,/showCustomerReceiptForm\(row,body\)/);
+  assert.match(source,/loadedPage\*100>=result.total/);
+  assert.match(source,/previous.replaceWith\(body\)/);
+  assert.match(source,/Discard unsaved changes/);
+  assert.doesNotMatch(source,/returnSourceNext/);
+  assert.match(app,/if\(\["purchaseReturns","customerReceipts"\].includes\(page\)\)return showInlineReturnReceiptPicker\(page\)/);
 });

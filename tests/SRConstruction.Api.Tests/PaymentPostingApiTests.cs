@@ -784,6 +784,40 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
     }
 
     [Fact]
+    public async Task DirectSupplierPaymentUpdatesPayableAndAccountAtomically()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        // Retain historical pending-payment coverage; new direct payment posts
+        // against the remaining 800 without touching the earlier record.
+        var existing = await RecordSupplierPayment(client);
+        var account = await MoneyAccountApiTests.Create(client,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Cash, 1000));
+        var insufficient = await MoneyAccountApiTests.Create(client,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Cash, 199));
+        var request = new PurchasePaymentRequest
+        {
+            PurchaseInvoiceId = existing.PurchaseInvoiceId, PaymentDate = existing.PaymentDate,
+            Amount = 200, Method = "Cash", Reference = Reference("DIRECT-PAY"),
+            MoneyAccountId = insufficient.Id
+        };
+        const string url = "/api/purchase-payments";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, request)).StatusCode);
+        Assert.Equal(800m, (await client.GetFromJsonAsync<PurchaseInvoiceResponse>($"/api/purchase-invoices/{existing.PurchaseInvoiceId}"))!.Outstanding);
+        Assert.Equal(199m, (await client.GetFromJsonAsync<MoneyAccountResponse>($"/api/money-accounts/{insufficient.Id}"))!.Balance);
+        request.MoneyAccountId = account.Id;
+        var result = await client.PostAsJsonAsync(url, request);
+        Assert.Equal(HttpStatusCode.Created, result.StatusCode);
+        var payment = (await result.Content.ReadFromJsonAsync<PurchasePaymentResponse>())!;
+        Assert.Equal((int?)account.Id, payment.MoneyAccountId);
+        Assert.Equal(600m, (await client.GetFromJsonAsync<PurchaseInvoiceResponse>($"/api/purchase-invoices/{existing.PurchaseInvoiceId}"))!.Outstanding);
+        Assert.Equal(800m, (await client.GetFromJsonAsync<MoneyAccountResponse>($"/api/money-accounts/{account.Id}"))!.Balance);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, request)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/supplier-payment-allocations",
+            new SupplierPaymentAllocationRequest { PurchasePaymentId = payment.Id, MoneyAccountId = account.Id })).StatusCode);
+        Assert.Equal(800m, (await client.GetFromJsonAsync<MoneyAccountResponse>($"/api/money-accounts/{account.Id}"))!.Balance);
+    }
+
+    [Fact]
     public async Task SupplierVoucherRecordsFundsAndReversesAllInvoicesTogether()
     {
         using var client = _factory.CreateAuthenticatedClient();

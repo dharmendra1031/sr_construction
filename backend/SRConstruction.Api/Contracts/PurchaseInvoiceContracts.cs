@@ -18,6 +18,9 @@ public sealed class PurchaseInvoiceDraftRequest
 
     public DateOnly InvoiceDate { get; set; }
 
+    // Optional on the existing draft endpoints. Omitted means save draft only.
+    public bool ReceiveNow { get; set; }
+
     [MaxLength(500)]
     public string Notes { get; set; } = "";
 

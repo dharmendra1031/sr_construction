@@ -19,6 +19,11 @@ public sealed class RaBillDraftRequest
 
     [Required, MinLength(1), MaxLength(50)]
     public List<RaBillLineRequest> Lines { get; set; } = [];
+
+    public bool IssueNow { get; set; }
+    public bool MeasurementVerified { get; set; }
+    [Range(1, int.MaxValue)]
+    public int? ExpectedCustomerId { get; set; }
 }
 
 public sealed class RaBillLineRequest

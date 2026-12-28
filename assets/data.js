@@ -76,11 +76,12 @@
       ["opening","Opening Stock","bi-box-arrow-in-down"],["adjustment","Stock Adjustment","bi-sliders"],["valuation","Location Stock","bi-bar-chart-line"],["siteIssues","Material Issue","bi-box-arrow-right"],["materialTransfers","Material Transfer","bi-arrow-left-right"],["materialGroups","Material Settings","bi-gear"]]},
     {label:"Purchase",items:[["suppliers","Supplier Management","bi-truck"],["purchase","Purchase Invoices","bi-receipt"],["purchaseReturns","Purchase Returns","bi-arrow-return-left"],["purchasePayments","Purchase Payments","bi-wallet2"]]},
     {label:"Sales & Billing",items:[["customers","Customer Management","bi-people"],["sales","Sales Invoices / RA Bills","bi-file-earmark-text"],["salesReturns","Credit Notes","bi-arrow-counterclockwise"],["customerReceipts","Customer Receipts","bi-cash-coin"]]},
-    {label:"Accounts",items:[["cash","Cash Account","bi-cash-stack"],["bank","Bank Account","bi-bank"],...(bankReconciliationEnabled ? [["bankReconciliation","Bank Reconciliation","bi-check2-square"]] : []),...(taxEnabled ? [["taxRegister","GST / TDS Register","bi-receipt-cutoff"]] : []),["moneyTransfers","Internal Transfers","bi-arrow-left-right"],["customerLedger","Customer Ledger","bi-journal-bookmark"],["supplierLedger","Supplier Ledger","bi-journal-check"],["dayBook","Day Book","bi-calendar3"],["outstanding","Outstanding Report","bi-clipboard-data"]]}
+    {label:"Accounts",items:[["cash","Cash / Bank Accounts","bi-wallet2"],...(bankReconciliationEnabled ? [["bankReconciliation","Bank Reconciliation","bi-check2-square"]] : []),...(taxEnabled ? [["taxRegister","GST / TDS Register","bi-receipt-cutoff"]] : []),["customerLedger","Customer Ledger","bi-journal-bookmark"],["supplierLedger","Supplier Ledger","bi-journal-check"],["dayBook","Day Book","bi-calendar3"],["outstanding","Outstanding Report","bi-clipboard-data"]]}
   ];
   const tabs={
     materialGroups:[["materialGroups","Groups"],["materialSubgroups","Subgroups"],["materialCategories","Categories"],["materialUnits","Units"]],
     purchase:[["purchase","Invoices"],["purchaseHistory","History"]],
+    cash:[["cash","Cash Accounts"],["bank","Bank Accounts"],["moneyTransfers","Internal Transfers"]],
     sales:[["sales","Invoices"],["salesHistory","History"]],
     outstanding:[["outstanding","All parties"],["supplierOutstanding","Supplier summary"]]
   };

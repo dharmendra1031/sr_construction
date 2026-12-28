@@ -56,6 +56,82 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
     }
 
     [Fact]
+    public async Task SaveAndReceivePostsOnceAndRequiresBothExistingPermissions()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        using var accountant = _factory.CreateAuthenticatedClient(UserRoles.Accountant);
+        using var storekeeper = _factory.CreateAuthenticatedClient(UserRoles.StoreKeeper);
+        var (supplierId, siteId, materials) = await CreateMasters(client);
+        var draft = NewInvoice(supplierId, siteId, materials);
+        draft.ReceiveNow = true;
+        var path = "/api/purchase-invoices";
+        Assert.Equal(HttpStatusCode.Forbidden, (await accountant.PostAsJsonAsync(path, draft)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await storekeeper.PostAsJsonAsync(path, draft)).StatusCode);
+        Assert.Empty((await client.GetFromJsonAsync<PagedResult<PurchaseInvoiceResponse>>(
+            $"{path}?supplierId={supplierId}&siteId={siteId}"))!.Items);
+        Assert.Empty((await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}"))!.Items);
+
+        var created = await client.PostAsJsonAsync(path, draft);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var posted = (await created.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>())!;
+        Assert.Equal("Received", posted.Status);
+        Assert.Equal(1400m, posted.Amount);
+        Assert.Equal(1400m, posted.Outstanding);
+        var balances = (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}"))!.Items;
+        Assert.Equal(10m, balances.Single(x => x.MaterialId == materials[0]).Quantity);
+        Assert.Equal(2m, balances.Single(x => x.MaterialId == materials[1]).Quantity);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(path, draft)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync($"{path}/{posted.Id}/receive", null)).StatusCode);
+        Assert.Equal(1, (await client.GetFromJsonAsync<PagedResult<PurchaseInvoiceResponse>>(
+            $"{path}?supplierId={supplierId}&siteId={siteId}"))!.Total);
+        Assert.Equal(10m, (await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}"))!.Items.Single(x => x.MaterialId == materials[0]).Quantity);
+    }
+
+    [Fact]
+    public async Task SaveAndReceiveOnDraftEditUsesLatestVersionAndRollsBackInvalidRequest()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        using var accountant = _factory.CreateAuthenticatedClient(UserRoles.Accountant);
+        var (supplierId, siteId, materials) = await CreateMasters(client);
+        var draft = NewInvoice(supplierId, siteId, materials);
+        var created = await client.PostAsJsonAsync("/api/purchase-invoices", draft);
+        created.EnsureSuccessStatusCode();
+        var saved = (await created.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>())!;
+        var path = $"/api/purchase-invoices/{saved.Id}";
+        draft.ReceiveNow = true;
+        draft.Lines.RemoveAt(1);
+        draft.Lines[0].Quantity = 7;
+        draft.Lines[0].UnitPrice = 125;
+        Assert.Equal(HttpStatusCode.Forbidden, (await accountant.PutAsJsonAsync(path, draft)).StatusCode);
+        client.DefaultRequestHeaders.TryAddWithoutValidation("If-Match", "\"stale\"");
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(path, draft)).StatusCode);
+        client.DefaultRequestHeaders.Remove("If-Match");
+        client.DefaultRequestHeaders.TryAddWithoutValidation("If-Match", "\"" + saved.DraftVersion + "\"");
+        draft.Lines[0].Quantity = 1.0001m;
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(path, draft)).StatusCode);
+        var unchanged = (await client.GetFromJsonAsync<PurchaseInvoiceResponse>(path))!;
+        Assert.Equal("Draft", unchanged.Status);
+        Assert.Equal(saved.Amount, unchanged.Amount);
+        Assert.Null(unchanged.Outstanding);
+        Assert.Equal(2, unchanged.Lines.Count);
+        Assert.Empty((await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}"))!.Items);
+        draft.Lines[0].Quantity = 7;
+        var response = await client.PutAsJsonAsync(path, draft);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var posted = (await response.Content.ReadFromJsonAsync<PurchaseInvoiceResponse>())!;
+        Assert.Equal(saved.Id, posted.Id);
+        Assert.Equal("Received", posted.Status);
+        Assert.Equal(875m, posted.Outstanding);
+        Assert.Single(posted.Lines);
+        Assert.Equal(7m, Assert.Single((await client.GetFromJsonAsync<PagedResult<SiteStockBalanceResponse>>(
+            $"/api/stock/balances?siteId={siteId}"))!.Items).Quantity);
+    }
+
+    [Fact]
     public async Task DraftEditReusesInvoiceAndBlocksStaleReceiptAndReceivedEdit()
     {
         using var client = _factory.CreateAuthenticatedClient();

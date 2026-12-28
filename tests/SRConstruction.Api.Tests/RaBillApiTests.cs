@@ -309,6 +309,74 @@ public sealed class RaBillApiTests : IClassFixture<ConstructionApiFactory>
             (await guest.GetAsync("/api/sales-history")).StatusCode);
     }
 
+    [Fact]
+    public async Task DirectIssueIsAtomicUsesProjectClientAndIsVisibleInSalesHistory()
+    {
+        using var admin = _factory.CreateAuthenticatedClient();
+        var customerId = await CreateCustomer(admin);
+        var projectId = await CreateProject(admin, customerId);
+        var request = NewDraft(projectId);
+        request.IssueNow = true;
+        request.MeasurementVerified = true;
+        request.ExpectedCustomerId = customerId;
+        request.Lines[0].Quantity = 12.5m;
+        request.Lines[0].Rate = 410.25m;
+        request.Lines[1].Quantity = 2;
+        request.Lines[1].Rate = 100;
+
+        var response = await admin.PostAsJsonAsync("/api/ra-bills", request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var bill = (await response.Content.ReadFromJsonAsync<RaBillResponse>())!;
+        Assert.Equal("Issued", bill.Status);
+        Assert.Equal(customerId, bill.CustomerId);
+        Assert.Equal(5328.13m, bill.Amount);
+        Assert.Equal(bill.Amount, bill.OpenAmount);
+        Assert.NotNull(bill.IssuedUtc);
+
+        var history = (await admin.GetFromJsonAsync<PagedResult<RaBillResponse>>(
+            $"/api/sales-history?projectId={projectId}"))!;
+        Assert.Equal(bill.Id, Assert.Single(history.Items).Id);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await admin.PostAsJsonAsync("/api/ra-bills", request)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await admin.PostAsJsonAsync($"/api/ra-bills/{bill.Id}/issue",
+                new RaBillIssueRequest { MeasurementVerified = true })).StatusCode);
+        var list = (await admin.GetFromJsonAsync<PagedResult<RaBillResponse>>(
+            $"/api/ra-bills?projectId={projectId}"))!;
+        Assert.Single(list.Items);
+    }
+
+    [Fact]
+    public async Task RejectedDirectIssueNeverLeavesADraftOrReceivable()
+    {
+        using var admin = _factory.CreateAuthenticatedClient();
+        var customerId = await CreateCustomer(admin);
+        var projectId = await CreateProject(admin, customerId);
+        var request = NewDraft(projectId);
+        request.IssueNow = true;
+        request.ExpectedCustomerId = customerId;
+        using var manager = _factory.CreateAuthenticatedClient(UserRoles.ProjectManager);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await manager.PostAsJsonAsync("/api/ra-bills", request)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await admin.PostAsJsonAsync("/api/ra-bills", request)).StatusCode);
+
+        request.MeasurementVerified = true;
+        request.ExpectedCustomerId = 99999999;
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await admin.PostAsJsonAsync("/api/ra-bills", request)).StatusCode);
+        request.ExpectedCustomerId = customerId;
+        request.Lines.ForEach(x => x.Rate = 0);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await admin.PostAsJsonAsync("/api/ra-bills", request)).StatusCode);
+        var bills = (await admin.GetFromJsonAsync<PagedResult<RaBillResponse>>(
+            $"/api/ra-bills?projectId={projectId}"))!;
+        Assert.Empty(bills.Items);
+        var history = (await admin.GetFromJsonAsync<PagedResult<RaBillResponse>>(
+            $"/api/sales-history?projectId={projectId}"))!;
+        Assert.Empty(history.Items);
+    }
+
     private static async Task<int> CreateCustomer(HttpClient client)
     {
         var sequence = Interlocked.Increment(ref _sequence);

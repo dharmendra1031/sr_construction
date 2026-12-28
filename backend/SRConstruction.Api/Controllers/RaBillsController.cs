@@ -65,6 +65,11 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
     public async Task<ActionResult<RaBillResponse>> Create(
         RaBillDraftRequest request, CancellationToken cancellationToken)
     {
+        if (request.IssueNow && !User.IsInRole(UserRoles.Admin))
+            return Forbid();
+        if (request.IssueNow && (!request.MeasurementVerified || !request.ExpectedCustomerId.HasValue))
+            return BadRequest("Confirm the measured work and project client before issuing this bill.");
+
         if (request.BillDate == default || request.PeriodStart == default ||
             request.PeriodEnd == default || request.PeriodStart > request.PeriodEnd ||
             request.PeriodEnd > request.BillDate ||
@@ -88,6 +93,8 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
             return Conflict("Project is financially closed.");
         if (!project.Customer.IsActive)
             return Conflict("Project client is inactive.");
+        if (request.IssueNow && request.ExpectedCustomerId != project.CustomerId)
+            return Conflict("Project client changed. Refresh the project before issuing.");
 
         var billNumber = request.BillNumber.Trim().ToUpperInvariant();
         if (await db.RaBills.AnyAsync(
@@ -117,6 +124,15 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
                 Rate = x.Rate
             }).ToList()
         };
+        // A new direct issue belongs to the same transaction and EF graph as
+        // the bill. Any rejection leaves neither a draft nor a receivable.
+        if (request.IssueNow)
+        {
+            if (BillAmount(bill) <= 0)
+                return Conflict("RA bill must contain billable measured work.");
+            bill.Issue = NewIssue(bill, project.Customer, userId.Value);
+        }
+
         db.RaBills.Add(bill);
         try
         {
@@ -171,20 +187,10 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
         if (!customer.IsActive)
             return Conflict("Customer is inactive.");
 
-        var amount = bill.Lines.Sum(x => decimal.Round(x.Quantity * x.Rate, 2,
-            MidpointRounding.AwayFromZero));
-        if (amount <= 0)
+        if (BillAmount(bill) <= 0)
             return Conflict("RA bill must contain billable measured work.");
 
-        var issue = new RaBillIssue
-        {
-            RaBillId = id,
-            CustomerId = customer.Id,
-            CustomerName = customer.Name,
-            Amount = amount,
-            IssuedUtc = DateTime.UtcNow,
-            IssuedByUserId = userId.Value
-        };
+        var issue = NewIssue(bill, customer, userId.Value);
         db.RaBillIssues.Add(issue);
         try
         {
@@ -212,6 +218,19 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
             issue.Id, issue.RaBillId, issue.CustomerId,
             issue.CustomerName, issue.Amount, issue.IssuedUtc));
     }
+
+    private static decimal BillAmount(RaBill bill) => bill.Lines.Sum(x =>
+        decimal.Round(x.Quantity * x.Rate, 2, MidpointRounding.AwayFromZero));
+
+    private static RaBillIssue NewIssue(RaBill bill, Customer customer, int userId) => new()
+    {
+        RaBillId = bill.Id,
+        CustomerId = customer.Id,
+        CustomerName = customer.Name,
+        Amount = BillAmount(bill),
+        IssuedUtc = DateTime.UtcNow,
+        IssuedByUserId = userId
+    };
 
     private static IQueryable<RaBill> WithDetails(IQueryable<RaBill> query) =>
         query.Include(x => x.Project).ThenInclude(x => x.Customer).Include(x => x.Lines)

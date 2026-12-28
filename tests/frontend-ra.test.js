@@ -31,6 +31,21 @@ test("RA measurement draft preserves numeric project and work lines",()=>{
   assert.ok(!Object.hasOwn(request,"balance"));
 });
 
+test("RA direct issue sends explicit verification and expected project client only when selected",()=>{
+  const fields={projectId:"14",billNumber:"RA-001",billDate:"2026-11-14",
+    periodStart:"2026-11-01",periodEnd:"2026-11-12",lines:[{unit:"m3",quantity:"2",rate:"10"}],
+    expectedCustomerId:"25"};
+  assert.equal(Object.hasOwn(contract.createRequest("sales",fields),"issueNow"),false);
+  const issued=contract.createRequest("sales",{...fields,issueNow:"on"});
+  assert.equal(issued.issueNow,true);
+  assert.equal(issued.measurementVerified,true);
+  assert.equal(issued.expectedCustomerId,25);
+  assert.equal(Object.hasOwn(issued,"customerId"),false);
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  assert.match(app,/clearIssueConfirmation/);
+  assert.match(app,/state.user\?\.role==="Admin"\)fields.insertAdjacentHTML/);
+});
+
 test("RA table uses server calculated amount and no invented receivable",()=>{
   const row=contract.mapList("sales",{
     items:[{

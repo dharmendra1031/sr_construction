@@ -33,6 +33,16 @@ test("purchase draft form preserves numeric IDs and multiple lines",()=>{
   assert.ok(!Object.hasOwn(payload,"status"));
 });
 
+test("Save & Receive is an explicit purchase form choice, default remains draft",()=>{
+  const fields={supplierId:"3",siteId:"17",invoiceNumber:"INV",invoiceDate:"2026-11-14",notes:"",
+    lines:[{materialId:"8",quantity:"5",unitPrice:"100"}]};
+  assert.ok(!Object.hasOwn(contract.createRequest("purchase",fields),"receiveNow"));
+  assert.equal(contract.createRequest("purchase",{...fields,receiveNow:"yes"}).receiveNow,true);
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  assert.match(app,/mayReceiveNow=state\.user\?\.role==="Admin"/);
+  assert.match(app,/setSaveLabel\(receiveNow\.checked\?"Save & Receive":"Save Draft"\)/);
+});
+
 test("purchase API mapping never invents an outstanding balance",()=>{
   const data=contract.mapList("purchase",{
     items:[{
@@ -210,4 +220,12 @@ test("purchase draft version survives mapping and is sent on edit and receipt",(
   assert.match(app,/state\.purchaseDraftVersion=invoice\?\.draftVersion/);
   assert.match(app,/api\.save\(page,payload,state\.editId,page==="purchase"\?state\.purchaseDraftVersion:null\)/);
   assert.match(client,/headers\["If-Match"\]/);
+});
+
+test("one-step supplier payment sends selected account for single and grouped vouchers",()=>{
+  const base={purchaseInvoiceId:"7",amount:"10",paymentDate:"2026-12-28",method:"Cash",reference:"PAY-1",moneyAccountId:"9"};
+  assert.equal(contract.createRequest("purchasePayments",base).moneyAccountId,9);
+  const grouped=contract.createRequest("purchasePayments",{...base,lines:[{purchaseInvoiceId:"7",amount:"10"},{purchaseInvoiceId:"8",amount:"20"}]});
+  assert.equal(grouped.moneyAccountId,9);
+  assert.equal(grouped.lines.length,2);
 });
