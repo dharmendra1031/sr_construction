@@ -983,6 +983,25 @@ async function showLegacyProjectClients(panel){
   }
 }
 
+// Optional fields remain in the original form and keep their names/values.
+// Only explicitly listed, non-required controls are moved below the primary inputs.
+function foldOptionalFields(form, names, label="Additional details"){
+  const fields=form.querySelector("#recordFormFields");
+  const controls=names.map(name=>form.elements.namedItem(name)).filter(field=>
+    field?.matches("input:not([type=hidden]), textarea, select")&&!field.required&&
+    field.parentElement?.parentElement===fields);
+  if(!controls.length)return;
+  const details=document.createElement("details");
+  details.className="col-12 optional-fields";
+  details.open=controls.some(field=>field.value.trim()!=="");
+  const summary=document.createElement("summary");
+  summary.textContent=label;
+  const group=document.createElement("div");
+  group.className="row g-2 optional-field-grid";
+  details.append(summary,group);
+  for(const field of controls)group.append(field.parentElement);
+  fields.append(details);
+}
 function setSaveLabel(label){
   document.querySelector('#recordForm button[type="submit"]').textContent=label;
 }
@@ -990,7 +1009,7 @@ function showForm(s,row=null) {
   if(!s || !["projects","sites","warehouses","items","suppliers","customers"].includes(state.page) || !canEdit(state.page))return;
   state.editId=row?.id||null;
   setSaveLabel(row?"Save changes":s.action.replace(/^Add /,"Save ").replace(/^New /,"Save "));
-  document.querySelector(".form-preview-message").textContent="Check the details before saving.";
+  document.querySelector(".form-preview-message").textContent="";
   const key=state.page;
   const fields={
     projects:["customerId","code","name","location","manager","budget","progress"],
@@ -1009,8 +1028,8 @@ function showForm(s,row=null) {
   document.getElementById("recordDrawerGroup").textContent=s.title;
   document.getElementById("recordDrawerTitle").textContent=row?"Edit "+s.title:s.action;
   document.getElementById("recordFormFields").innerHTML=fields.map(name=>{
-    if(name==="customerId")return `<div class="col-12"><label class="form-label" for="projectClientSearch">Find client by code or name</label><input class="form-control mb-2" id="projectClientSearch" type="search" autocomplete="off" placeholder="Search clients" aria-controls="field_customerId" disabled><label class="form-label" for="field_customerId">Client *</label><select class="form-select" id="field_customerId" name="customerId" required disabled><option value="">Loading clients…</option></select><p id="projectClientSearchStatus" class="form-text mb-0" role="status"></p></div>`;
-    if(name==="phone")return `<div class="col-sm-6"><label class="form-label" for="field_phone">Mobile number (optional)</label><input class="form-control" id="field_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9." aria-describedby="mobileFormat"><div id="mobileFormat" class="form-text">10 digits, starting with 6–9. Leave blank if unavailable.</div></div>`;
+    if(name==="customerId")return `<div class="col-12"><label class="form-label" for="projectClientSearch">Find client</label><input class="form-control mb-2" id="projectClientSearch" type="search" autocomplete="off" placeholder="Search clients" aria-controls="field_customerId" disabled><label class="form-label" for="field_customerId">Client *</label><select class="form-select" id="field_customerId" name="customerId" required disabled><option value="">Loading clients…</option></select><p id="projectClientSearchStatus" class="form-text mb-0" role="status"></p></div>`;
+    if(name==="phone")return `<div class="col-sm-6"><label class="form-label" for="field_phone">Mobile number (optional)</label><input class="form-control" id="field_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9." aria-describedby="mobileFormat"><div id="mobileFormat" class="form-text">10 digits, starting with 6–9.</div></div>`;
     if(name==="projectId")return `<div class="col-12"><label class="form-label" for="field_projectId">Project *</label><select class="form-select" id="field_projectId" name="projectId" required><option value="">Select an active project</option>${state.projects.filter(p=>p.isActive).map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div>`;
     if(key==="items"&&["group","subgroup","categoryId","unitId"].includes(name)){
       const label={group:"Material group",subgroup:"Subgroup",categoryId:"Category",unitId:"Base unit"}[name];
@@ -1030,6 +1049,8 @@ function showForm(s,row=null) {
   else if(key==="items")form.elements.namedItem("min").value="0";
   else if(key==="projects")form.elements.namedItem("progress").value="0";
   else if(key==="sites"&&state.project)form.elements.namedItem("projectId").value=state.project;
+  if(partyMaster)foldOptionalFields(form,["contact","city"],"Additional contact details");
+  if(key==="warehouses")foldOptionalFields(form,["supervisor"]);
   const saveButton=form.querySelector('[type="submit"]');
   const siteProject=form.querySelector("#field_projectId");
   const missingProject=key==="sites" && siteProject.options.length===1;
@@ -1326,6 +1347,8 @@ function showFieldErrors(form,errors) {
     const name=(state.page==="sites"?{Name:"site",WorkStage:"stage"}[raw]:null)||aliases[raw]||raw[0].toLowerCase()+raw.slice(1);
     const field=form.elements.namedItem(name);
     if(!field?.classList)continue;
+    const optional=field.closest("details.optional-fields");
+    if(optional)optional.open=true;
     field.setAttribute("aria-invalid","true");
     const note=document.createElement("div");
     note.className="invalid-feedback d-block";
@@ -1501,6 +1524,7 @@ async function showVoucherReceipt(voucherId){
         (x.remainingQuantity>0?'<input class="form-control form-control-sm voucher-receipt-qty" type="number" min="0" max="'+e(x.remainingQuantity)+'" step="0.001" value="0" aria-label="Receive '+e(x.materialName)+'" data-transfer-id="'+e(x.id)+'" data-request-id="'+e(newTransferRequestId())+'" required>':'—')+'</td></tr>').join("")+
       '</tbody></table></div><div class="col-12"><label class="form-label" for="voucherReceiptRemarks">Remarks</label><input class="form-control" id="voucherReceiptRemarks" name="remarks" maxlength="200"></div>';
     form.reset();
+    foldOptionalFields(form,["remarks"],"Remarks (optional)");
     const quantities=[...fields.querySelectorAll(".voucher-receipt-qty")];
     const validate=()=>{submit.disabled=!(quantities.some(x=>Number(x.value)>0)&&quantities.every(x=>x.checkValidity()));};
     quantities.forEach(x=>x.addEventListener("input",validate));
@@ -1532,7 +1556,9 @@ async function showMaterialTransferForm(row=null,mode="dispatch"){
   if(row){
     fields.innerHTML=hidden+'<input type="hidden" name="transferId" value="'+e(row.id)+'"><div class="col-12"><strong>'+e(row.number)+' · '+e(row.material)+'</strong><p class="small text-secondary mb-1">'+e(row.from)+' → '+e(row.to)+'</p><p class="small mb-0">In transit: '+number.format(row.remaining)+' '+e(row.unit)+' · '+money.format(row.remainingValue)+'</p></div>'+
       (mode==="loss"?'<div class="col-sm-6"><label for="transferLossKind" class="form-label">Discrepancy type</label><select class="form-select" id="transferLossKind" name="kind" required><option value="">Select type</option><option>Shortage</option><option>Damage</option></select></div>':'')+qty+remarks;
-    form.reset();submit.disabled=false;drawer.show();return;
+    form.reset();
+    if(mode!=="loss")foldOptionalFields(form,["remarks"],"Remarks (optional)");
+    submit.disabled=false;drawer.show();return;
   }
   fields.innerHTML='<p class="small text-secondary">Loading stock locations and materials…</p>';
   drawer.show();
@@ -1548,6 +1574,7 @@ async function showMaterialTransferForm(row=null,mode="dispatch"){
       '<div class="col-12"><label for="transferTo" class="form-label">To location</label><select class="form-select" id="transferTo" name="toLocation" required>'+locationOptions+'</select></div>'+
       '<div class="col-12" id="transferLines"></div><div class="col-12"><button type="button" class="btn btn-sm btn-outline-primary" id="addTransferLine">Add material</button></div>'+remarks;
     form.reset();
+    foldOptionalFields(form,["remarks"],"Remarks (optional)");
     const from=form.elements.namedItem("fromLocation"),to=form.elements.namedItem("toLocation"),lines=document.getElementById("transferLines");
     const add=document.getElementById("addTransferLine");
     const states=new Map();
@@ -1609,7 +1636,7 @@ async function showOpeningForm() {
   state.editId=null;setSaveLabel("Post opening stock");
   document.getElementById("recordDrawerGroup").textContent="Inventory";
   document.getElementById("recordDrawerTitle").textContent="New opening stock voucher";
-  document.querySelector(".form-preview-message").textContent="All lines post together. Opening stock cannot be posted again for the same location and material.";
+  document.querySelector(".form-preview-message").textContent="Opening stock can be posted once per location and material.";
   const fields=document.getElementById("recordFormFields"),form=document.getElementById("recordForm"),submit=form.querySelector('[type="submit"]');
   fields.innerHTML='<p class="small text-secondary">Loading stock locations and materials…</p>';
   submit.disabled=true;drawer.show();
@@ -1634,7 +1661,7 @@ async function showOpeningForm() {
         lines.every(row=>[...row.querySelectorAll("select,input")].every(input=>input.value!==""&&input.checkValidity()));
       for(const row of lines){
         const qty=Number(row.querySelector(".opening-qty").value),cost=Number(row.querySelector(".opening-cost").value);
-        const amount=Math.round(qty*cost*100)/100;
+        const amount=contract.lineAmount(qty,cost);
         row.querySelector("output").textContent=money.format(amount);
         cents+=Math.round(amount*100);
         row.querySelector(".invoice-line-remove").disabled=lines.length===1;
@@ -1672,7 +1699,7 @@ async function showSiteIssueVoucherForm(){
   setSaveLabel("Confirm material issue");
   document.getElementById("recordDrawerGroup").textContent="Inventory";
   document.getElementById("recordDrawerTitle").textContent="New material issue voucher";
-  document.querySelector(".form-preview-message").textContent="All material lines post together. Verify stock, work front and recipient before confirming.";
+  document.querySelector(".form-preview-message").textContent="Posts the materials to this work front.";
   const form=document.getElementById("recordForm"),fields=document.getElementById("recordFormFields");
   const submit=form.querySelector('[type="submit"]');
   fields.innerHTML='<p class="small text-secondary">Loading sites and materials…</p>';
@@ -1761,7 +1788,7 @@ async function showStockForm() {
   state.editId=null;setSaveLabel("Post stock adjustment");
   document.getElementById("recordDrawerGroup").textContent="Inventory";
   document.getElementById("recordDrawerTitle").textContent="New stock adjustment voucher";
-  document.querySelector(".form-preview-message").textContent="Verify physical counts at one location. All changed materials post together; unchanged materials must be removed.";
+  document.querySelector(".form-preview-message").textContent="Enter counted stock. Only changed quantities can be posted.";
   const fields=document.getElementById("recordFormFields"),form=document.getElementById("recordForm"),submit=form.querySelector('[type="submit"]');
   fields.innerHTML='<p class="small text-secondary">Loading stock locations and materials…</p>';
   submit.disabled=true;drawer.show();
@@ -1850,7 +1877,7 @@ async function showPurchaseDraftForm(invoice=null) {
   document.getElementById("recordDrawerGroup").textContent="Purchase";
   document.getElementById("recordDrawerTitle").textContent=invoice?"Edit invoice draft":"Create invoice draft";
   document.querySelector(".form-preview-message").textContent=
-    "Draft only. Stock and supplier payable are posted together when all materials are received.";
+    "Draft only — stock and payable update on receipt.";
   const fields=document.getElementById("recordFormFields");
   const submit=document.querySelector("#recordForm button[type=submit]");
   fields.innerHTML='<div class="text-secondary small">Loading suppliers, sites and materials…</div>';
@@ -1881,7 +1908,7 @@ async function showPurchaseDraftForm(invoice=null) {
       const amount=[...lines.querySelectorAll(".purchase-line")].reduce((sum,row)=>{
         const qty=Number(row.querySelector('[name="lineQuantity"]').value)||0;
         const rate=Number(row.querySelector('[name="lineUnitPrice"]').value)||0;
-        const lineTotal=Math.round(qty*rate*100)/100;
+        const lineTotal=contract.lineAmount(qty,rate);
         row.querySelector(".purchase-line-total").textContent=money.format(lineTotal);
         return sum+lineTotal;
       },0);
@@ -1965,6 +1992,7 @@ async function showPurchaseDraftForm(invoice=null) {
       form.elements.namedItem("notes").value=invoice.notes??"";
       invoice.lines.forEach(line=>addLine(line));
     }else addLine();
+    foldOptionalFields(form,["notes"],"Notes (optional)");
     if(!sites.length||!suppliers.length||!materials.length){
       fields.insertAdjacentHTML("beforeend",
         '<p class="text-danger small mb-0">'+[
@@ -2039,7 +2067,7 @@ function showMoneyAccountForm() {
   document.getElementById("recordDrawerTitle").textContent=
     page==="cash"?"New cash account":"New bank account";
   document.querySelector(".form-preview-message").textContent=
-    "Opening balance is recorded once. Customer receipts and supplier payments use their own workflows.";
+    "Opening balance is recorded once.";
   const bankFields=page==="bank"
     ? '<div class="col-12"><label class="form-label" for="bankName">Bank name</label><input class="form-control" name="bankName" id="bankName" maxlength="120" required></div><div class="col-12"><label class="form-label" for="accountLast4">Account last 4 digits (optional)</label><input class="form-control" name="accountLast4" id="accountLast4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1234"></div>'
     : "";
@@ -2050,6 +2078,8 @@ function showMoneyAccountForm() {
     '<div class="col-sm-6"><label class="form-label" for="accountOpeningDate">Opening date</label><input class="form-control" type="date" name="openingDate" id="accountOpeningDate" required></div>'+
     '<div class="col-sm-6"><label class="form-label" for="accountOpeningBalance">Opening amount (₹)</label><input class="form-control" name="openingBalance" type="number" id="accountOpeningBalance" min="0" max="1000000000000" step="0.01" required></div>';
   const form=document.getElementById("recordForm");form.reset();
+  if(page==="bank")foldOptionalFields(form,["accountLast4"],"Account identification (optional)");
+  form.elements.namedItem("openingBalance").value="0";
   const now=new Date();
   form.elements.namedItem("openingDate").value=
     [now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),
@@ -2129,6 +2159,7 @@ async function showMoneyTransferForm(account) {
     const destinations=[...cash,...bank].filter(x=>x.id!==account.id);
     fields.innerHTML=`<div class="col-12"><p class="small text-secondary mb-1">From ${e(account.name)}</p><p class="fw-semibold">Available: ${money.format(account.balance)}</p><input type="hidden" name="fromAccountId" value="${account.id}"></div><div class="col-12"><label class="form-label" for="transferDestination">To account</label><select class="form-select" name="toAccountId" id="transferDestination" required><option value="">Select destination</option>${destinations.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)}</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="transferReference">Voucher reference</label><input class="form-control" name="reference" id="transferReference" maxlength="80" required></div><div class="col-sm-6"><label class="form-label" for="transferDate">Transfer date</label><input class="form-control" type="date" name="transferDate" id="transferDate" required></div><div class="col-12"><label class="form-label" for="transferAmount">Amount (₹)</label><input class="form-control" name="amount" type="number" id="transferAmount" min="0.01" max="${account.balance}" step="0.01" required></div><div class="col-12"><label class="form-label" for="transferNotes">Notes</label><textarea class="form-control" name="notes" id="transferNotes" maxlength="300" rows="2"></textarea></div><div class="col-12"><section id="transferPreview" class="border rounded p-3 small" role="status" aria-live="polite">Select a destination and enter an amount to preview both account balances.</section></div>`;
     form.reset();
+    foldOptionalFields(form,["notes"],"Notes (optional)");
     const today=new Date();
     form.elements.namedItem("transferDate").value=
       [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),
@@ -2180,7 +2211,7 @@ async function showRaIssueForm(bill) {
   document.getElementById("recordDrawerGroup").textContent="RA Billing";
   document.getElementById("recordDrawerTitle").textContent="Issue verified RA bill";
   document.querySelector(".form-preview-message").textContent=
-    "Confirm the measured work and customer. Issuing the bill creates an amount due; it does not record a receipt.";
+    "Issuing creates a customer receivable, not a receipt.";
   const fields=document.getElementById("recordFormFields");
   const submit=document.querySelector('#recordForm button[type="submit"]');
   fields.innerHTML='<p class="small text-secondary">Loading customers…</p>';
@@ -2398,7 +2429,7 @@ async function showCustomerReceiptForm(bill) {
   document.getElementById("recordDrawerGroup").textContent="Customer Receipt";
   document.getElementById("recordDrawerTitle").textContent="Record customer payment";
   document.querySelector(".form-preview-message").textContent=
-    "Allocate money already received to one or more bills of the same customer. Cash/Bank increases by the total.";
+    "Updates customer dues and the receiving account together.";
   const fields=document.getElementById("recordFormFields");
   const form=document.getElementById("recordForm");
   const submit=form.querySelector('[type="submit"]');
@@ -2414,6 +2445,7 @@ async function showCustomerReceiptForm(bill) {
     const accounts=[...cash,...bank];
     fields.innerHTML=`<div class="col-12"><p class="fw-semibold mb-1">${e(bill.number)} · ${e(bill.customer)}</p><p class="small text-secondary">Amount still due: ${money.format(bill.balance)}</p><input name="raBillId" type="hidden" value="${bill.id}"></div><div class="col-12"><label class="form-label">Received into</label><select class="form-select" name="moneyAccountId" required><option value="">Select Cash/Bank</option>${accounts.map(a=>`<option value="${a.id}">${e(a.code)} · ${e(a.name)} (${e(a.type)})</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label">Receipt reference</label><input class="form-control" name="reference" maxlength="100" required></div><div class="col-sm-6"><label class="form-label">Receipt date</label><input class="form-control" name="receiptDate" type="date" min="${e(bill.date)}" required></div><div class="col-sm-6"><label class="form-label">Received amount</label><input class="form-control" name="amount" type="number" min="0.01" max="${bill.balance}" step="0.01" required></div><div class="col-12"><label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2" maxlength="300"></textarea></div><div class="col-12" id="receiptExtraBills"><button type="button" class="btn btn-outline-primary btn-sm" id="addReceiptBill">Add another RA bill</button><div id="receiptExtraLines" class="mt-2"></div><p class="small text-secondary mb-0" id="receiptExtraStatus"></p></div><p class="col-12 small fw-semibold mb-0" id="receiptImpact" role="status" aria-live="polite">Select the receiving account and amount to preview balances.</p>`;
     form.reset();
+    foldOptionalFields(form,["notes"],"Notes (optional)");
     const today=new Date();
     form.elements.namedItem("receiptDate").value=
       [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),
@@ -2485,11 +2517,12 @@ function showRaDraftForm() {
   document.getElementById("recordDrawerGroup").textContent="RA Billing";
   document.getElementById("recordDrawerTitle").textContent="New RA measurement draft";
   document.querySelector(".form-preview-message").textContent=
-    "Draft only. Work measurements require later verification and certification before any customer receivable can be posted.";
+    "Draft only — receivable updates when issued.";
   const fields=document.getElementById("recordFormFields");
   fields.innerHTML=`<div class="col-12 col-md-6"><label class="form-label" for="raProject">Project</label><select class="form-select" name="projectId" id="raProject" required><option value="">Select project</option>${projects.map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div><div class="col-12 col-md-6"><label class="form-label" for="raBillNo">RA bill reference</label><input class="form-control" id="raBillNo" name="billNumber" maxlength="50" required></div><div class="col-sm-6 col-md-4"><label class="form-label" for="raBillDate">Bill date</label><input class="form-control" id="raBillDate" name="billDate" type="date" required></div><div class="col-sm-6 col-md-4"><label class="form-label" for="raPeriodStart">Period start</label><input class="form-control" id="raPeriodStart" name="periodStart" type="date" required></div><div class="col-sm-6 col-md-4"><label class="form-label" for="raPeriodEnd">Period end</label><input class="form-control" id="raPeriodEnd" name="periodEnd" type="date" required></div><div class="col-12"><label class="form-label" for="raNotes">Measurement notes</label><textarea class="form-control" id="raNotes" name="notes" maxlength="500" rows="2"></textarea></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Work measurements</strong><button type="button" class="btn btn-sm btn-outline-primary" id="addRaLine">Add work line</button></div><div id="raLines"></div><div id="raDraftTotals" class="text-end fw-semibold mt-2" role="status" aria-live="polite">Draft total: ₹0.00</div></div>`;
   const form=document.getElementById("recordForm");
   form.reset();
+  foldOptionalFields(form,["notes"],"Notes (optional)");
   const today=new Date();
   const date=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),
     String(today.getDate()).padStart(2,"0")].join("-");
@@ -2505,7 +2538,7 @@ function showRaDraftForm() {
     const amount=[...lines.querySelectorAll(".ra-line")].reduce((sum,row)=>{
       const qty=Number(row.querySelector('[name="workQuantity"]').value)||0;
       const rate=Number(row.querySelector('[name="workRate"]').value)||0;
-      const lineTotal=Math.round(qty*rate*100)/100;
+      const lineTotal=contract.lineAmount(qty,rate);
       row.querySelector(".ra-line-total").textContent=money.format(lineTotal);
       return sum+lineTotal;
     },0);
@@ -2547,7 +2580,7 @@ function showPurchaseReturnForm(invoice) {
   setSaveLabel("Confirm material return");
   document.getElementById("recordDrawerGroup").textContent="Purchase Return";
   document.getElementById("recordDrawerTitle").textContent="New purchase return voucher";
-  document.querySelector(".form-preview-message").textContent="Only positive quantities are returned. All selected materials and supplier credit post together.";
+  document.querySelector(".form-preview-message").textContent="Updates stock and supplier credit together.";
   const form=document.getElementById("recordForm"),fields=document.getElementById("recordFormFields"),submit=form.querySelector('[type="submit"]');
   fields.innerHTML='<input type="hidden" name="requestId" value="'+e(newTransferRequestId())+'"><input type="hidden" name="purchaseInvoiceId" value="'+e(invoice.id)+'">'+
     '<div class="col-12"><p class="small text-secondary mb-1">'+e(invoice.number)+" — "+e(invoice.supplier)+'</p><p class="small mb-1">Return from: '+e(invoice.project)+'</p><p class="fw-semibold">Outstanding: '+money.format(invoice.balance)+'</p></div>'+
@@ -2610,10 +2643,11 @@ function showPurchasePaymentForm(invoice) {
   document.getElementById("recordDrawerGroup").textContent="Supplier Payment";
   document.getElementById("recordDrawerTitle").textContent="Record supplier payment";
   document.querySelector(".form-preview-message").textContent=
-    "Allocate payment to one or more invoices of the same supplier. Cash/Bank funding is recorded separately.";
+    "Payment reduces supplier dues. Select the paying account after saving.";
   document.getElementById("recordFormFields").innerHTML=`<div class="col-12"><p class="small text-secondary mb-1">${e(invoice.number)} — ${e(invoice.supplier)}</p><p class="fw-semibold">Outstanding: ${money.format(invoice.balance)}</p><input type="hidden" name="purchaseInvoiceId" value="${invoice.id}"></div><div class="col-sm-6"><label class="form-label" for="paymentAmount">Amount (₹)</label><input class="form-control" name="amount" id="paymentAmount" type="number" min="0.01" max="${invoice.balance}" step="0.01" required></div><div class="col-sm-6"><label class="form-label" for="paymentDate">Payment date</label><input class="form-control" name="paymentDate" id="paymentDate" type="date" required></div><div class="col-12"><label class="form-label" for="paymentMethod">Method</label><select class="form-select" name="method" id="paymentMethod" required><option value="Cash">Cash</option><option value="BankTransfer">Bank transfer</option></select></div><div class="col-12"><label class="form-label" for="paymentReference">Payment / voucher reference</label><input class="form-control" name="reference" id="paymentReference" maxlength="100" required></div><div class="col-12"><label class="form-label" for="paymentNotes">Notes</label><textarea class="form-control" name="notes" id="paymentNotes" maxlength="300" rows="2"></textarea></div><div class="col-12" id="paymentExtraBills"><button type="button" class="btn btn-outline-primary btn-sm" id="addPaymentInvoice">Add another invoice</button><div id="paymentExtraLines" class="mt-2"></div><p id="paymentExtraStatus" class="small text-secondary mb-0"></p></div><p class="col-12 small fw-semibold mb-0" id="paymentVoucherImpact" role="status" aria-live="polite"></p>`;
   const form=document.getElementById("recordForm");
   form.reset();
+  foldOptionalFields(form,["notes"],"Notes (optional)");
   const today=new Date();
   form.elements.namedItem("paymentDate").value=
     [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),
@@ -2630,6 +2664,11 @@ function showPurchasePaymentForm(invoice) {
         "Enter valid amounts for distinct invoices.";
     }});
 }
+
+document.getElementById("recordForm").addEventListener("invalid",event=>{
+  const optional=event.target.closest("details.optional-fields");
+  if(optional)optional.open=true;
+},true);
 
 document.getElementById("recordForm").addEventListener("submit",async event=>{
   event.preventDefault();

@@ -597,6 +597,16 @@
     };
   }
 
+  // Quantities have three decimal places and rates have two. Round each
+  // positive line half-up to paise, identically to the server decimal rules.
+  function lineAmount(quantity, rate) {
+    const qtyMillis = Math.round(Number(quantity) * 1000);
+    const ratePaise = Math.round(Number(rate) * 100);
+    if (!Number.isSafeInteger(qtyMillis) || !Number.isSafeInteger(ratePaise) ||
+        qtyMillis < 0 || ratePaise < 0) return 0;
+    return Number((BigInt(qtyMillis) * BigInt(ratePaise) + 500n) / 1000n) / 100;
+  }
+
   function createRequest(screen, fields) {
     if (!request[screen]) throw new Error("Unknown master screen.");
     return request[screen](fields);
@@ -605,6 +615,7 @@
   root.SR_API_CONTRACT = Object.freeze({
     routes,
     mapList,
+    lineAmount,
     createRequest
   });
 })(typeof window !== "undefined" ? window : globalThis);

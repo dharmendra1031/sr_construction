@@ -107,6 +107,8 @@ async function run() {
     await page.locator("#editRecord").click();
     await page.locator("#recordDrawer.show").waitFor();
     assert.equal(await page.locator("#field_phone").inputValue(),customerPhone);
+    assert.equal(await page.locator("#field_contact").isVisible(),false,"Optional contact stays folded");
+    await page.locator("#recordFormFields details.optional-fields summary").click();
     await page.locator("#field_contact").fill("Updated billing contact");
     await page.locator("#field_city").fill("Kanpur");
     await page.locator('#recordForm button[type="submit"]').click();

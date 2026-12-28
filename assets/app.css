@@ -147,15 +147,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .empty-state i{display:block;margin-bottom:12px;font-size:24px;color:var(--ink)}
 .mobile-scrim{display:none}
 .record-drawer{width:min(490px,100vw);border-left:1px solid var(--line)}
-.drawer-header{padding:25px 27px 19px;border-bottom:1px solid var(--line)}
-.drawer-header h2{margin:0;font-size:21px;font-weight:700}
-.drawer-body{padding:22px 27px}
+.drawer-header{padding:15px 20px;border-bottom:1px solid var(--line)}
+.drawer-header h2{margin:0;font-size:19px;font-weight:700}
+.drawer-body{padding:16px 20px}
 .form-label{margin-bottom:6px;color:#425365;font-size:11.5px;font-weight:700}
 .form-control,.form-select{border:1px solid #d8dfe6;border-radius:5px;min-height:37px;font-size:12px}
 .form-control:focus,.form-select:focus{border-color:#7896a8;box-shadow:0 0 0 .16rem #294b6417}
-.form-preview-message{margin:20px 0 0;padding:11px 13px;border:1px solid #e8e2d1;border-radius:5px;background:#fcfaf5;color:#887149;font-size:11px}
+.form-preview-message{margin:10px 0 0;color:var(--muted);font-size:12px;line-height:1.4}.form-preview-message:empty,#recordFormError:empty{display:none}
 .form-preview-message i{margin-right:7px}
-.drawer-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:21px}
+.drawer-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
 .detail-modal{border:0;border-radius:7px}
 .modal-header,.modal-footer{padding:17px 22px;border-color:var(--line)}
 .modal-body{padding:22px}
@@ -178,7 +178,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .metric-label{font-size:13px;color:var(--muted)}.metric-note{font-size:12px;color:var(--muted)}.site-name,.activity-copy strong{font-size:14px}
 .site-meta,.activity-copy span{font-size:12px;color:var(--muted)}.site-right{font-size:13px}.activity-time{font-size:12px;color:var(--muted)}
 .segment-tab{font-size:14px;color:var(--muted)}.filter-tile span{font-size:12px;color:var(--muted)}.empty-state{color:var(--muted)}
-.form-label{font-size:13px;color:var(--ink)}.form-control,.form-select{font-size:14px;color:var(--ink)}.form-control::placeholder{color:var(--muted);opacity:1}.form-preview-message{font-size:13px;color:var(--ink)}
+.form-label{font-size:13px;color:var(--ink)}.form-control,.form-select{font-size:14px;color:var(--ink)}.form-control::placeholder{color:var(--muted);opacity:1}.form-preview-message{font-size:12px;color:var(--muted)}
 .detail-cell label{font-size:12px;color:var(--muted)}.detail-cell strong{font-size:14px}.detail-banner span{font-size:13px;color:var(--muted)}
 @media(max-width:1199px){.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-columns{grid-template-columns:1fr}.topbar{padding:0 22px}.content-shell{padding:24px 22px}.topbar-location{display:none}}
 @media(max-width:991px){.sidebar{transform:translateX(-100%);transition:transform .18s ease}.sidebar.open{transform:translateX(0)}.mobile-scrim.show{display:block;position:fixed;inset:0;z-index:1045;background:#16212b91}.main-shell{margin-left:0;width:100%}.topbar-location{display:block}.topbar{gap:13px}}
@@ -190,7 +190,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .login-card{width:min(410px,100%);border:1px solid #d8dfe6;border-radius:8px}
 
 /* The existing invoice drafts need room for multi-line entry. */
-.record-drawer:has(#purchaseLines),.record-drawer:has(#raLines),.record-drawer:has(#issueLines){width:min(920px,100vw)}
+.record-drawer:has(#purchaseLines),.record-drawer:has(#raLines),.record-drawer:has(#issueLines),.record-drawer:has(#transferLines),.record-drawer:has(.voucher-receipt-qty){width:min(920px,100vw)}
 @media(max-width:650px){.drawer-header{padding:18px 16px}.drawer-body{padding:18px 16px}}
 
 /* Group core record facts before monetary values and workflow actions. */
@@ -226,3 +226,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 
 /* Compact project entry; fields stack on small screens. */
 .record-drawer:has(#projectClientSearch),.record-drawer:has(#field_projectId),.record-drawer:has(#field_phone),.record-drawer:has(#field_group),.record-drawer:has(#field_supervisor){width:min(680px,100vw)}
+
+/* One compact form rhythm; optional fields stay in the form without crowding the entry. */
+#recordFormFields{--bs-gutter-y:.65rem;--bs-gutter-x:.8rem}
+#recordFormFields .form-label{margin-bottom:4px}
+#recordFormFields .form-text{font-size:12px;margin-top:3px}
+.optional-fields>summary{cursor:pointer;color:var(--ink);font-size:13px;font-weight:600;padding:8px 0;border-top:1px solid var(--line)}
+.optional-field-grid{padding:3px 0 6px}
+.optional-fields[open]>summary{margin-bottom:4px}
+@media(max-width:650px){.drawer-header{padding:14px 14px}.drawer-body{padding:12px 14px}}

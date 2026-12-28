@@ -335,6 +335,8 @@ async function main() {
     await page.locator("#purchaseNumber").waitFor();
     assert.equal(await page.locator("#purchaseNumber").inputValue(),invoiceNumber);
     assert.equal(await page.locator('#purchaseLines [name="lineQuantity"]').inputValue(),"10");
+    assert.equal(await page.locator("#purchaseNotes").isVisible(),false,"Blank notes should not crowd the invoice");
+    await page.locator("#recordFormFields details.optional-fields summary").click();
     await page.locator("#purchaseNotes").fill("Verified edited draft");
     const editing=page.waitForResponse(response=>response.request().method()==="PUT"&&new URL(response.url()).pathname===`/api/purchase-invoices/${invoice.id}`);
     await page.locator('#recordForm button[type="submit"]').click();

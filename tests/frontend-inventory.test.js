@@ -105,7 +105,7 @@ test("P1 inventory previews use source balances without client-side posting",()=
   assert.doesNotThrow(()=>new vm.Script(app));
   assert.match(app,/openingStockPreview/);
   assert.match(app,/previewOpening/);
-  assert.match(app,/Math\.round\(qty\*cost\*100\)\/100/);
+  assert.match(app,/contract\.lineAmount\(qty,cost\)/);
   assert.match(app,/function previewStock\(\)/);
   assert.match(app,/stock\.qty-qty/);
   assert.match(app,/qty-stock\.qty/);
@@ -158,4 +158,15 @@ test("adjustment voucher maps one record without combining different units and s
   const request=contract.createRequest("adjustment",{siteId:"warehouse:7",reason:"Count",requestId:"retry",lines});
   assert.equal(request.warehouseId,7);assert.equal(request.lines[0].bookQuantity,10);assert.equal(request.lines[1].physicalQuantity,20);
   assert.equal(request.lines[0].difference,undefined);
+});
+
+test("line previews use server-equivalent paise rounding for purchase, RA and opening stock",()=>{
+  assert.equal(contract.lineAmount(1.005,1),1.01);
+  assert.equal(contract.lineAmount("0.125","0.04"),0.01);
+  assert.equal(contract.lineAmount(10,100),1000);
+  assert.equal(contract.lineAmount(999999.999,999999.99),999999989000.00);
+  assert.equal(contract.lineAmount("",0),0);
+  assert.equal(contract.lineAmount(-1,4),0);
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  assert.equal((app.match(/contract\.lineAmount\(qty,rate\)/g)||[]).length,2);
 });
