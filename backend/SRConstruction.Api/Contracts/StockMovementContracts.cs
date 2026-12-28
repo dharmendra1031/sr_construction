@@ -35,8 +35,8 @@ public sealed class SiteMaterialIssueRequest
     [Range(typeof(decimal), "0.001", "1000000")]
     public decimal Quantity { get; set; }
 
-    [Required, MaxLength(150)]
-    public string WorkFront { get; set; } = "";
+    [MaxLength(150)]
+    public string? WorkFront { get; set; }
 
     [Required, MaxLength(120)]
     public string IssuedTo { get; set; } = "";
@@ -60,7 +60,7 @@ public sealed record SiteIssueCostSummary(decimal PostedIssueCost, int ValuedIss
 public sealed class SiteMaterialIssueVoucherRequest
 {
     [Range(1, int.MaxValue)] public int SiteId { get; set; }
-    [Required, MaxLength(150)] public string WorkFront { get; set; } = "";
+    [MaxLength(150)] public string? WorkFront { get; set; }
     [Required, MaxLength(120)] public string IssuedTo { get; set; } = "";
     public Guid RequestId { get; set; }
     [Required, MinLength(1), MaxLength(50)]

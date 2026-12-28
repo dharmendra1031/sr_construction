@@ -135,12 +135,11 @@ async function run() {
     await page.locator("#recordDrawer").waitFor({ state: "visible" });
     assert.equal(await page.locator('#recordForm [name="code"]').count(),0);
     await page.locator('#recordForm [name="name"]').fill(projectName);
-    await page.locator("#projectClientOptions option").first().waitFor({state:"attached"});
-    await page.locator("#projectClient").fill("NO-CLIENT-"+code);
-    assert.equal(await page.locator("#field_customerId").inputValue(),"");
+    await page.locator('#projectClient option[value="'+customer.id+'"]').waitFor({state:"attached"});
+    assert.equal(await page.locator("#projectClient").evaluate(el=>el.tagName),"SELECT");
     assert.equal(await page.locator("#projectClient").evaluate(el=>el.checkValidity()),false);
-    await page.locator("#projectClient").fill(customer.code+" · =1+1");
-    assert.notEqual(await page.locator("#field_customerId").inputValue(),"");
+    await page.locator("#projectClient").selectOption(String(customer.id));
+    assert.equal(await page.locator("#projectClient").inputValue(),String(customer.id));
     assert.equal(await page.locator("#projectClient").evaluate(el=>el.checkValidity()),true);
     assert.equal(await page.locator('#recordForm [name="location"]').isVisible(),false);
     assert.equal(await page.locator('#recordForm [name="location"]').evaluate(el=>el.required),false);
@@ -180,6 +179,8 @@ async function run() {
     assert.equal(await page.locator('#recordForm [name="projectId"] option:checked').innerText(),projectName);
     await page.locator('#recordDrawer.show').waitFor();
     assert.equal(await page.locator("#field_code").count(),0);
+    await page.locator("#recordFormFields details.optional-fields summary").click();
+    await page.locator("#field_site").fill("Browser Site");
     await page.locator("#field_site").press("Enter");
     assert.equal(await page.locator("#field_location").evaluate(el=>el===document.activeElement),true);
     await page.locator("#field_location").press("ArrowUp");
@@ -211,14 +212,15 @@ async function run() {
     // A second site gets the next number without user entry.
     await page.locator("#createButton").click();
     await page.locator("#field_site").fill("Second site");
-    await page.locator("#field_location").fill("Kanpur");
-    await page.locator("#field_supervisor").fill("Tester");
-    await page.locator("#field_stage").fill("Foundation");
+    assert.equal(await page.locator("#field_location").isVisible(),false);
     const nextSitePost=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/sites"&&r.request().method()==="POST");
     await page.locator('#recordForm button[type="submit"]').click();
     const nextSiteResponse=await nextSitePost; assert.equal(nextSiteResponse.status(),201);
     const nextSite=await nextSiteResponse.json();
     assert.equal(Number(nextSite.code),Number(site.code)+1);
+    assert.equal(nextSite.location,"");
+    assert.equal(nextSite.supervisorName,"");
+    assert.equal(nextSite.workStage,"");
     await page.locator("#recordDrawer").waitFor({state:"hidden"});
     await siteRow.locator("button[data-record]").click();
     // The construction-site detail carries its project and opens its own stock scope.
@@ -241,8 +243,8 @@ async function run() {
     await page.locator("#createButton").click();
     assert.equal(await page.locator('#recordForm [name="code"]').count(),0);
     await page.locator('#recordForm [name="name"]').fill("Conflicting project");
-    await page.locator("#projectClientOptions option").first().waitFor({state:"attached"});
-    await page.locator("#projectClient").fill(customer.code+" · =1+1");
+    await page.locator('#projectClient option[value="'+customer.id+'"]').waitFor({state:"attached"});
+    await page.locator("#projectClient").selectOption(String(customer.id));
     await page.locator("#recordFormFields details.optional-fields summary").click();
     await page.locator('#recordForm [name="location"]').fill("Kanpur");
     await page.locator('#recordForm [name="manager"]').fill("Tester");

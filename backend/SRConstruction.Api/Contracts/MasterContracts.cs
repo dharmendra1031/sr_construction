@@ -37,14 +37,14 @@ public sealed class SiteRequest
     [Required, MaxLength(150)]
     public string Name { get; set; } = "";
 
-    [Required, MaxLength(200)]
-    public string Location { get; set; } = "";
+    [MaxLength(200)]
+    public string? Location { get; set; }
 
-    [Required, MaxLength(120)]
-    public string SupervisorName { get; set; } = "";
+    [MaxLength(120)]
+    public string? SupervisorName { get; set; }
 
-    [Required, MaxLength(120)]
-    public string WorkStage { get; set; } = "";
+    [MaxLength(120)]
+    public string? WorkStage { get; set; }
 }
 
 public sealed class MaterialRequest

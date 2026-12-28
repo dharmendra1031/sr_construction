@@ -148,9 +148,9 @@
       const extra = currentType === "Unit" ?
         '<div class="col-sm-6"><label class="form-label" for="catalogSymbol">Symbol</label>' +
         '<input class="form-control" id="catalogSymbol" name="symbol" maxlength="20" required value="' +
-        escape(row?.symbol || "") + '"></div><div class="col-sm-6"><label class="form-label" for="catalogUnitType">Unit type</label>' +
-        '<select class="form-select" id="catalogUnitType" name="unitType" required>' +
-        '<option value="">Select type</option>' +
+        escape(row?.symbol || "") + '"></div><div class="col-sm-6"><label class="form-label" for="catalogUnitType">Unit type (optional)</label>' +
+        '<select class="form-select" id="catalogUnitType" name="unitType">' +
+        '<option value="">Not specified (Other)</option>' +
         ["Weight", "Length", "Area", "Volume", "Count", "Other"].map(t =>
           '<option value="' + t + '"' + (t === row?.unitType ? " selected" : "") +
           '>' + t + '</option>').join("") + '</select></div>' : "";

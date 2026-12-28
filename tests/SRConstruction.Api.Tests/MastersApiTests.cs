@@ -79,9 +79,16 @@ public sealed class MastersApiTests : IClassFixture<ConstructionApiFactory>
         Assert.Equal(first.Code, (await updatedResult.Content.ReadFromJsonAsync<ProjectResponse>())!.Code);
 
         var site = NewSite(first.Id, "");
+        site.Location = null;
+        site.SupervisorName = null;
+        site.WorkStage = null;
         var siteOneResult = await _client.PostAsJsonAsync("/api/sites", site);
         Assert.Equal(HttpStatusCode.Created, siteOneResult.StatusCode);
-        Assert.Equal("1", (await siteOneResult.Content.ReadFromJsonAsync<SiteResponse>())!.Code);
+        var firstSite = (await siteOneResult.Content.ReadFromJsonAsync<SiteResponse>())!;
+        Assert.Equal("1", firstSite.Code);
+        Assert.Equal("", firstSite.Location);
+        Assert.Equal("", firstSite.SupervisorName);
+        Assert.Equal("", firstSite.WorkStage);
         site.Name = "Second site";
         var siteTwoResult = await _client.PostAsJsonAsync("/api/sites", site);
         Assert.Equal(HttpStatusCode.Created, siteTwoResult.StatusCode);

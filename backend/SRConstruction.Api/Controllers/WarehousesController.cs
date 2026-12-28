@@ -105,7 +105,7 @@ public sealed class WarehousesController(ConstructionDbContext db, StockPostingS
     {
         item.Code = request.Code.Trim().ToUpperInvariant();
         item.Name = request.Name.Trim();
-        item.Location = request.Location.Trim();
+        item.Location = request.Location?.Trim() ?? "";
         item.SupervisorName = request.SupervisorName?.Trim() ?? "";
     }
 

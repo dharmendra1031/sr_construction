@@ -1018,7 +1018,7 @@ function foldOptionalFields(form, names, label="Additional details", fields=form
   if(!controls.length)return;
   const details=document.createElement("details");
   details.className="col-12 optional-fields";
-  details.open=controls.some(field=>field.value.trim()!==""&&!(field.name==="progress"&&Number(field.value)===0));
+  details.open=controls.some(field=>field.value.trim()!==""&&!(["progress","rate","min"].includes(field.name)&&Number(field.value)===0));
   const summary=document.createElement("summary");
   summary.textContent=label;
   const group=document.createElement("div");
@@ -1047,14 +1047,14 @@ function showForm(s,row=null) {
   const labelsMap={projectId:"Project",min:"Minimum stock",budget:"Contract value (₹)",progress:"Progress (%)",manager:"Project manager"};
   const partyMaster=["customers","suppliers"].includes(key);
   if(partyMaster)Object.assign(labelsMap,{contact:"Contact person (optional)",city:"City (optional)"});
-  if(key==="items")Object.assign(labelsMap,{name:"Material name",rate:"Standard rate (₹ / base unit)",min:"Minimum stock (base unit)"});
+  if(key==="items")Object.assign(labelsMap,{name:"Material name",rate:"Standard rate (₹ / base unit, optional)",min:"Minimum stock (base unit, optional)"});
   if(key==="projects")Object.assign(labelsMap,{location:"Location (optional)"});
-  if(key==="sites")Object.assign(labelsMap,{site:"Site / block name",location:"Site address",supervisor:"Site in-charge",stage:"Current work stage"});
-  if(key==="warehouses")Object.assign(labelsMap,{location:"Warehouse address",supervisor:"Store in-charge (optional)"});
+  if(key==="sites")Object.assign(labelsMap,{site:"Site / block name",location:"Site address (optional)",supervisor:"Site in-charge (optional)",stage:"Current work stage (optional)"});
+  if(key==="warehouses")Object.assign(labelsMap,{location:"Warehouse address (optional)",supervisor:"Store in-charge (optional)"});
   document.getElementById("recordDrawerGroup").textContent=s.title;
   document.getElementById("recordDrawerTitle").textContent=row?"Edit "+s.title:s.action;
   document.getElementById("recordFormFields").innerHTML=fields.map(name=>{
-    if(name==="customerId")return `<div class="col-12"><label class="form-label" for="projectClient">Client *</label><input class="form-control" id="projectClient" type="text" list="projectClientOptions" placeholder="Search and select client" autocomplete="off" required disabled><datalist id="projectClientOptions"></datalist><input id="field_customerId" type="hidden" name="customerId"></div>`;
+    if(name==="customerId")return `<div class="col-12"><label class="form-label" for="projectClient">Client *</label><select class="form-select" id="projectClient" name="customerId" required disabled><option value="">Loading clients…</option></select></div>`;
     if(name==="phone")return `<div class="col-sm-6"><label class="form-label" for="field_phone">Mobile number (optional)</label><input class="form-control" id="field_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9." aria-describedby="mobileFormat"><div id="mobileFormat" class="form-text">10 digits, starting with 6–9.</div></div>`;
     if(name==="projectId")return `<div class="col-12"><label class="form-label" for="field_projectId">Project *</label><select class="form-select" id="field_projectId" name="projectId" required><option value="">Select an active project</option>${state.projects.filter(p=>p.isActive).map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div>`;
     if(key==="items"&&["group","subgroup","categoryId","unitId"].includes(name)){
@@ -1063,9 +1063,9 @@ function showForm(s,row=null) {
     }
     const column=s.columns.find(c=>c.key===name);
     const numeric=["budget","progress","rate","min"].includes(name);
-    const required=!["contact","city","budget"].includes(name) && !(key==="projects"&&["location","manager","progress"].includes(name)) && !(key==="warehouses" && name==="supervisor");
+    const required=!["contact","city","budget"].includes(name) && !(key==="projects"&&["location","manager","progress"].includes(name)) && !(key==="warehouses" && ["location","supervisor"].includes(name)) && !(key==="sites"&&["location","supervisor","stage"].includes(name)) && !(key==="items"&&["rate","min"].includes(name));
     const max=name==="location"?200:["contact","manager","supervisor","stage"].includes(name)?120:name==="city"?100:150;
-    return `<div class="${numeric||(key==="projects"&&name!=="name"&&name!=="location")||(key==="sites"&&name!=="location")||partyMaster||key==="items"||(key==="warehouses"&&name!=="location")?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${(["projects","sites","items","warehouses"].includes(key)||partyMaster)&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"${key==="sites"&&name==="stage"?' placeholder="e.g. Foundation, Structure, Finishing"':""}></div>`;
+    return `<div class="${numeric||(key==="projects"&&name!=="name"&&name!=="location")||(key==="sites"&&!["site","location"].includes(name))||partyMaster||key==="items"||(key==="warehouses"&&!["name","location"].includes(name))?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${(["projects","sites","items","warehouses"].includes(key)||partyMaster)&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"${key==="sites"&&name==="stage"?' placeholder="e.g. Foundation, Structure, Finishing"':""}></div>`;
   }).join("");
   const form=document.getElementById("recordForm");form.reset();
   if(row)fields.forEach(name=>{
@@ -1076,7 +1076,9 @@ function showForm(s,row=null) {
   else if(key==="projects")form.elements.namedItem("progress").value="0";
   else if(key==="sites"&&state.project)form.elements.namedItem("projectId").value=state.project;
   if(partyMaster)foldOptionalFields(form,["contact","city"],"Additional contact details");
-  if(key==="warehouses")foldOptionalFields(form,["supervisor"]);
+  if(key==="warehouses")foldOptionalFields(form,["location","supervisor"],"Additional details (optional)");
+  if(key==="sites")foldOptionalFields(form,["location","supervisor","stage"],"Additional details (optional)");
+  if(key==="items")foldOptionalFields(form,["rate","min"],"Rate and stock alert (optional)");
   if(key==="projects")foldOptionalFields(form,["location","manager","budget","progress"],"Additional details (optional)");
   const saveButton=form.querySelector('[type="submit"]');
   const siteProject=form.querySelector("#field_projectId");
@@ -1093,25 +1095,15 @@ function showForm(s,row=null) {
   }
   drawer.show();
   if(key==="projects"){
-    const client=form.querySelector("#projectClient"), id=form.elements.namedItem("customerId");
+    const client=form.elements.namedItem("customerId");
     const version=formRequestVersion;
     loadActiveOptions("customers",{},true).then(customers=>{
       if(formRequestVersion!==version||!client.isConnected||state.page!==key)return;
       const options=customers.filter(x=>x.isActive||x.id===row?.customerId);
-      const label=x=>x.code+" · "+x.name;
-      const byLabel=new Map(options.map(x=>[label(x).toLowerCase(),x]));
-      form.querySelector("#projectClientOptions").innerHTML=options.map(x=>`<option value="${e(label(x))}"></option>`).join("");
-      const selected=options.find(x=>x.id===row?.customerId);
-      client.value=selected?label(selected):"";
+      client.innerHTML='<option value="">Select client</option>'+options.map(x=>`<option value="${x.id}">${e(x.name+" · "+x.code+(x.isActive?"":" (inactive)"))}</option>`).join("");
+      client.value=options.some(x=>x.id===row?.customerId)?String(row.customerId):"";
       client.disabled=false;
-      const validate=()=>{
-        const match=byLabel.get(client.value.trim().toLowerCase());
-        id.value=match?String(match.id):"";
-        client.setCustomValidity(client.value.trim()&&!match?"Select an existing client from the suggestions.":"");
-        saveButton.disabled=!options.length;
-      };
-      client.addEventListener("input",validate);
-      validate();
+      saveButton.disabled=!options.length;
       if(!options.length)client.insertAdjacentHTML("afterend",'<div class="form-text" id="projectClientPrerequisite">No active client. '+(canEdit("customers")?'<a href="#customers">Add or activate a client</a>.':'Ask an Admin or Accountant to add a client.')+'</div>');
     }).catch(error=>{if(client.isConnected&&formRequestVersion===version)document.getElementById("recordFormError").textContent=error.message;});
   }
@@ -1370,7 +1362,7 @@ function showFieldErrors(form,errors) {
     const raw=key.split(".").pop();
     if(!raw)continue;
     const name=(state.page==="sites"?{Name:"site",WorkStage:"stage"}[raw]:null)||aliases[raw]||raw[0].toLowerCase()+raw.slice(1);
-    const field=state.page==="projects"&&name==="customerId"?form.querySelector("#projectClient"):form.elements.namedItem(name);
+    const field=form.elements.namedItem(name);
     if(!field?.classList)continue;
     const optional=field.closest("details.optional-fields");
     if(optional)optional.open=true;
@@ -1724,7 +1716,7 @@ async function showSiteIssueVoucherForm(){
   setSaveLabel("Confirm material issue");
   document.getElementById("recordDrawerGroup").textContent="Inventory";
   document.getElementById("recordDrawerTitle").textContent="New material issue voucher";
-  document.querySelector(".form-preview-message").textContent="Posts the materials to this work front.";
+  document.querySelector(".form-preview-message").textContent="Posts the materials to the selected site.";
   const form=document.getElementById("recordForm"),fields=document.getElementById("recordFormFields");
   const submit=form.querySelector('[type="submit"]');
   fields.innerHTML='<p class="small text-secondary">Loading sites and materials…</p>';
@@ -1738,10 +1730,11 @@ async function showSiteIssueVoucherForm(){
     const materialOptions=materials.map(x=>'<option value="'+x.id+'">'+e(x.code+" · "+x.name+" ("+x.unit+")")+'</option>').join("");
     fields.innerHTML='<input type="hidden" name="requestId" value="'+e(newTransferRequestId())+'">'+
       '<div class="col-12"><label class="form-label" for="field_siteId">Construction site</label><select class="form-select" id="field_siteId" name="siteId" required><option value="">Select site</option>'+siteOptions+'</select></div>'+
-      '<div class="col-sm-6"><label class="form-label" for="field_workFront">Work / location</label><input class="form-control" id="field_workFront" name="workFront" maxlength="150" required></div>'+
+      '<div class="col-sm-6"><label class="form-label" for="field_workFront">Work / location (optional)</label><input class="form-control" id="field_workFront" name="workFront" maxlength="150"></div>'+
       '<div class="col-sm-6"><label class="form-label" for="field_issuedTo">Issued to</label><input class="form-control" id="field_issuedTo" name="issuedTo" maxlength="120" required></div>'+
       '<div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Materials</strong><button type="button" class="btn btn-sm btn-outline-primary" id="addIssueLine">Add material</button></div><div id="issueLines" class="d-grid gap-2"></div><p class="small text-secondary mt-2 mb-0" id="issueLineMessage" role="status"></p></div>';
     form.reset();
+    foldOptionalFields(form,["workFront"],"Additional details (optional)");
     const site=form.elements.namedItem("siteId"),container=fields.querySelector("#issueLines"),add=fields.querySelector("#addIssueLine");
     const message=fields.querySelector("#issueLineMessage"),positions=new Map();
     let next=0;

@@ -97,6 +97,30 @@ public sealed class StockMovementsApiTests : IClassFixture<ConstructionApiFactor
     }
 
     [Fact]
+    public async Task SiteIssueWorkFrontIsOptionalButRecipientRemainsRequired()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var (siteId, materialId) = await CreateMasters(client);
+        await PostOpening(client, siteId, materialId, 10);
+        var request = new SiteMaterialIssueVoucherRequest
+        {
+            SiteId = siteId, WorkFront = null, IssuedTo = "Foreman",
+            RequestId = Guid.NewGuid(),
+            Lines = [new SiteMaterialIssueLineRequest { MaterialId = materialId, Quantity = 2 }]
+        };
+        var response = await client.PostAsJsonAsync("/api/site-material-issues/vouchers", request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var voucher = (await response.Content.ReadFromJsonAsync<SiteMaterialIssueVoucherResponse>())!;
+        Assert.Equal("", voucher.WorkFront);
+        Assert.Equal("Foreman", voucher.IssuedTo);
+        Assert.Equal(8m, Assert.Single(voucher.Lines).BalanceAfter);
+        request.IssuedTo = "";
+        request.RequestId = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PostAsJsonAsync("/api/site-material-issues/vouchers", request)).StatusCode);
+    }
+
+    [Fact]
     public async Task MissingOpeningAndInvalidQuantitiesAreRejected()
     {
         using var client = _factory.CreateAuthenticatedClient();

@@ -137,8 +137,8 @@ async function main() {
     await open(page, "projects", "Projects");
     await page.locator("#createButton").click();
     await page.locator("#recordDrawer").waitFor({ state: "visible" });
-    await page.locator("#projectClientOptions option").first().waitFor({state:"attached"});
-    await page.locator("#projectClient").fill(customer.code + " · " + customer.name);
+    await page.locator('#projectClient option[value="'+customer.id+'"]').waitFor({state:"attached"});
+    await page.locator("#projectClient").selectOption(String(customer.id));
     await page.locator("#recordFormFields details.optional-fields summary").click();
     await fill(page, {
         code: `FIN-P-${runId}`, name: projectName,
@@ -152,6 +152,8 @@ async function main() {
     await open(page, "sites", "Construction Sites");
     await page.locator("#createButton").click();
     await choose(page, "projectId", projectName);
+    assert.equal(await page.locator("#field_location").isVisible(),false);
+    await page.locator("#recordFormFields details.optional-fields summary").click();
     await fill(page, {
       code: `FIN-S-${runId}`, site: `Finance Site ${runId}`,
       location: "Kanpur", supervisor: "Supervisor", stage: "Foundation"
@@ -176,7 +178,7 @@ async function main() {
         await page.locator("#catalogParent").selectOption(String(parentId));
       if (type === "Unit") {
         await page.locator("#catalogSymbol").fill("bag");
-        await page.locator("#catalogUnitType").selectOption("Count");
+        assert.equal(await page.locator("#catalogUnitType").evaluate(el=>el.required),false);
       }
       const endpoint = "/api/material-catalog/" +
         (type === "Unit" ? "units" : "classifications");
@@ -198,6 +200,7 @@ async function main() {
     const category = await createCatalog(
       "Category", "CAT-" + runId, "Cement " + runId, subgroup.id);
     const unit = await createCatalog("Unit", "BAG-" + runId, "Bag " + runId);
+    assert.equal(unit.unitType,"Other");
     const incompleteGroup = await createCatalog("Group", "EMPTY-" + runId, "Incomplete " + runId);
     await navigate(page, "materialCategories");
     await page.locator("#catalogGroupFilter").selectOption(String(subgroup.id));
@@ -223,6 +226,8 @@ async function main() {
     await page.locator("#field_subgroup").selectOption(String(subgroup.id));
     await page.locator("#field_categoryId").selectOption(String(category.id));
     await page.locator("#field_unitId").selectOption(String(unit.id));
+    assert.equal(await page.locator("#field_rate").isVisible(),false);
+    await page.locator("#recordFormFields details.optional-fields summary").click();
     await fill(page, {
       code: `FIN-M-${runId}`, name: materialName, rate: 100, min: 0
     });
@@ -235,8 +240,9 @@ async function main() {
         code: `FIN-V-${runId}`, name: supplierName
       });
     const warehouse = await createMaster(page,"warehouses","Warehouse Master","/api/warehouses",{
-      code:"FIN-W-"+runId,name:"Finance warehouse "+runId,location:"Kanpur"
+      code:"FIN-W-"+runId,name:"Finance warehouse "+runId
     });
+    assert.equal(warehouse.location,"");
     await detail(page,warehouse.name);
     await page.locator("#warehouseStockLink").click();
     await page.locator(".page-title").getByText("Location Stock",{exact:true}).waitFor();

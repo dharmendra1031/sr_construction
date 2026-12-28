@@ -6,7 +6,7 @@ public sealed class WarehouseRequest
 {
     [MaxLength(30)] public string Code { get; set; } = "";
     [Required, MaxLength(150)] public string Name { get; set; } = "";
-    [Required, MaxLength(200)] public string Location { get; set; } = "";
+    [MaxLength(200)] public string? Location { get; set; }
     [MaxLength(120)] public string? SupervisorName { get; set; }
 }
 

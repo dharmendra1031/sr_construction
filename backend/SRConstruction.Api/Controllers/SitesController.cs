@@ -192,12 +192,6 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
     {
         if (string.IsNullOrWhiteSpace(request.Name))
             ModelState.AddModelError(nameof(request.Name), "Site name is required.");
-        if (string.IsNullOrWhiteSpace(request.Location))
-            ModelState.AddModelError(nameof(request.Location), "Location is required.");
-        if (string.IsNullOrWhiteSpace(request.SupervisorName))
-            ModelState.AddModelError(nameof(request.SupervisorName), "Supervisor name is required.");
-        if (string.IsNullOrWhiteSpace(request.WorkStage))
-            ModelState.AddModelError(nameof(request.WorkStage), "Work stage is required.");
         return ModelState.IsValid;
     }
 
@@ -206,9 +200,9 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
         site.ProjectId = request.ProjectId;
         site.Code = request.Code.Trim().ToUpperInvariant();
         site.Name = request.Name.Trim();
-        site.Location = request.Location.Trim();
-        site.SupervisorName = request.SupervisorName.Trim();
-        site.WorkStage = request.WorkStage.Trim();
+        site.Location = request.Location?.Trim() ?? "";
+        site.SupervisorName = request.SupervisorName?.Trim() ?? "";
+        site.WorkStage = request.WorkStage?.Trim() ?? "";
     }
 
     private static SiteResponse Map(Site site, string projectName) =>

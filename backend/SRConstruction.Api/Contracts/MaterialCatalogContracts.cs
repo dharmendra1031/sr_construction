@@ -19,8 +19,8 @@ public sealed class MaterialUnitRequest
     [MaxLength(30)] public string Code { get; set; } = "";
     [Required, MaxLength(80)] public string Name { get; set; } = "";
     [Required, MaxLength(20)] public string Symbol { get; set; } = "";
-    [Required, RegularExpression("Weight|Length|Area|Volume|Count|Other")]
-    public string UnitType { get; set; } = "";
+    [RegularExpression("Weight|Length|Area|Volume|Count|Other")]
+    public string? UnitType { get; set; }
 }
 
 public sealed record MaterialUnitResponse(

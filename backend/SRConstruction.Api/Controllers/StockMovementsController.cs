@@ -281,19 +281,19 @@ public sealed class StockMovementsController(
     }
 
     private async Task<(ActionResult? Error, List<StockMovement>? Rows, bool Replay)> PostIssueCore(
-        int siteId, string workFront, string issuedTo, List<SiteMaterialIssueLineRequest> lines,
+        int siteId, string? workFront, string issuedTo, List<SiteMaterialIssueLineRequest> lines,
         Guid? requestId, CancellationToken cancellationToken)
     {
-        if (siteId <= 0 || string.IsNullOrWhiteSpace(workFront) || workFront.Length > 150 ||
+        if (siteId <= 0 || workFront?.Length > 150 ||
             string.IsNullOrWhiteSpace(issuedTo) || issuedTo.Length > 120 || lines is null ||
             lines.Count is < 1 or > 50 || lines.Any(x => x is null || x.MaterialId <= 0 ||
                 x.Quantity is < 0.001m or > 1000000m || decimal.Round(x.Quantity, 3) != x.Quantity) ||
             lines.Select(x => x.MaterialId).Distinct().Count() != lines.Count)
-            return (BadRequest("Select a site, work front, recipient and 1–50 unique materials with valid quantities."), null, false);
+            return (BadRequest("Select a site, recipient and 1–50 unique materials with valid quantities."), null, false);
 
         var userId = StockPostingService.GetUserId(User);
         if (userId is null) return (Unauthorized(), null, false);
-        workFront = workFront.Trim();
+        workFront = workFront?.Trim() ?? "";
         issuedTo = issuedTo.Trim();
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         if (requestId.HasValue)

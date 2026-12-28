@@ -562,13 +562,13 @@
     }),
     siteIssues: fields => fields.lines ? ({
       siteId: Number(fields.siteId), requestId: fields.requestId,
-      workFront: fields.workFront.trim(), issuedTo: fields.issuedTo.trim(),
+      workFront: (fields.workFront || "").trim(), issuedTo: fields.issuedTo.trim(),
       lines: fields.lines.map(x=>({materialId:Number(x.materialId),quantity:Number(x.quantity)}))
     }) : ({
       siteId: Number(fields.siteId),
       materialId: Number(fields.materialId),
       quantity: Number(fields.quantity),
-      workFront: fields.workFront.trim(),
+      workFront: (fields.workFront || "").trim(),
       issuedTo: fields.issuedTo.trim()
     }),
     opening: fields => ({

@@ -245,7 +245,7 @@ public sealed class MaterialCatalogController(ConstructionDbContext db, StockPos
         row.Code = req.Code.Trim().ToUpperInvariant();
         row.Name = req.Name.Trim();
         row.Symbol = req.Symbol.Trim();
-        row.UnitType = req.UnitType;
+        row.UnitType = string.IsNullOrWhiteSpace(req.UnitType) ? "Other" : req.UnitType;
     }
     private static MaterialClassificationResponse Map(MaterialClassification x) =>
         new(x.Id, x.Code, x.Name, x.Level, x.ParentId, x.IsActive);
