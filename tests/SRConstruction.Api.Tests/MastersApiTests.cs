@@ -38,10 +38,14 @@ public sealed class MastersApiTests : IClassFixture<ConstructionApiFactory>
     {
         var request = await NewProject();
         request.ContractValue = null;
+        request.ManagerName = null;
+        request.ProgressPercentage = 0;
         var created = await _client.PostAsJsonAsync("/api/projects", request);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var project = (await created.Content.ReadFromJsonAsync<ProjectResponse>())!;
         Assert.Equal(0m, project.ContractValue);
+        Assert.Equal("", project.ManagerName);
+        Assert.Equal(0m, project.ProgressPercentage);
         Assert.Equal(HttpStatusCode.Created,
             (await _client.PostAsJsonAsync("/api/sites", NewSite(project.Id))).StatusCode);
         request.ContractValue = 1234.50m;

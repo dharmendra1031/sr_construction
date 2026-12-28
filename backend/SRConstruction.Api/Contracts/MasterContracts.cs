@@ -16,8 +16,8 @@ public sealed class ProjectRequest
     [Required, MaxLength(200)]
     public string Location { get; set; } = "";
 
-    [Required, MaxLength(120)]
-    public string ManagerName { get; set; } = "";
+    [MaxLength(120)]
+    public string? ManagerName { get; set; }
 
     [Range(typeof(decimal), "0", "9999999999999999")]
     public decimal? ContractValue { get; set; }

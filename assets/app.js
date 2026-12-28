@@ -1018,7 +1018,7 @@ function foldOptionalFields(form, names, label="Additional details", fields=form
   if(!controls.length)return;
   const details=document.createElement("details");
   details.className="col-12 optional-fields";
-  details.open=controls.some(field=>field.value.trim()!=="");
+  details.open=controls.some(field=>field.value.trim()!==""&&!(field.name==="progress"&&Number(field.value)===0));
   const summary=document.createElement("summary");
   summary.textContent=label;
   const group=document.createElement("div");
@@ -1044,7 +1044,7 @@ function showForm(s,row=null) {
     suppliers:["code","name","contact","phone","city"],
     customers:["code","name","contact","phone","city"]
   }[key];
-  const labelsMap={projectId:"Project",min:"Minimum stock",budget:"Contract value (₹, optional)",progress:"Progress (%)"};
+  const labelsMap={projectId:"Project",min:"Minimum stock",budget:"Contract value (₹)",progress:"Progress (%)",manager:"Project manager"};
   const partyMaster=["customers","suppliers"].includes(key);
   if(partyMaster)Object.assign(labelsMap,{contact:"Contact person (optional)",city:"City (optional)"});
   if(key==="items")Object.assign(labelsMap,{name:"Description (optional)",rate:"Standard rate (₹ / base unit)",min:"Minimum stock (base unit)"});
@@ -1053,7 +1053,7 @@ function showForm(s,row=null) {
   document.getElementById("recordDrawerGroup").textContent=s.title;
   document.getElementById("recordDrawerTitle").textContent=row?"Edit "+s.title:s.action;
   document.getElementById("recordFormFields").innerHTML=fields.map(name=>{
-    if(name==="customerId")return `<div class="col-12"><label class="form-label" for="projectClientSearch">Find client</label><input class="form-control mb-2" id="projectClientSearch" type="search" autocomplete="off" placeholder="Search clients" aria-controls="field_customerId" disabled><label class="form-label" for="field_customerId">Client *</label><select class="form-select" id="field_customerId" name="customerId" required disabled><option value="">Loading clients…</option></select><p id="projectClientSearchStatus" class="form-text mb-0" role="status"></p></div>`;
+    if(name==="customerId")return `<div class="col-12"><label class="form-label" for="projectClient">Client *</label><input class="form-control" id="projectClient" type="text" list="projectClientOptions" placeholder="Search and select client" autocomplete="off" required disabled><datalist id="projectClientOptions"></datalist><input id="field_customerId" type="hidden" name="customerId"></div>`;
     if(name==="phone")return `<div class="col-sm-6"><label class="form-label" for="field_phone">Mobile number (optional)</label><input class="form-control" id="field_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" minlength="10" maxlength="10" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9." aria-describedby="mobileFormat"><div id="mobileFormat" class="form-text">10 digits, starting with 6–9.</div></div>`;
     if(name==="projectId")return `<div class="col-12"><label class="form-label" for="field_projectId">Project *</label><select class="form-select" id="field_projectId" name="projectId" required><option value="">Select an active project</option>${state.projects.filter(p=>p.isActive).map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div>`;
     if(key==="items"&&["group","subgroup","categoryId","unitId"].includes(name)){
@@ -1062,9 +1062,9 @@ function showForm(s,row=null) {
     }
     const column=s.columns.find(c=>c.key===name);
     const numeric=["budget","progress","rate","min"].includes(name);
-    const required=!["contact","city","budget"].includes(name) && !(key==="items" && name==="name") && !(key==="warehouses" && name==="supervisor");
+    const required=!["contact","city","budget"].includes(name) && !(key==="projects"&&["manager","progress"].includes(name)) && !(key==="items" && name==="name") && !(key==="warehouses" && name==="supervisor");
     const max=name==="code"?30:name==="location"?200:["contact","manager","supervisor","stage"].includes(name)?120:name==="city"?100:150;
-    return `<div class="${numeric||key==="projects"||(key==="sites"&&name!=="location")||partyMaster||key==="items"||(key==="warehouses"&&name!=="location")?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${(["projects","sites","items","warehouses"].includes(key)||partyMaster)&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"${key==="sites"&&name==="stage"?' placeholder="e.g. Foundation, Structure, Finishing"':""}>${key==="sites"&&name==="code"?'<div class="form-text">Unique within the selected project.</div>':""}</div>`;
+    return `<div class="${numeric||(key==="projects"&&name!=="location")||(key==="sites"&&name!=="location")||partyMaster||key==="items"||(key==="warehouses"&&name!=="location")?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${(["projects","sites","items","warehouses"].includes(key)||partyMaster)&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"${key==="sites"&&name==="stage"?' placeholder="e.g. Foundation, Structure, Finishing"':""}>${key==="sites"&&name==="code"?'<div class="form-text">Unique within the selected project.</div>':""}</div>`;
   }).join("");
   const form=document.getElementById("recordForm");form.reset();
   if(row)fields.forEach(name=>{
@@ -1076,6 +1076,7 @@ function showForm(s,row=null) {
   else if(key==="sites"&&state.project)form.elements.namedItem("projectId").value=state.project;
   if(partyMaster)foldOptionalFields(form,["contact","city"],"Additional contact details");
   if(key==="warehouses")foldOptionalFields(form,["supervisor"]);
+  if(key==="projects")foldOptionalFields(form,["manager","budget","progress"],"Additional details (optional)");
   const saveButton=form.querySelector('[type="submit"]');
   const siteProject=form.querySelector("#field_projectId");
   const missingProject=key==="sites" && siteProject.options.length===1;
@@ -1091,28 +1092,27 @@ function showForm(s,row=null) {
   }
   drawer.show();
   if(key==="projects"){
-    const select=form.querySelector("#field_customerId");
+    const client=form.querySelector("#projectClient"), id=form.elements.namedItem("customerId");
     const version=formRequestVersion;
     loadActiveOptions("customers",{},true).then(customers=>{
-      if(formRequestVersion!==version||!select.isConnected||state.page!==key)return;
+      if(formRequestVersion!==version||!client.isConnected||state.page!==key)return;
       const options=customers.filter(x=>x.isActive||x.id===row?.customerId);
-      select.innerHTML='<option value="">Select existing client</option>'+options.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)}</option>`).join("");
-      select.value=row?.customerId??"";
-      select.disabled=false;saveButton.disabled=!options.length;
-      const search=form.querySelector("#projectClientSearch");
-      const status=form.querySelector("#projectClientSearchStatus");
-      search.disabled=!options.length;
-      search.addEventListener("input",()=>{
-        const selected=select.value;
-        const term=search.value.trim().toLowerCase();
-        const matches=options.filter(x=>[x.code,x.name].some(value=>String(value??"").toLowerCase().includes(term)));
-        const visible=options.filter(x=>String(x.id)===selected||matches.includes(x));
-        select.innerHTML='<option value="">Select existing client</option>'+visible.map(x=>`<option value="${x.id}">${e(x.code)} · ${e(x.name)}</option>`).join("");
-        select.value=selected;
-        status.textContent=term?(matches.length?matches.length+" matching client(s).":"No matching clients.")+(selected?" Current selection retained.":""):"";
-      });
-      if(!options.length)select.insertAdjacentHTML("afterend",'<div class="form-text" id="projectClientPrerequisite">No active client is available. '+(canEdit("customers")?'<a href="#customers">Open Customer Management</a> and add or activate a client first.':'Ask an Admin or Accountant to add or activate a client in Customer Management.')+'</div>');
-    }).catch(error=>{if(select.isConnected&&formRequestVersion===version)document.getElementById("recordFormError").textContent=error.message;});
+      const label=x=>x.code+" · "+x.name;
+      const byLabel=new Map(options.map(x=>[label(x).toLowerCase(),x]));
+      form.querySelector("#projectClientOptions").innerHTML=options.map(x=>`<option value="${e(label(x))}"></option>`).join("");
+      const selected=options.find(x=>x.id===row?.customerId);
+      client.value=selected?label(selected):"";
+      client.disabled=false;
+      const validate=()=>{
+        const match=byLabel.get(client.value.trim().toLowerCase());
+        id.value=match?String(match.id):"";
+        client.setCustomValidity(client.value.trim()&&!match?"Select an existing client from the suggestions.":"");
+        saveButton.disabled=!options.length;
+      };
+      client.addEventListener("input",validate);
+      validate();
+      if(!options.length)client.insertAdjacentHTML("afterend",'<div class="form-text" id="projectClientPrerequisite">No active client. '+(canEdit("customers")?'<a href="#customers">Add or activate a client</a>.':'Ask an Admin or Accountant to add a client.')+'</div>');
+    }).catch(error=>{if(client.isConnected&&formRequestVersion===version)document.getElementById("recordFormError").textContent=error.message;});
   }
   if(key==="items"){
     const groupSelect=form.querySelector("#field_group");
@@ -1369,7 +1369,7 @@ function showFieldErrors(form,errors) {
     const raw=key.split(".").pop();
     if(!raw)continue;
     const name=(state.page==="sites"?{Name:"site",WorkStage:"stage"}[raw]:null)||aliases[raw]||raw[0].toLowerCase()+raw.slice(1);
-    const field=form.elements.namedItem(name);
+    const field=state.page==="projects"&&name==="customerId"?form.querySelector("#projectClient"):form.elements.namedItem(name);
     if(!field?.classList)continue;
     const optional=field.closest("details.optional-fields");
     if(optional)optional.open=true;
@@ -3247,7 +3247,7 @@ recordForm.addEventListener("focusin",event=>{
   });
 });
 function markFormDirty(event){
-  if(!event.target.matches("#returnSourceSearch, #returnSourceInvoice, #receiptSourceCustomer, #projectClientSearch"))formDirty=true;
+  if(!event.target.matches("#returnSourceSearch, #returnSourceInvoice, #receiptSourceCustomer"))formDirty=true;
 }
 recordForm.addEventListener("input",markFormDirty);
 recordForm.addEventListener("change",markFormDirty);

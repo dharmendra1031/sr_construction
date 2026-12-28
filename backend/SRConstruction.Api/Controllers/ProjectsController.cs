@@ -243,8 +243,6 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
             ModelState.AddModelError(nameof(request.Name), "Project name is required.");
         if (string.IsNullOrWhiteSpace(request.Location))
             ModelState.AddModelError(nameof(request.Location), "Location is required.");
-        if (string.IsNullOrWhiteSpace(request.ManagerName))
-            ModelState.AddModelError(nameof(request.ManagerName), "Manager name is required.");
         return ModelState.IsValid;
     }
 
@@ -255,7 +253,7 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
         project.CustomerId = customer.Id;
         project.Customer = customer;
         project.Location = request.Location.Trim();
-        project.ManagerName = request.ManagerName.Trim();
+        project.ManagerName = request.ManagerName?.Trim() ?? "";
         project.ContractValue = request.ContractValue ?? 0m;
         project.ProgressPercentage = request.ProgressPercentage;
     }

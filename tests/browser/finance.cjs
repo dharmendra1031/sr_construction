@@ -133,7 +133,9 @@ async function main() {
     await open(page, "projects", "Projects");
     await page.locator("#createButton").click();
     await page.locator("#recordDrawer").waitFor({ state: "visible" });
-    await choose(page, "customerId", customer.code + " · " + customer.name);
+    await page.locator("#projectClientOptions option").first().waitFor({state:"attached"});
+    await page.locator("#projectClient").fill(customer.code + " · " + customer.name);
+    await page.locator("#recordFormFields details.optional-fields summary").click();
     await fill(page, {
         code: `FIN-P-${runId}`, name: projectName,
         location: "Kanpur", manager: "Finance Tester", budget: 250000, progress: 0

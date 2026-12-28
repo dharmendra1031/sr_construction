@@ -225,7 +225,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .record-drawer:has(#paymentExtraBills){width:min(780px,100vw)}
 
 /* Compact project entry; fields stack on small screens. */
-.record-drawer:has(#projectClientSearch),.record-drawer:has(#field_projectId),.record-drawer:has(#field_phone),.record-drawer:has(#field_group),.record-drawer:has(#field_supervisor){width:min(680px,100vw)}
+.record-drawer:has(#field_projectId),.record-drawer:has(#field_phone),.record-drawer:has(#field_group),.record-drawer:has(#field_supervisor){width:min(680px,100vw)}
 
 /* One compact form rhythm; optional fields stay in the form without crowding the entry. */
 #recordFormFields{--bs-gutter-y:.65rem;--bs-gutter-x:.8rem}
@@ -235,3 +235,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .optional-field-grid{padding:3px 0 6px}
 .optional-fields[open]>summary{margin-bottom:4px}
 @media(max-width:650px){.drawer-header{padding:14px 14px}.drawer-body{padding:12px 14px}}
+
+.record-drawer:has(#projectClient){width:min(560px,100vw)}
