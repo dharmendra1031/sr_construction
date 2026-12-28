@@ -104,6 +104,9 @@ test("Bootstrap forms use shared API and display unreconciled transfer warning",
   assert.doesNotThrow(() => new vm.Script(app));
   assert.match(app, /showMoneyAccountForm/);
   assert.match(app, /showMoneyTransferForm/);
+  assert.doesNotMatch(app, /transferSourceNext|showTransferSourcePicker/);
+  assert.match(app, /name="fromAccountId" id="transferSource"/);
+  assert.match(app, /name="toAccountId" id="transferDestination"/);
   assert.match(app, /api\.save\("moneyTransfers",payload\)/);
   assert.match(app, /params\.type=page==="cash"\?"Cash":"Bank"/);
   assert.match(app, /The software does not send money/);

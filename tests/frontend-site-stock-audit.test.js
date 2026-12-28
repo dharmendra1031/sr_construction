@@ -49,7 +49,7 @@ test("payment register uses existing received invoice selector and payment API",
   const app=read("assets/app.js");
   assert.match(read("assets/data.js"),/purchasePayments:\{[^\n]*action:"Record payment"/);
   assert.match(app,/purchasePayments:\["Admin","Accountant"\]/);
-  assert.match(app,/if\(payment\)showPurchasePaymentForm\(row\)/);
+  assert.match(app,/if\(payment\)showPurchasePaymentForm\(row,body\)/);
   assert.match(app,/\["purchase","purchasePayments"\]\.includes\(page\) && state\.paymentInvoiceId/);
   assert.doesNotThrow(()=>new vm.Script(app));
 });

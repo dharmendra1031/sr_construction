@@ -22,9 +22,9 @@ test("tax filters do not silently merge with all-time adjustments", () => {
 test("transfers preview both book balances and preserve server authority", () => {
   const source = read("app.js");
   assert.match(source, /id="transferPreview"/);
-  assert.match(source, /Math\.round\(account\.balance\*100\)-cents/);
+  assert.match(source, /Math\.round\(source\.balance\*100\)-cents/);
   assert.match(source, /Math\.round\(destination\.balance\*100\)\+cents/);
-  assert.match(source, /server rechecks current funds/);
+  assert.match(source, /balances are rechecked on save/);
   assert.match(source, /Payment and funding status/);
 });
 

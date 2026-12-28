@@ -509,8 +509,9 @@ async function main() {
     await page.locator('#returnSourceInvoice option[value="' + invoice.id + '"]')
       .waitFor({ state: "attached" });
     await page.locator("#returnSourceInvoice").selectOption(String(invoice.id));
-    await page.locator("#returnSourceNext").click();
+    assert.equal(await page.locator("#returnSourceNext").count(),0);
     await page.locator("#paymentAmount").waitFor({ state: "visible" });
+    assert.equal(await page.locator("#returnSourceInvoice").inputValue(),String(invoice.id));
     // Selecting a source is not a dirty payment draft. Do not leave a dialog listener armed.
     await page.locator('#recordDrawer [data-bs-dismiss="offcanvas"]').last().click();
     await page.locator("#recordDrawer").waitFor({ state: "hidden" });
@@ -543,13 +544,39 @@ async function main() {
     await open(page, "moneyTransfers", "Internal Transfers");
     await page.locator("#createButton").click();
     await page.locator("#transferSource").selectOption(String(bank.id));
-    await page.locator("#transferSourceNext").click();
+    assert.equal(await page.locator("#transferSourceNext").count(),0);
     await page.locator("#transferDestination").waitFor({ state: "visible" });
     assert.equal(await page.locator('#recordForm [name="fromAccountId"]').inputValue(), String(bank.id));
     await page.locator("#transferReference").fill("UNSAVED-" + runId);
     page.once("dialog", dialog => dialog.accept());
     await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
     await page.locator("#recordDrawer").waitFor({ state: "hidden" });
+
+    // The one-step transfer form must post both balances, and the account detail
+    // action must reuse that same form with the source already selected.
+    await page.locator("#createButton").click();
+    await page.locator("#transferSource").selectOption(String(pendingFunding.id));
+    assert.equal(await page.locator('#transferDestination option[value="'+pendingFunding.id+'"]').count(),0);
+    await page.locator("#transferDestination").selectOption(String(holding.id));
+    await fill(page,{reference:"DIRECT-XFER-"+runId,transferDate:"2000-01-01",amount:10});
+    assert.equal(await page.locator('#recordForm button[type="submit"]').isDisabled(),true);
+    await fill(page,{transferDate:date,amount:201});
+    assert.equal(await page.locator('#recordForm button[type="submit"]').isDisabled(),true);
+    await fill(page,{amount:10});
+    const directTransfer=await submit(page,"/api/money-transfers");
+    assert.equal(directTransfer.fromAccountId,pendingFunding.id);
+    assert.equal(directTransfer.toAccountId,holding.id);
+    assert.equal((await request("/api/money-accounts/"+pendingFunding.id)).balance,190);
+    assert.equal((await request("/api/money-accounts/"+holding.id)).balance,10);
+    await open(page,"bank","Bank Accounts");
+    await detail(page,holding.name);
+    await nextAction(page,"transferAccount");
+    assert.equal(await page.locator("#transferSource").inputValue(),String(holding.id));
+    await page.locator("#transferDestination").selectOption(String(pendingFunding.id));
+    await fill(page,{reference:"DIRECT-XFER-BACK-"+runId,transferDate:date,amount:10});
+    await submit(page,"/api/money-transfers");
+    assert.equal((await request("/api/money-accounts/"+pendingFunding.id)).balance,200);
+    assert.equal((await request("/api/money-accounts/"+holding.id)).balance,0);
 
     await open(page, "purchasePayments", "Purchase Payments");
     await detail(page, invoiceNumber);
@@ -1539,8 +1566,9 @@ async function main() {
     await open(page,"purchasePayments","Purchase Payments");
     await page.locator("#createButton").click();
     await page.locator("#returnSourceInvoice").selectOption(String(voucherInvoices[0].id));
-    await page.locator("#returnSourceNext").click();
+    assert.equal(await page.locator("#returnSourceNext").count(),0);
     await page.locator('#recordForm [name="purchaseInvoiceId"]').waitFor({state:"attached"});
+    assert.equal(await page.locator("#returnSourceInvoice").inputValue(),String(voucherInvoices[0].id));
     await page.locator("#paymentAccount").selectOption(String(voucherBank.id));
     await fill(page,{reference:"GROUP-PAY-"+runId,paymentDate:date,amount:300});
     await page.locator("#addPaymentInvoice").click();
