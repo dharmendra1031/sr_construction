@@ -72,6 +72,7 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
             return ValidationProblem(ModelState);
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await stock.LockAsync("SRMasterSite", cancellationToken);
         var project = await db.Projects.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == request.ProjectId, cancellationToken);
 
@@ -80,6 +81,8 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
         if (!project.IsActive)
             return Conflict("Cannot add a site to an inactive project.");
 
+        if (string.IsNullOrWhiteSpace(request.Code))
+            request.Code = await MasterCodes.NextAsync(db.Sites.Where(x => x.ProjectId == request.ProjectId).Select(x => x.Code), cancellationToken);
         var code = request.Code.Trim().ToUpperInvariant();
         if (await db.Sites.AnyAsync(x => x.ProjectId == request.ProjectId && x.Code == code, cancellationToken))
             return Conflict("Site code already exists for this project.");
@@ -110,6 +113,7 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
             return ValidationProblem(ModelState);
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await stock.LockAsync("SRMasterSite", cancellationToken);
         var site = await db.Sites.FindAsync([id], cancellationToken);
         if (site is null)
             return NotFound();
@@ -124,6 +128,7 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
         if (!project.IsActive)
             return Conflict("Cannot assign a site to an inactive project.");
 
+        if (string.IsNullOrWhiteSpace(request.Code)) request.Code = site.Code;
         var code = request.Code.Trim().ToUpperInvariant();
         if (await db.Sites.AnyAsync(
             x => x.Id != id && x.ProjectId == request.ProjectId && x.Code == code,
@@ -185,8 +190,6 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
 
     private bool ValidateText(SiteRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.Code))
-            ModelState.AddModelError(nameof(request.Code), "Site code is required.");
         if (string.IsNullOrWhiteSpace(request.Name))
             ModelState.AddModelError(nameof(request.Name), "Site name is required.");
         if (string.IsNullOrWhiteSpace(request.Location))

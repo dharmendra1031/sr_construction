@@ -72,6 +72,10 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
         if (!ValidateText(request))
             return ValidationProblem(ModelState);
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await stock.LockAsync("SRMasterProject", cancellationToken);
+        if (string.IsNullOrWhiteSpace(request.Code))
+            request.Code = await MasterCodes.NextAsync(db.Projects.Select(x => x.Code), cancellationToken);
         var code = request.Code.Trim().ToUpperInvariant();
         if (await db.Projects.AnyAsync(x => x.Code == code, cancellationToken))
             return Conflict("Project code already exists.");
@@ -93,6 +97,7 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
             return Conflict("Project code already exists.");
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return CreatedAtAction(nameof(Get), new { id = project.Id }, Map(project));
     }
 
@@ -105,6 +110,7 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
             return ValidationProblem(ModelState);
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await stock.LockAsync("SRMasterProject", cancellationToken);
         await stock.LockAsync($"SRProjectFinancial:{id}", cancellationToken);
         var project = await db.Projects.FindAsync([id], cancellationToken);
         if (project is null)
@@ -113,6 +119,7 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
         if (!project.IsActive)
             return Conflict("Reopen the completed project before editing its master details.");
 
+        if (string.IsNullOrWhiteSpace(request.Code)) request.Code = project.Code;
         var code = request.Code.Trim().ToUpperInvariant();
         if (await db.Projects.AnyAsync(x => x.Id != id && x.Code == code, cancellationToken))
             return Conflict("Project code already exists.");
@@ -237,12 +244,8 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
 
     private bool ValidateText(ProjectRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.Code))
-            ModelState.AddModelError(nameof(request.Code), "Project code is required.");
         if (string.IsNullOrWhiteSpace(request.Name))
             ModelState.AddModelError(nameof(request.Name), "Project name is required.");
-        if (string.IsNullOrWhiteSpace(request.Location))
-            ModelState.AddModelError(nameof(request.Location), "Location is required.");
         return ModelState.IsValid;
     }
 
@@ -252,7 +255,7 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
         project.Name = request.Name.Trim();
         project.CustomerId = customer.Id;
         project.Customer = customer;
-        project.Location = request.Location.Trim();
+        project.Location = request.Location?.Trim() ?? "";
         project.ManagerName = request.ManagerName?.Trim() ?? "";
         project.ContractValue = request.ContractValue ?? 0m;
         project.ProgressPercentage = request.ProgressPercentage;

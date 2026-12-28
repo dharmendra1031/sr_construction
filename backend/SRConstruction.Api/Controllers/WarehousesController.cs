@@ -49,12 +49,17 @@ public sealed class WarehousesController(ConstructionDbContext db, StockPostingS
     [HttpPost]
     public async Task<ActionResult<WarehouseResponse>> Create(WarehouseRequest request, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await stock.LockAsync("SRMasterWarehouse", cancellationToken);
+        if (string.IsNullOrWhiteSpace(request.Code))
+            request.Code = await MasterCodes.NextAsync(db.Warehouses.Select(x => x.Code), cancellationToken);
         var item = new Warehouse();
         Apply(item, request);
         if (await db.Warehouses.AnyAsync(x => x.Code == item.Code, cancellationToken))
             return Conflict("Warehouse code already exists.");
         db.Warehouses.Add(item);
         if (!await SaveAsync(cancellationToken)) return Conflict("Warehouse code already exists.");
+        await transaction.CommitAsync(cancellationToken);
         return CreatedAtAction(nameof(Get), new { id = item.Id }, Map(item));
     }
 
@@ -62,12 +67,16 @@ public sealed class WarehousesController(ConstructionDbContext db, StockPostingS
     [HttpPut("{id:int}")]
     public async Task<ActionResult<WarehouseResponse>> Update(int id, WarehouseRequest request, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await stock.LockAsync("SRMasterWarehouse", cancellationToken);
         var item = await db.Warehouses.FindAsync([id], cancellationToken);
         if (item is null) return NotFound();
+        if (string.IsNullOrWhiteSpace(request.Code)) request.Code = item.Code;
         Apply(item, request);
         if (await db.Warehouses.AnyAsync(x => x.Id != id && x.Code == item.Code, cancellationToken))
             return Conflict("Warehouse code already exists.");
         if (!await SaveAsync(cancellationToken)) return Conflict("Warehouse code already exists.");
+        await transaction.CommitAsync(cancellationToken);
         return Ok(Map(item));
     }
 

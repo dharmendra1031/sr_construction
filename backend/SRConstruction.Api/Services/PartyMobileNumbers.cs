@@ -28,14 +28,16 @@ internal static partial class PartyMobileNumbers
     }
 
     public static async Task<IDbContextTransaction?> LockAsync(
-        ConstructionDbContext db, string phone, CancellationToken cancellationToken)
+        ConstructionDbContext db, string phone, CancellationToken cancellationToken, string master)
     {
-        if (phone.Length == 0 || !db.Database.IsSqlServer())
+        if (!db.Database.IsSqlServer())
             return null;
 
         var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
+            await new StockPostingService(db).LockAsync("SRMaster:" + master, cancellationToken);
+            if (phone.Length == 0) return transaction;
             // A shared lock serializes customer and supplier writes for the same number.
             var resource = $"SRPartyMobile:{phone}";
             await db.Database.ExecuteSqlInterpolatedAsync($"""

@@ -461,7 +461,7 @@
       city: fields.city || ""
     }),
     cash: fields => ({
-      code: fields.code.trim(),
+      code: fields.code?.trim(),
       name: fields.name.trim(),
       type: 1,
       bankName: "",
@@ -470,7 +470,7 @@
       openingBalance: Number(fields.openingBalance)
     }),
     bank: fields => ({
-      code: fields.code.trim(),
+      code: fields.code?.trim(),
       name: fields.name.trim(),
       type: 2,
       bankName: fields.bankName.trim(),

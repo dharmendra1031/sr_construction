@@ -88,10 +88,9 @@ public sealed class MoneyAccountsController(
     {
         if (!Enum.IsDefined(request.Type) ||
             request.OpeningDate == default ||
-            string.IsNullOrWhiteSpace(request.Code) ||
             string.IsNullOrWhiteSpace(request.Name) ||
             request.OpeningBalance != decimal.Round(request.OpeningBalance, 2))
-            return BadRequest("Valid type, code, name, opening date and two-decimal amount are required.");
+            return BadRequest("Valid type, name, opening date and two-decimal amount are required.");
 
         if (request.Type == MoneyAccountType.Bank &&
             (string.IsNullOrWhiteSpace(request.BankName) ||
@@ -103,6 +102,10 @@ public sealed class MoneyAccountsController(
              !string.IsNullOrWhiteSpace(request.AccountLast4)))
             return BadRequest("Cash accounts cannot contain bank details.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await posting.LockAsync("SRMasterMoneyAccount", cancellationToken);
+        if (string.IsNullOrWhiteSpace(request.Code))
+            request.Code = await MasterCodes.NextAsync(db.MoneyAccounts.Select(x => x.Code), cancellationToken);
         var code = request.Code.Trim().ToUpperInvariant();
         if (await db.MoneyAccounts.AnyAsync(x => x.Code == code, cancellationToken))
             return Conflict("Account code already exists.");
@@ -134,6 +137,7 @@ public sealed class MoneyAccountsController(
             return Conflict("Account code already exists.");
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return CreatedAtAction(nameof(Get),
             new { id = account.Id }, Map(account, account.OpeningBalance));
     }

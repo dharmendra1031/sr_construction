@@ -48,6 +48,8 @@ public sealed class MaterialCatalogController(ConstructionDbContext db, StockPos
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         await stock.LockAsync("SRMaterialCatalog", ct);
+        if (string.IsNullOrWhiteSpace(request.Code))
+            request.Code = await MasterCodes.NextAsync(db.MaterialClassifications.Select(x => x.Code), ct);
         if (!await ValidateClassification(request, null, ct)) return ValidationProblem(ModelState);
         var row = new MaterialClassification();
         Apply(row, request);
@@ -74,6 +76,7 @@ public sealed class MaterialCatalogController(ConstructionDbContext db, StockPos
             return Conflict("Category is used by materials. Keep the name to preserve existing labels.");
         // Inactive records may be renamed without first reactivating their parent.
         // Reactivation is validated separately by the status endpoint.
+        if (string.IsNullOrWhiteSpace(request.Code)) request.Code = row.Code;
         if (!await ValidateClassification(request, id, ct, allowInactiveParent: !row.IsActive))
             return ValidationProblem(ModelState);
         Apply(row, request);
@@ -138,6 +141,8 @@ public sealed class MaterialCatalogController(ConstructionDbContext db, StockPos
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         await stock.LockAsync("SRMaterialCatalog", ct);
+        if (string.IsNullOrWhiteSpace(request.Code))
+            request.Code = await MasterCodes.NextAsync(db.MaterialUnits.Select(x => x.Code), ct);
         if (!await ValidateUnit(request, null, ct)) return ValidationProblem(ModelState);
         var row = new MaterialUnit();
         Apply(row, request);
@@ -157,9 +162,11 @@ public sealed class MaterialCatalogController(ConstructionDbContext db, StockPos
         await stock.LockAsync("SRMaterialCatalog", ct);
         var row = await db.MaterialUnits.FindAsync([id], ct);
         if (row is null) return NotFound();
-        if (row.Code != request.Code.Trim().ToUpperInvariant()
+        if (string.IsNullOrWhiteSpace(request.Code)) request.Code = row.Code;
+        if ((row.Code != request.Code.Trim().ToUpperInvariant()
+            || (long.TryParse(row.Code, out _) && row.Symbol != request.Symbol.Trim()))
             && await db.Materials.AnyAsync(x => x.UnitId == id, ct))
-            return Conflict("Unit code cannot change while used by materials.");
+            return Conflict("Unit code or base symbol cannot change while used by materials.");
         if (!await ValidateUnit(request, id, ct)) return ValidationProblem(ModelState);
         Apply(row, request);
         try { await db.SaveChangesAsync(ct); }

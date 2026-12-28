@@ -58,6 +58,37 @@ public sealed class MastersApiTests : IClassFixture<ConstructionApiFactory>
     }
 
     [Fact]
+    public async Task MasterNumbers_AreGeneratedAndPreservedOnEdit()
+    {
+        var request = await NewProject();
+        request.Code = "";
+        request.Location = null;
+        var firstResult = await _client.PostAsJsonAsync("/api/projects", request);
+        Assert.Equal(HttpStatusCode.Created, firstResult.StatusCode);
+        var first = (await firstResult.Content.ReadFromJsonAsync<ProjectResponse>())!;
+        Assert.True(long.TryParse(first.Code, out var firstNumber));
+        Assert.Equal("", first.Location);
+        request.Name = "Another automatically numbered project";
+        var secondResult = await _client.PostAsJsonAsync("/api/projects", request);
+        Assert.Equal(HttpStatusCode.Created, secondResult.StatusCode);
+        var second = (await secondResult.Content.ReadFromJsonAsync<ProjectResponse>())!;
+        Assert.Equal(firstNumber + 1, long.Parse(second.Code));
+        request.Name = "Updated automatic project";
+        var updatedResult = await _client.PutAsJsonAsync($"/api/projects/{first.Id}", request);
+        Assert.Equal(HttpStatusCode.OK, updatedResult.StatusCode);
+        Assert.Equal(first.Code, (await updatedResult.Content.ReadFromJsonAsync<ProjectResponse>())!.Code);
+
+        var site = NewSite(first.Id, "");
+        var siteOneResult = await _client.PostAsJsonAsync("/api/sites", site);
+        Assert.Equal(HttpStatusCode.Created, siteOneResult.StatusCode);
+        Assert.Equal("1", (await siteOneResult.Content.ReadFromJsonAsync<SiteResponse>())!.Code);
+        site.Name = "Second site";
+        var siteTwoResult = await _client.PostAsJsonAsync("/api/sites", site);
+        Assert.Equal(HttpStatusCode.Created, siteTwoResult.StatusCode);
+        Assert.Equal("2", (await siteTwoResult.Content.ReadFromJsonAsync<SiteResponse>())!.Code);
+    }
+
+    [Fact]
     public async Task CreateProject_DuplicateCode_ReturnsConflict()
     {
         var request = await NewProject();

@@ -4,7 +4,7 @@ namespace SRConstruction.Api.Contracts;
 
 public sealed class ProjectRequest
 {
-    [Required, MaxLength(30)]
+    [MaxLength(30)]
     public string Code { get; set; } = "";
 
     [Required, MaxLength(150)]
@@ -13,8 +13,8 @@ public sealed class ProjectRequest
     [Range(1, int.MaxValue)]
     public int CustomerId { get; set; }
 
-    [Required, MaxLength(200)]
-    public string Location { get; set; } = "";
+    [MaxLength(200)]
+    public string? Location { get; set; }
 
     [MaxLength(120)]
     public string? ManagerName { get; set; }
@@ -31,7 +31,7 @@ public sealed class SiteRequest
     [Range(1, int.MaxValue)]
     public int ProjectId { get; set; }
 
-    [Required, MaxLength(30)]
+    [MaxLength(30)]
     public string Code { get; set; } = "";
 
     [Required, MaxLength(150)]
@@ -49,7 +49,7 @@ public sealed class SiteRequest
 
 public sealed class MaterialRequest
 {
-    [Required, MaxLength(30)]
+    [MaxLength(30)]
     public string Code { get; set; } = "";
 
     [MaxLength(150)]

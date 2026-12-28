@@ -77,7 +77,7 @@
           .some(value => String(value ?? "").toLowerCase().includes(q))));
       target.innerHTML =
         '<div class="table-responsive" tabindex="0" role="region" aria-label="' + escape(screen.title) + ' table"><table class="table table-sm align-middle mb-0">' +
-        '<thead><tr><th>Code</th><th>Name</th>' +
+        '<thead><tr><th>No.</th><th>Name</th>' +
         (detailLabel ? '<th>' + detailLabel + '</th>' : '') + '<th>Status</th>' + (writable ? '<th>Actions</th>' : "") +
         '</tr></thead><tbody>' + (rows.length ? rows.map(row =>
           '<tr><td>' + escape(row.code) + '</td><td>' + escape(row.name) +
@@ -104,7 +104,7 @@
       panel.innerHTML =
         '<div class="row g-2 mb-3"><div class="col-sm-5">' +
         '<label class="form-label" for="catalogSearch">Search</label>' +
-        '<input class="form-control form-control-sm" id="catalogSearch" type="search" placeholder="Code or name" value="' +
+        '<input class="form-control form-control-sm" id="catalogSearch" type="search" placeholder="Number or name" value="' +
         escape(search) + '"></div>' + groupControl +
         '</div><div id="catalogEditor"></div><div id="catalogNotice" role="status"></div>' +
         '<div id="catalogRows"></div>';
@@ -157,9 +157,7 @@
       target.innerHTML =
         '<form id="catalogForm" class="border rounded p-3 mb-3">' +
         '<h2 class="h6 mb-3">' + (row ? "Edit " : "New ") + escape(currentType) + '</h2>' +
-        '<div class="row g-2"><div class="col-sm-6"><label class="form-label" for="catalogCode">Code</label>' +
-        '<input class="form-control" name="code" id="catalogCode" maxlength="30" required value="' +
-        escape(row?.code || "") + '"></div><div class="col-sm-6">' +
+        '<div class="row g-2"><div class="col-12">' +
         '<label class="form-label" for="catalogName">Name</label>' +
         '<input class="form-control" name="name" id="catalogName" maxlength="80" required value="' +
         escape(row?.name || "") + '"></div>' +
@@ -189,8 +187,8 @@
           const values = Object.fromEntries(new FormData(form));
           const unit = editingType === "Unit";
           const body = unit ?
-            { code: values.code, name: values.name, symbol: values.symbol, unitType: values.unitType } :
-            { code: values.code, name: values.name, level: editingType,
+            { name: values.name, symbol: values.symbol, unitType: values.unitType } :
+            { name: values.name, level: editingType,
               parentId: row ? row.parentId : (parentLevel ? Number(values.parentId) : null) };
           await api.save(endpoint, body, row?.id);
           editorDirty = false;
@@ -202,7 +200,7 @@
           submit.disabled = false;
         } finally {saving=false;cancel.disabled=false;}
       });
-      form.querySelector("#catalogCode").focus();
+      form.querySelector("#catalogName").focus();
     }
 
     container.querySelector("#catalogAdd")?.addEventListener("click", () => editor());
@@ -264,8 +262,9 @@
       '<input type="hidden" name="category"><input type="hidden" name="unit">');
     const sync = () => {
       form.elements.namedItem("category").value = byId(c.value)?.name || "";
-      form.elements.namedItem("unit").value =
-        allUnits.find(item => item.id === Number(u.value))?.code || "";
+      const selectedUnit = allUnits.find(item => item.id === Number(u.value));
+      form.elements.namedItem("unit").value = selectedUnit
+        ? (row?.unitId === selectedUnit.id ? row.unit : /^\d+$/.test(selectedUnit.code) ? selectedUnit.symbol : selectedUnit.code) : "";
     };
     const usableSubgroups = parent => activeClass("Subgroup", parent)
       .filter(item => activeClass("Category", item.id).length > 0);

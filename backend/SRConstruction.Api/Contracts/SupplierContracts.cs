@@ -4,7 +4,7 @@ namespace SRConstruction.Api.Contracts;
 
 public sealed class SupplierRequest
 {
-    [Required, MaxLength(30)]
+    [MaxLength(30)]
     public string Code { get; set; } = "";
 
     [Required, MaxLength(150)]

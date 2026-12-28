@@ -974,7 +974,7 @@ async function showLegacyProjectClients(panel){
           });
           event.currentTarget.textContent=creating?"Use existing customer":"New customer";
         });
-        fields.insertAdjacentHTML("beforeend",'<label data-new-customer hidden>Customer code<input name="code" class="form-control" maxlength="30" required disabled></label><label data-new-customer hidden>Customer name<input name="name" class="form-control" maxlength="150" required disabled></label><label data-new-customer hidden>Mobile number (optional)<input name="phone" class="form-control" type="tel" inputmode="tel" pattern="[6-9][0-9]{9}" maxlength="10" disabled></label>');
+        fields.insertAdjacentHTML("beforeend",'<label data-new-customer hidden>Customer name<input name="name" class="form-control" maxlength="150" required disabled></label><label data-new-customer hidden>Mobile number (optional)<input name="phone" class="form-control" type="tel" inputmode="tel" pattern="[6-9][0-9]{9}" maxlength="10" disabled></label>');
         form.elements.name.value=project.legacyClientName;
       }
       fields.insertAdjacentHTML("beforeend",'<button type="submit" class="btn btn-primary">Confirm client link</button>');
@@ -988,7 +988,7 @@ async function showLegacyProjectClients(panel){
           if(!customerId){
             const select=form.elements.customerId;
             const customer=await api.save("customers",{
-              code:form.elements.code.value.trim(),name:form.elements.name.value.trim(),
+              name:form.elements.name.value.trim(),
               phone:form.elements.phone.value.trim()
             });
             customerId=customer.id;
@@ -1037,17 +1037,18 @@ function showForm(s,row=null) {
   document.querySelector(".form-preview-message").textContent="";
   const key=state.page;
   const fields={
-    projects:["customerId","code","name","location","manager","budget","progress"],
-    sites:["projectId","code","site","location","supervisor","stage"],
-    warehouses:["code","name","location","supervisor"],
-    items:["code","name","group","subgroup","categoryId","unitId","rate","min"],
-    suppliers:["code","name","contact","phone","city"],
-    customers:["code","name","contact","phone","city"]
+    projects:["customerId","name","location","manager","budget","progress"],
+    sites:["projectId","site","location","supervisor","stage"],
+    warehouses:["name","location","supervisor"],
+    items:["name","group","subgroup","categoryId","unitId","rate","min"],
+    suppliers:["name","contact","phone","city"],
+    customers:["name","contact","phone","city"]
   }[key];
   const labelsMap={projectId:"Project",min:"Minimum stock",budget:"Contract value (₹)",progress:"Progress (%)",manager:"Project manager"};
   const partyMaster=["customers","suppliers"].includes(key);
   if(partyMaster)Object.assign(labelsMap,{contact:"Contact person (optional)",city:"City (optional)"});
-  if(key==="items")Object.assign(labelsMap,{name:"Description (optional)",rate:"Standard rate (₹ / base unit)",min:"Minimum stock (base unit)"});
+  if(key==="items")Object.assign(labelsMap,{name:"Material name",rate:"Standard rate (₹ / base unit)",min:"Minimum stock (base unit)"});
+  if(key==="projects")Object.assign(labelsMap,{location:"Location (optional)"});
   if(key==="sites")Object.assign(labelsMap,{site:"Site / block name",location:"Site address",supervisor:"Site in-charge",stage:"Current work stage"});
   if(key==="warehouses")Object.assign(labelsMap,{location:"Warehouse address",supervisor:"Store in-charge (optional)"});
   document.getElementById("recordDrawerGroup").textContent=s.title;
@@ -1062,9 +1063,9 @@ function showForm(s,row=null) {
     }
     const column=s.columns.find(c=>c.key===name);
     const numeric=["budget","progress","rate","min"].includes(name);
-    const required=!["contact","city","budget"].includes(name) && !(key==="projects"&&["manager","progress"].includes(name)) && !(key==="items" && name==="name") && !(key==="warehouses" && name==="supervisor");
-    const max=name==="code"?30:name==="location"?200:["contact","manager","supervisor","stage"].includes(name)?120:name==="city"?100:150;
-    return `<div class="${numeric||(key==="projects"&&name!=="location")||(key==="sites"&&name!=="location")||partyMaster||key==="items"||(key==="warehouses"&&name!=="location")?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${(["projects","sites","items","warehouses"].includes(key)||partyMaster)&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"${key==="sites"&&name==="stage"?' placeholder="e.g. Foundation, Structure, Finishing"':""}>${key==="sites"&&name==="code"?'<div class="form-text">Unique within the selected project.</div>':""}</div>`;
+    const required=!["contact","city","budget"].includes(name) && !(key==="projects"&&["location","manager","progress"].includes(name)) && !(key==="warehouses" && name==="supervisor");
+    const max=name==="location"?200:["contact","manager","supervisor","stage"].includes(name)?120:name==="city"?100:150;
+    return `<div class="${numeric||(key==="projects"&&name!=="name"&&name!=="location")||(key==="sites"&&name!=="location")||partyMaster||key==="items"||(key==="warehouses"&&name!=="location")?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${(["projects","sites","items","warehouses"].includes(key)||partyMaster)&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"${key==="sites"&&name==="stage"?' placeholder="e.g. Foundation, Structure, Finishing"':""}></div>`;
   }).join("");
   const form=document.getElementById("recordForm");form.reset();
   if(row)fields.forEach(name=>{
@@ -1076,7 +1077,7 @@ function showForm(s,row=null) {
   else if(key==="sites"&&state.project)form.elements.namedItem("projectId").value=state.project;
   if(partyMaster)foldOptionalFields(form,["contact","city"],"Additional contact details");
   if(key==="warehouses")foldOptionalFields(form,["supervisor"]);
-  if(key==="projects")foldOptionalFields(form,["manager","budget","progress"],"Additional details (optional)");
+  if(key==="projects")foldOptionalFields(form,["location","manager","budget","progress"],"Additional details (optional)");
   const saveButton=form.querySelector('[type="submit"]');
   const siteProject=form.querySelector("#field_projectId");
   const missingProject=key==="sites" && siteProject.options.length===1;
@@ -2107,8 +2108,7 @@ function showMoneyAccountForm() {
     ? '<div class="col-12"><label class="form-label" for="bankName">Bank name</label><input class="form-control" name="bankName" id="bankName" maxlength="120" required></div><div class="col-12"><label class="form-label" for="accountLast4">Account last 4 digits (optional)</label><input class="form-control" name="accountLast4" id="accountLast4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1234"></div>'
     : "";
   document.getElementById("recordFormFields").innerHTML=
-    '<div class="col-sm-6"><label class="form-label" for="accountCode">Account code</label><input class="form-control" name="code" id="accountCode" maxlength="30" required></div>'+
-    '<div class="col-sm-6"><label class="form-label" for="accountName">Account name</label><input class="form-control" name="name" id="accountName" maxlength="150" required></div>'+
+    '<div class="col-12"><label class="form-label" for="accountName">Account name</label><input class="form-control" name="name" id="accountName" maxlength="150" required></div>'+
     bankFields+
     '<div class="col-sm-6"><label class="form-label" for="accountOpeningDate">Opening date</label><input class="form-control" type="date" name="openingDate" id="accountOpeningDate" required></div>'+
     '<div class="col-sm-6"><label class="form-label" for="accountOpeningBalance">Opening amount (₹)</label><input class="form-control" name="openingBalance" type="number" id="accountOpeningBalance" min="0" max="1000000000000" step="0.01" required></div>';
@@ -3125,9 +3125,7 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
     await refreshAfterSave(page);
   } catch(error){
     errorBox.textContent=error.message;
-    const duplicateCodeMessage={sites:"Site code already exists for this project.",projects:"Project code already exists.",customers:"Customer code already exists.",suppliers:"Supplier code already exists.",warehouses:"Warehouse code already exists."}[page];
-    const validationErrors=error.status===409&&duplicateCodeMessage&&error.message===duplicateCodeMessage
-      ? {Code:[error.message]} : page==="purchase"&&error.status===409&&error.message==="Supplier invoice number already exists."
+    const validationErrors=page==="purchase"&&error.status===409&&error.message==="Supplier invoice number already exists."
         ? {InvoiceNumber:[error.message]} : error.validationErrors;
     showFieldErrors(form,validationErrors);
     errorBox.focus();

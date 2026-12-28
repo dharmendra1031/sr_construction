@@ -72,11 +72,13 @@ public sealed class SuppliersController(ConstructionDbContext db) : ControllerBa
         if (!ValidateText(request, out var phone))
             return ValidationProblem(ModelState);
 
+        await using var mobileLock = await PartyMobileNumbers.LockAsync(db, phone, cancellationToken, "Suppliers");
+        if (string.IsNullOrWhiteSpace(request.Code))
+            request.Code = await MasterCodes.NextAsync(db.Suppliers.Select(x => x.Code), cancellationToken);
         var code = request.Code.Trim().ToUpperInvariant();
         if (await db.Suppliers.AnyAsync(x => x.Code == code, cancellationToken))
             return Conflict("Supplier code already exists.");
 
-        await using var mobileLock = await PartyMobileNumbers.LockAsync(db, phone, cancellationToken);
         if (await PartyMobileNumbers.ExistsAsync(db, phone, null, null, cancellationToken))
             return DuplicateMobile();
 
@@ -113,12 +115,13 @@ public sealed class SuppliersController(ConstructionDbContext db) : ControllerBa
         if (supplier is null)
             return NotFound();
 
+        await using var mobileLock = await PartyMobileNumbers.LockAsync(db, phone, cancellationToken, "Suppliers");
+        if (string.IsNullOrWhiteSpace(request.Code)) request.Code = supplier.Code;
         var code = request.Code.Trim().ToUpperInvariant();
         if (await db.Suppliers.AnyAsync(
             x => x.Id != id && x.Code == code, cancellationToken))
             return Conflict("Supplier code already exists.");
 
-        await using var mobileLock = await PartyMobileNumbers.LockAsync(db, phone, cancellationToken);
         if (await PartyMobileNumbers.ExistsAsync(db, phone, null, id, cancellationToken))
             return DuplicateMobile();
 
@@ -162,8 +165,6 @@ public sealed class SuppliersController(ConstructionDbContext db) : ControllerBa
 
     private bool ValidateText(SupplierRequest request, out string phone)
     {
-        if (string.IsNullOrWhiteSpace(request.Code))
-            ModelState.AddModelError(nameof(request.Code), "Supplier code is required.");
         if (string.IsNullOrWhiteSpace(request.Name))
             ModelState.AddModelError(nameof(request.Name), "Supplier name is required.");
         if (!PartyMobileNumbers.TryNormalize(request.Phone, out phone))

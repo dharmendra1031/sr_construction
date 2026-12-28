@@ -73,9 +73,13 @@ public sealed class MaterialsController(ConstructionDbContext db, StockPostingSe
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         await stock.LockAsync("SRMaterialCatalog", cancellationToken);
+        if (string.IsNullOrWhiteSpace(request.Code) && string.IsNullOrWhiteSpace(request.Name))
+            ModelState.AddModelError(nameof(request.Name), "Material name is required.");
         if (!ValidateText(request) || !await ValidateCatalogAsync(request, cancellationToken))
             return ValidationProblem(ModelState);
 
+        if (string.IsNullOrWhiteSpace(request.Code))
+            request.Code = await MasterCodes.NextAsync(db.Materials.Select(x => x.Code), cancellationToken);
         var code = request.Code.Trim().ToUpperInvariant();
         if (await db.Materials.AnyAsync(x => x.Code == code, cancellationToken))
             return Conflict("Material code already exists.");
@@ -116,6 +120,7 @@ public sealed class MaterialsController(ConstructionDbContext db, StockPostingSe
             (request.ClassificationId is null || request.UnitId is null))
             return Conflict("Existing category and unit mappings cannot be removed.");
 
+        if (string.IsNullOrWhiteSpace(request.Code)) request.Code = material.Code;
         var code = request.Code.Trim().ToUpperInvariant();
         if (await db.Materials.AnyAsync(x => x.Id != id && x.Code == code, cancellationToken))
             return Conflict("Material code already exists.");
@@ -188,8 +193,6 @@ public sealed class MaterialsController(ConstructionDbContext db, StockPostingSe
 
     private bool ValidateText(MaterialRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.Code))
-            ModelState.AddModelError(nameof(request.Code), "Material code is required.");
         if (string.IsNullOrWhiteSpace(request.Category))
             ModelState.AddModelError(nameof(request.Category), "Material category is required.");
         if (string.IsNullOrWhiteSpace(request.Unit))
@@ -236,8 +239,8 @@ public sealed class MaterialsController(ConstructionDbContext db, StockPostingSe
         // Prevent clients sending mismatched text and FK values.
         if (!string.Equals(request.Category.Trim(), category.Name,
                 StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(request.Unit.Trim(), unit.Code,
-                StringComparison.OrdinalIgnoreCase))
+            || (!string.Equals(request.Unit.Trim(), unit.Code, StringComparison.OrdinalIgnoreCase)
+                && !(long.TryParse(unit.Code, out _) && string.Equals(request.Unit.Trim(), unit.Symbol, StringComparison.OrdinalIgnoreCase))))
         {
             ModelState.AddModelError("classificationId",
                 "Category and unit must match the selected master records.");

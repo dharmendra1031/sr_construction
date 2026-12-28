@@ -92,12 +92,15 @@ async function run() {
     const projectName = "Browser Construction Project";
     await openPage(page,"customers","Customer Management");
     await page.locator("#createButton").click();
-    await page.locator('#recordForm [name="code"]').fill(code+"-C");
+    assert.equal(await page.locator('#recordForm [name="code"]').count(),0);
     await page.locator('#recordForm [name="name"]').fill("=1+1");
     const customerPhone="9"+String(Date.now()).slice(-9);
     await page.locator('#recordForm [name="phone"]').fill(customerPhone);
+    const customerPost=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/customers"&&r.request().method()==="POST");
     await page.locator('#recordForm button[type="submit"]').click();
-    const customerRow=page.locator("#results tbody tr").filter({hasText:code+"-C"});
+    const customerResponse=await customerPost; assert.equal(customerResponse.status(),201);
+    const customer=await customerResponse.json(); assert.match(customer.code,/^\d+$/);
+    const customerRow=page.locator("#results tbody tr").filter({hasText:customerPhone});
     await customerRow.waitFor();
     await page.locator("#recordDrawer").waitFor({state:"hidden"});
     await page.locator("#tableSearch").fill(customerPhone);
@@ -116,11 +119,12 @@ async function run() {
     await page.locator("#recordDrawer").waitFor({state:"hidden"});
     await page.locator("#resetFilters").click();
     await page.locator("#createButton").click();
-    await page.locator("#field_code").fill(code+"-C");
+    assert.equal(await page.locator("#field_code").count(),0);
+    await page.locator("#field_phone").fill(customerPhone);
     await page.locator("#field_name").fill("Duplicate customer");
     await page.locator('#recordForm button[type="submit"]').click();
-    await page.locator("#recordFormError").getByText("Customer code already exists.",{exact:true}).waitFor();
-    assert.equal(await page.locator("#field_code").getAttribute("aria-invalid"),"true");
+    await page.locator("#recordFormError").getByText("This mobile number is already used by a customer or supplier.",{exact:true}).waitFor();
+    assert.equal(await page.locator("#field_phone").getAttribute("aria-invalid"),"true");
     assert.equal(await page.locator("#field_name").inputValue(),"Duplicate customer");
     page.once("dialog",dialog=>dialog.accept());
     await page.locator('#recordDrawer [data-bs-dismiss="offcanvas"]').last().click();
@@ -129,26 +133,30 @@ async function run() {
 
     await page.locator("#createButton").click();
     await page.locator("#recordDrawer").waitFor({ state: "visible" });
-    await page.locator('#recordForm [name="code"]').fill(code);
+    assert.equal(await page.locator('#recordForm [name="code"]').count(),0);
     await page.locator('#recordForm [name="name"]').fill(projectName);
     await page.locator("#projectClientOptions option").first().waitFor({state:"attached"});
     await page.locator("#projectClient").fill("NO-CLIENT-"+code);
     assert.equal(await page.locator("#field_customerId").inputValue(),"");
     assert.equal(await page.locator("#projectClient").evaluate(el=>el.checkValidity()),false);
-    await page.locator("#projectClient").fill(code+"-C · =1+1");
+    await page.locator("#projectClient").fill(customer.code+" · =1+1");
     assert.notEqual(await page.locator("#field_customerId").inputValue(),"");
     assert.equal(await page.locator("#projectClient").evaluate(el=>el.checkValidity()),true);
-    await page.locator('#recordForm [name="location"]').fill("Kanpur");
+    assert.equal(await page.locator('#recordForm [name="location"]').isVisible(),false);
+    assert.equal(await page.locator('#recordForm [name="location"]').evaluate(el=>el.required),false);
     assert.equal(await page.locator('#recordForm [name="manager"]').isVisible(),false);
     assert.equal(await page.locator('#recordForm [name="budget"]').isVisible(),false);
     assert.equal(await page.locator('#recordForm [name="progress"]').inputValue(),"0");
+    const projectPost=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/projects"&&r.request().method()==="POST");
     await page.locator('#recordForm button[type="submit"]').click();
-    await page.locator("#results tbody tr").filter({ hasText: code }).waitFor();
-    assert.equal(await page.locator("#results tbody tr").filter({ hasText: code }).count(), 1);
+    const projectResponse=await projectPost; assert.equal(projectResponse.status(),201);
+    const project=await projectResponse.json(); assert.match(project.code,/^\d+$/); assert.equal(project.location,"");
+    await page.locator("#results tbody tr").filter({ hasText: projectName }).waitFor();
+    assert.equal(await page.locator("#results tbody tr").filter({ hasText: projectName }).count(), 1);
     assert.equal(await page.locator("#exportButton").count(),0,"CSV export is intentionally hidden");
 
     // Record details have distinct fields, money and status sections.
-    await page.locator("#results tbody tr").filter({ hasText: code })
+    await page.locator("#results tbody tr").filter({ hasText: projectName })
       .locator("button[data-record]").click();
     await page.locator("#detailModal .record-detail-section")
       .filter({ hasText: "Financial amounts" }).waitFor();
@@ -162,25 +170,28 @@ async function run() {
     await page.locator("#clearListFilters").waitFor({ state: "visible" });
     await page.locator("#results").getByText("No records match the selected filters.").waitFor();
     await page.locator("#clearListFilters").click();
-    await page.locator("#results tbody tr").filter({ hasText: code }).waitFor();
+    await page.locator("#results tbody tr").filter({ hasText: projectName }).waitFor();
 
-    await page.locator("#results tbody tr").filter({hasText:code}).locator("button[data-record]").click();
+    await page.locator("#results tbody tr").filter({hasText:projectName}).locator("button[data-record]").click();
     await page.locator("#projectSitesLink").click();
     await page.locator(".page-title").getByText("Construction Sites",{exact:true}).waitFor();
     assert.equal(await page.locator("#activeProject option:checked").innerText(),projectName);
     await page.locator("#createButton").click();
     assert.equal(await page.locator('#recordForm [name="projectId"] option:checked').innerText(),projectName);
     await page.locator('#recordDrawer.show').waitFor();
-    await page.locator('#recordForm [name="code"]').fill("E2E-SITE");
-    await page.locator('#recordForm [name="code"]').press("Enter");
+    assert.equal(await page.locator("#field_code").count(),0);
+    await page.locator("#field_site").press("Enter");
+    assert.equal(await page.locator("#field_location").evaluate(el=>el===document.activeElement),true);
+    await page.locator("#field_location").press("ArrowUp");
     assert.equal(await page.locator("#field_site").evaluate(el=>el===document.activeElement),true);
-    await page.locator("#field_site").press("ArrowUp");
-    assert.equal(await page.locator("#field_code").evaluate(el=>el===document.activeElement),true);
     await page.locator('#recordForm [name="site"]').fill("Browser Site");
     await page.locator('#recordForm [name="location"]').fill("Kanpur");
     await page.locator('#recordForm [name="supervisor"]').fill("Site Lead");
     await page.locator('#recordForm [name="stage"]').fill("Foundation");
+    const sitePost=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/sites"&&r.request().method()==="POST");
     await page.locator('#recordForm button[type="submit"]').click();
+    const siteResponse=await sitePost; assert.equal(siteResponse.status(),201);
+    const site=await siteResponse.json(); assert.match(site.code,/^\d+$/);
     await page.locator("#results tbody tr").filter({ hasText: "Browser Site" }).waitFor();
     await page.locator("#results tbody tr").filter({ hasText: "Browser Site" })
       .locator("button[data-record]").click();
@@ -189,7 +200,7 @@ async function run() {
     await page.locator("#editRecord").click();
     await page.locator("#recordDrawer.show").waitFor();
     assert.equal(await page.locator("#field_projectId option:checked").innerText(),projectName);
-    assert.equal(await page.locator("#field_code").inputValue(),"E2E-SITE");
+    assert.equal(await page.locator("#field_code").count(),0);
     await page.locator("#field_supervisor").fill("Updated Site Lead");
     await page.locator("#field_stage").fill("Structure");
     await page.locator('#recordForm button[type="submit"]').click();
@@ -197,19 +208,17 @@ async function run() {
     await siteRow.getByText("Updated Site Lead",{exact:true}).waitFor();
     await siteRow.getByText("Structure",{exact:true}).waitFor();
 
-    // Duplicate site codes are scoped to the project and do not lose the entered form.
+    // A second site gets the next number without user entry.
     await page.locator("#createButton").click();
-    await page.locator("#field_code").fill("e2e-site");
-    await page.locator("#field_site").fill("Duplicate site");
+    await page.locator("#field_site").fill("Second site");
     await page.locator("#field_location").fill("Kanpur");
     await page.locator("#field_supervisor").fill("Tester");
     await page.locator("#field_stage").fill("Foundation");
+    const nextSitePost=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/sites"&&r.request().method()==="POST");
     await page.locator('#recordForm button[type="submit"]').click();
-    await page.locator("#recordFormError").getByText("Site code already exists for this project.",{exact:true}).waitFor();
-    assert.equal(await page.locator("#field_code").getAttribute("aria-invalid"),"true");
-    assert.equal(await page.locator("#field_site").inputValue(),"Duplicate site");
-    page.once("dialog",dialog=>dialog.accept());
-    await page.locator('#recordDrawer [data-bs-dismiss="offcanvas"]').last().click();
+    const nextSiteResponse=await nextSitePost; assert.equal(nextSiteResponse.status(),201);
+    const nextSite=await nextSiteResponse.json();
+    assert.equal(Number(nextSite.code),Number(site.code)+1);
     await page.locator("#recordDrawer").waitFor({state:"hidden"});
     await siteRow.locator("button[data-record]").click();
     // The construction-site detail carries its project and opens its own stock scope.
@@ -226,25 +235,26 @@ async function run() {
 
     await signIn(page);
     await openPage(page, "projects", "Projects");
-    await page.locator("#results tbody tr").filter({ hasText: code }).waitFor();
+    await page.locator("#results tbody tr").filter({ hasText: projectName }).waitFor();
 
     // Server validation stays inside the drawer, preserving the draft.
     await page.locator("#createButton").click();
-    await page.locator('#recordForm [name="code"]').fill(code);
+    assert.equal(await page.locator('#recordForm [name="code"]').count(),0);
     await page.locator('#recordForm [name="name"]').fill("Conflicting project");
     await page.locator("#projectClientOptions option").first().waitFor({state:"attached"});
-    await page.locator("#projectClient").fill(code+"-C · =1+1");
-    await page.locator('#recordForm [name="location"]').fill("Kanpur");
+    await page.locator("#projectClient").fill(customer.code+" · =1+1");
     await page.locator("#recordFormFields details.optional-fields summary").click();
+    await page.locator('#recordForm [name="location"]').fill("Kanpur");
     await page.locator('#recordForm [name="manager"]').fill("Tester");
     await page.locator('#recordForm [name="budget"]').fill("100");
     await page.locator('#recordForm [name="progress"]').fill("0");
+    await page.evaluate(id=>window.SR_API.setStatus("customers",id,false),customer.id);
     const duplicate = page.waitForResponse(response =>
       new URL(response.url()).pathname === "/api/projects" &&
       response.request().method() === "POST");
     await page.locator('#recordForm button[type="submit"]').click();
     assert.equal((await duplicate).status(), 409);
-    await page.locator("#recordFormError").getByText("Project code already exists.").waitFor();
+    await page.locator("#recordFormError").getByText("Select an existing active client.").waitFor();
     assert.equal(await page.locator('#recordForm [name="name"]').inputValue(), "Conflicting project");
     page.once("dialog", async dialog => {
       assert.match(dialog.message(), /Discard unsaved changes/);
@@ -257,6 +267,7 @@ async function run() {
     await page.locator('#recordDrawer [data-bs-dismiss="offcanvas"]').last().click();
     await page.locator("#recordDrawer").waitFor({ state: "hidden" });
 
+    await page.evaluate(id=>window.SR_API.setStatus("customers",id,true),customer.id);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator("#openMenu").click();
     await page.locator("#sidebar.open").waitFor();

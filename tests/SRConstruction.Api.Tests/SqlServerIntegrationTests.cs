@@ -232,6 +232,17 @@ public sealed class SqlServerIntegrationTests
         Assert.Single(mobileAttempts, x => x.StatusCode == HttpStatusCode.Created);
         Assert.Single(mobileAttempts, x => x.StatusCode == HttpStatusCode.Conflict);
 
+        // Concurrent master creation without supplied codes must allocate distinct plain numbers.
+        var autoCustomers = await Task.WhenAll(
+            client.PostAsJsonAsync("/api/customers", new CustomerRequest { Name = "Auto-number Alpha" }),
+            client.PostAsJsonAsync("/api/customers", new CustomerRequest { Name = "Auto-number Beta" }));
+        Assert.All(autoCustomers, item => Assert.Equal(HttpStatusCode.Created, item.StatusCode));
+        var allocatedNumbers = new List<long>();
+        foreach (var result in autoCustomers)
+            allocatedNumbers.Add(long.Parse((await result.Content.ReadFromJsonAsync<CustomerResponse>())!.Code));
+        allocatedNumbers.Sort();
+        Assert.Equal(allocatedNumbers[0] + 1, allocatedNumbers[1]);
+
         var customer = await Create<CustomerResponse>(client, "/api/customers",
             new CustomerRequest
             {

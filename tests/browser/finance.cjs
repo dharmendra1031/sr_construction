@@ -26,8 +26,10 @@ async function open(page, route, title) {
 }
 
 async function fill(page, fields) {
-  for (const [name, value] of Object.entries(fields))
+  for (const [name, value] of Object.entries(fields)) {
+    if(name==="code"){assert.equal(await page.locator('#recordForm [name="code"]').count(),0);continue;}
     await page.locator(`#recordForm [name="${name}"]`).fill(String(value));
+  }
 }
 
 async function verifyNumberWheel(page, name) {
@@ -65,7 +67,9 @@ async function createMaster(page, route, title, endpoint, fields) {
   await page.locator("#createButton").click();
   await page.locator("#recordDrawer").waitFor({ state: "visible" });
   await fill(page, fields);
-  return submit(page, endpoint);
+  const record=await submit(page, endpoint);
+  assert.match(record.code,/^\d+$/);
+  return record;
 }
 
 async function detail(page, text) {
@@ -121,7 +125,7 @@ async function main() {
     const materialName = `Cement ${runId}`;
     const supplierName = `Finance Supplier ${runId}`;
     const customerName = `Finance Customer ${runId}`;
-    const bankCode = `FIN-BANK-${runId}`;
+    const bankName = `Finance Bank ${runId}`;
     const invoiceNumber = `FIN-PUR-${runId}`;
     const billNumber = `FIN-RA-${runId}`;
 
@@ -166,7 +170,7 @@ async function main() {
       await navigate(page, route);
       await page.getByRole("heading", { name: title, exact: true }).waitFor();
       await page.locator("#catalogAdd").click();
-      await page.locator("#catalogCode").fill(code);
+      assert.equal(await page.locator("#catalogCode").count(),0);
       await page.locator("#catalogName").fill(name);
       if (parentId !== null)
         await page.locator("#catalogParent").selectOption(String(parentId));
@@ -184,7 +188,8 @@ async function main() {
       assert.equal(response.status(), 201, await response.text());
       const result = await response.json();
       await page.locator("#catalogRows tbody tr")
-        .filter({ hasText: code }).waitFor();
+        .filter({ hasText: name }).waitFor();
+      assert.match(result.code,/^\d+$/);
       return result;
     };
     const group = await createCatalog("Group", "GRP-" + runId, "Civil " + runId);
@@ -199,10 +204,10 @@ async function main() {
     assert.equal(await page.locator("#catalogRows tbody tr").count(),1);
     assert.match(await page.locator("#catalogRows tbody").innerText(),new RegExp(category.code));
     await page.locator("#catalogAdd").click();
-    await page.locator("#catalogCode").fill("UNSAVED-" + runId);
+    await page.locator("#catalogName").fill("UNSAVED-" + runId);
     page.once("dialog",dialog=>dialog.dismiss());
     await page.locator("#catalogAdd").click();
-    assert.equal(await page.locator("#catalogCode").inputValue(),"UNSAVED-" + runId);
+    assert.equal(await page.locator("#catalogName").inputValue(),"UNSAVED-" + runId);
     page.once("dialog",dialog=>dialog.accept());
     await page.locator("#catalogCancel").click();
     await page.locator("#catalogForm").waitFor({state:"detached"});
@@ -224,6 +229,7 @@ async function main() {
     const material = await submit(page, "/api/materials");
     assert.equal(material.classificationId, category.id);
     assert.equal(material.unitId, unit.id);
+    assert.equal(material.unit,unit.symbol);
     const supplier = await createMaster(page, "suppliers", "Supplier Management",
       "/api/suppliers", {
         code: `FIN-V-${runId}`, name: supplierName
@@ -231,7 +237,7 @@ async function main() {
     const warehouse = await createMaster(page,"warehouses","Warehouse Master","/api/warehouses",{
       code:"FIN-W-"+runId,name:"Finance warehouse "+runId,location:"Kanpur"
     });
-    await detail(page,warehouse.code);
+    await detail(page,warehouse.name);
     await page.locator("#warehouseStockLink").click();
     await page.locator(".page-title").getByText("Location Stock",{exact:true}).waitFor();
     await page.waitForFunction(expected=>document.querySelector("#stockSite")?.value===expected,"warehouse:"+warehouse.id);
@@ -273,7 +279,7 @@ async function main() {
 
     const bank = await createMaster(page, "bank", "Bank Accounts",
       "/api/money-accounts", {
-        code: bankCode, name: `Finance Bank ${runId}`,
+        name: bankName,
         bankName: "Test Bank", openingDate: date, openingBalance: 500
       });
     assert.ok([material.id, supplier.id, customer.id, bank.id]
@@ -294,7 +300,7 @@ async function main() {
     await page.locator(".page-title").getByText("Bank Accounts",{exact:true}).waitFor();
 
     // Detail navigation retains the selected bank account in the destination Day Book.
-    await detail(page, bankCode);
+    await detail(page, bankName);
     const accountBookFromDetail=page.waitForResponse(response=>{
       const url=new URL(response.url());
       return url.pathname==="/api/day-book" &&
@@ -316,8 +322,8 @@ async function main() {
     await fill(page, { invoiceNumber, invoiceDate: date });
     await page.locator('#purchaseLines [name="lineMaterialId"]')
       .selectOption(String(material.id));
-    assert.match(await page.locator('#purchaseLines [name="lineMaterialId"] option:checked').innerText(),new RegExp(unit.code));
-    assert.match(await page.locator(".purchase-qty-label").innerText(),new RegExp(unit.code));
+    assert.match(await page.locator('#purchaseLines [name="lineMaterialId"] option:checked').innerText(),new RegExp(material.unit));
+    assert.match(await page.locator(".purchase-qty-label").innerText(),new RegExp(material.unit));
     await fill(page, { lineQuantity: 10, lineUnitPrice: 100 });
     await verifyNumberWheel(page, "lineQuantity");
     await verifyNumberWheel(page, "lineUnitPrice");
@@ -434,7 +440,7 @@ async function main() {
     await page.locator("#createButton").click();
     await page.locator("#field_siteId").selectOption(String(site.id));
     await page.locator("#field_materialId").selectOption(String(material.id));
-    await page.locator("#stockAvailable").getByText("Available stock: 10 " + unit.code).waitFor();
+    await page.locator("#stockAvailable").getByText("Available stock: 10 " + material.unit).waitFor();
     await page.locator('#recordForm [name="physicalQuantity"]').fill("8.125");
     await verifyNumberWheel(page, "physicalQuantity");
     await page.locator("#stockAvailable").getByText(/Difference: -1\.875/).waitFor();
@@ -456,7 +462,7 @@ async function main() {
     await page.locator("#createButton").click();
     await page.locator("#field_siteId").selectOption(String(site.id));
     await page.locator("#field_materialId").selectOption(String(material.id));
-    await page.locator("#stockAvailable").getByText("Available stock: 10 " + unit.code).waitFor();
+    await page.locator("#stockAvailable").getByText("Available stock: 10 " + material.unit).waitFor();
     await page.locator('#recordForm [name="quantity"]').fill("2.125");
     await verifyNumberWheel(page, "quantity");
     await page.locator("#stockAvailable").getByText(/Remaining: 7\.875/).waitFor();
@@ -544,9 +550,9 @@ async function main() {
     await detail(page, invoiceNumber);
     await nextAction(page, "allocateSupplierPayment");
     const accountValue = await page.locator('#recordForm [name="moneyAccountId"] option')
-      .filter({ hasText: bankCode }).getAttribute("value");
+      .filter({ hasText: bankName }).getAttribute("value");
     const stagedValue = await page.locator('#recordForm [name="moneyAccountId"] option')
-      .filter({ hasText: `FIN-STAGED-${runId}` }).getAttribute("value");
+      .filter({ hasText: pendingFunding.name }).getAttribute("value");
     await page.locator('#recordForm [name="moneyAccountId"]')
       .selectOption(stagedValue);
 
@@ -638,7 +644,7 @@ async function main() {
     assert.equal(await page.locator("#receiptSourceCustomer").inputValue(),String(customer.id));
     assert.equal(await page.locator("#returnSourceInvoice").inputValue(),String(bill.id));
     const receiptAccount = await page.locator('#recordForm [name="moneyAccountId"] option')
-      .filter({ hasText: bankCode }).getAttribute("value");
+      .filter({ hasText: bankName }).getAttribute("value");
     await page.locator('#recordForm [name="moneyAccountId"]')
       .selectOption(receiptAccount);
     await fill(page, {
@@ -966,16 +972,16 @@ async function main() {
     await page.evaluate(() => { location.hash = "#bankReconciliation"; });
     await page.waitForFunction(() => location.hash === "#bank");
     await page.locator(".page-title").getByText("Bank Accounts").waitFor();
-    await detail(page, bankCode);
+    await detail(page, bankName);
     assert.equal(await page.locator("#reconcileBank").count(),0);
     await page.locator("#detailModal .btn-close").click();
     assert.equal(await page.evaluate(() => typeof window.SR_BANK_RECONCILIATION),"undefined");
     // A hidden bookmark landing on the same page must not discard an open form.
     await page.locator("#createButton").click();
-    await page.locator("#accountCode").fill("UNSAVED-BANK-" + runId);
+    await page.locator("#accountName").fill("UNSAVED-BANK-" + runId);
     await page.evaluate(() => { location.hash = "#bankReconciliation"; });
     await page.waitForFunction(() => location.hash === "#bank");
-    assert.equal(await page.locator("#accountCode").inputValue(),"UNSAVED-BANK-" + runId);
+    assert.equal(await page.locator("#accountName").inputValue(),"UNSAVED-BANK-" + runId);
     assert.equal(await page.locator("#recordDrawer").isVisible(),true);
     page.once("dialog", dialog => dialog.accept());
     await page.locator('#recordDrawer button[data-bs-dismiss="offcanvas"]').first().click();
@@ -998,7 +1004,7 @@ async function main() {
       await reconPage.locator("#appShell").waitFor({ state:"visible" });
       // Reconcile a real bank statement line against the funded supplier correction.
       await navigate(reconPage, "bankReconciliation");
-      await reconPage.locator("#reconBank option").filter({ hasText: bankCode })
+      await reconPage.locator("#reconBank option").filter({ hasText: bankName })
         .waitFor({ state: "attached" });
       await reconPage.locator("#reconBank").selectOption(String(bank.id));
       await reconPage.locator("#reconAdd").click();
@@ -1690,13 +1696,13 @@ async function main() {
     const directDay=await request("/api/day-book",{moneyAccountId:directAccount.id});
     assert.equal(directDay.items.reduce((s,x)=>s+x.debit,0),75);
     assert.equal(directDay.items.reduce((s,x)=>s+x.credit,0),25);
-    const directReport=await request("/api/outstanding-report",{type:"Customer",search:directCustomer.code});
+    const directReport=await request("/api/outstanding-report",{type:"Customer",search:directCustomer.name});
     assert.equal(directReport.items[0].outstanding,-50);
 
     // Revoked session during an open draft must dismiss modal backdrops and explain the loss.
     await open(page, "projects", "Projects");
     await page.locator("#createButton").click();
-    await page.locator('#recordForm [name="code"]').fill("UNSAVED-" + runId);
+    await page.locator('#recordForm [name="name"]').fill("UNSAVED-" + runId);
     assert.equal((await post("/api/auth/logout", {})).status(), 204);
     await page.evaluate(() => window.SR_API.list("projects", { page: 1, pageSize: 20 }).catch(() => {}));
     await page.locator("#loginError").getByText(/Session expired/).waitFor();
