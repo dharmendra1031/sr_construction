@@ -87,6 +87,13 @@ public static class BankBookEntries
             return new BankBookEntry("SupplierPaymentReversal", root.Id, root.ReversalDate, root.Reference, group.Sum(x => x.Amount), 0);
         }));
 
+        var directCash = db.CustomerCashEntries.AsNoTracking().Where(x => x.MoneyAccountId == accountId);
+        if (through.HasValue) directCash = directCash.Where(x => x.EntryDate <= through.Value);
+        entries.AddRange((await directCash.ToListAsync(cancellationToken)).Select(x =>
+            new BankBookEntry("CustomerCash", x.Id, x.EntryDate,
+                string.IsNullOrWhiteSpace(x.Reference) ? $"CC-{x.Id:D6}" : x.Reference,
+                x.Direction == "In" ? x.Amount : 0m, x.Direction == "Out" ? x.Amount : 0m)));
+
         return entries;
     }
 }

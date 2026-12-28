@@ -2918,3 +2918,38 @@ END;
 
 COMMIT;
 GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261228141000_DirectCustomerCashEntries'
+)
+BEGIN
+    CREATE TABLE [CustomerCashEntries] (
+        [Id] int NOT NULL IDENTITY,
+        [CustomerId] int NOT NULL,
+        [MoneyAccountId] int NOT NULL,
+        [Direction] nvarchar(3) NOT NULL,
+        [Amount] decimal(18,2) NOT NULL,
+        [EntryDate] date NOT NULL,
+        [Reference] nvarchar(100) NOT NULL,
+        [Notes] nvarchar(300) NOT NULL,
+        [RequestId] uniqueidentifier NOT NULL,
+        [PostedUtc] datetime2 NOT NULL,
+        [PostedByUserId] int NOT NULL,
+        CONSTRAINT [PK_CustomerCashEntries] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_CustomerCashEntries_Amount] CHECK ([Amount] > 0),
+        CONSTRAINT [CK_CustomerCashEntries_Direction] CHECK ([Direction] IN ('In','Out')),
+        CONSTRAINT [FK_CustomerCashEntries_Customers_CustomerId] FOREIGN KEY ([CustomerId]) REFERENCES [Customers] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_CustomerCashEntries_MoneyAccounts_MoneyAccountId] FOREIGN KEY ([MoneyAccountId]) REFERENCES [MoneyAccounts] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_CustomerCashEntries_AspNetUsers_PostedByUserId] FOREIGN KEY ([PostedByUserId]) REFERENCES [AspNetUsers] ([Id]) ON DELETE NO ACTION
+    );
+    CREATE INDEX [IX_CustomerCashEntries_CustomerId] ON [CustomerCashEntries] ([CustomerId]);
+    CREATE INDEX [IX_CustomerCashEntries_MoneyAccountId] ON [CustomerCashEntries] ([MoneyAccountId]);
+    CREATE INDEX [IX_CustomerCashEntries_PostedByUserId] ON [CustomerCashEntries] ([PostedByUserId]);
+    CREATE UNIQUE INDEX [IX_CustomerCashEntries_RequestId] ON [CustomerCashEntries] ([RequestId]);
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261228141000_DirectCustomerCashEntries', N'10.0.15');
+END;
+COMMIT;
+GO

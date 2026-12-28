@@ -26,8 +26,15 @@ public sealed class OutstandingReportController(ConstructionDbContext db) : Cont
             var bills = await db.RaBillIssues.AsNoTracking().Include(x => x.CreditNotes)
                 .Include(x => x.Receipts).ThenInclude(x => x.Reversal)
                 .AsSplitQuery().ToListAsync(cancellationToken);
-            amount = bills.GroupBy(x => x.CustomerId)
-                .Sum(g => Math.Max(0m, g.Sum(FinancialOutstanding.Receivable)));
+            var balances = bills.GroupBy(x => x.CustomerId)
+                .ToDictionary(g => g.Key, g => g.Sum(FinancialOutstanding.Receivable));
+            var direct = await db.CustomerCashEntries.AsNoTracking().GroupBy(x => x.CustomerId)
+                .Select(g => new { CustomerId = g.Key,
+                    NetDebit = g.Sum(x => x.Direction == "Out" ? x.Amount : -x.Amount) })
+                .ToListAsync(cancellationToken);
+            foreach (var entry in direct)
+                balances[entry.CustomerId] = balances.GetValueOrDefault(entry.CustomerId) + entry.NetDebit;
+            amount = balances.Values.Sum(balance => Math.Max(0m, balance));
         }
         else
         {
@@ -88,6 +95,12 @@ public sealed class OutstandingReportController(ConstructionDbContext db) : Cont
             var grouped = issues.GroupBy(x => x.CustomerId)
                 .ToDictionary(x => x.Key, x => x.ToList());
 
+            var directCash = await db.CustomerCashEntries.AsNoTracking()
+                .Where(x => ids.Contains(x.CustomerId)).GroupBy(x => x.CustomerId)
+                .Select(g => new { CustomerId = g.Key,
+                    CashIn = g.Sum(x => x.Direction == "In" ? x.Amount : 0m),
+                    CashOut = g.Sum(x => x.Direction == "Out" ? x.Amount : 0m),
+                    LastPosted = g.Max(x => x.PostedUtc) }).ToDictionaryAsync(x => x.CustomerId, cancellationToken);
             foreach (var customer in selected)
             {
                 grouped.TryGetValue(customer.Id, out var bills);
@@ -105,11 +118,18 @@ public sealed class OutstandingReportController(ConstructionDbContext db) : Cont
                                 .Select(r => r.Reversal!.PostedUtc)))
                     .Cast<DateTime?>().Max();
 
+                directCash.TryGetValue(customer.Id, out var direct);
+                var cashIn = direct?.CashIn ?? 0m;
+                var cashOut = direct?.CashOut ?? 0m;
+                if (direct is not null && (!lastActivity.HasValue || direct.LastPosted > lastActivity.Value))
+                    lastActivity = direct.LastPosted;
+
                 result.Add(new OutstandingReportResponse(customer.Id,
                     customer.Code, customer.Name, "Customer",
                     openDocuments, lastActivity.HasValue
                         ? DateOnly.FromDateTime(lastActivity.Value) : null,
-                    billed, adjustments, paid, billed - adjustments - paid));
+                    billed, adjustments, paid, billed - adjustments - paid - cashIn + cashOut,
+                    DirectCashIn: cashIn, DirectCashOut: cashOut));
             }
         }
 

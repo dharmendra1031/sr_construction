@@ -202,6 +202,15 @@ internal static class MoneyAccountBalance
         foreach (var payment in payments)
             balances[payment.AccountId] -= payment.Amount;
 
+        var directCash = await db.CustomerCashEntries.AsNoTracking()
+            .Where(x => ids.Contains(x.MoneyAccountId))
+            .GroupBy(x => x.MoneyAccountId)
+            .Select(x => new { AccountId = x.Key,
+                Amount = x.Sum(y => y.Direction == "In" ? y.Amount : -y.Amount) })
+            .ToListAsync(cancellationToken);
+        foreach (var movement in directCash)
+            balances[movement.AccountId] += movement.Amount;
+
         return balances;
     }
 }

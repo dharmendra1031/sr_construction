@@ -581,10 +581,13 @@ async function main() {
     await page.locator("#createButton").click();
     await page.locator("#raProject").selectOption({ label: projectName });
     await fill(page, {
-      billNumber, billDate: date, periodStart: date, periodEnd: date,
+      billNumber, billDate: date,
       workDescription: "Foundation work", workUnit: "Sqm",
       workQuantity: 5, workRate: 300
     });
+    assert.equal(await page.locator("#raPeriodDetails").evaluate(el=>el.open),false);
+    assert.equal(await page.locator("#raPeriodStart").inputValue(),date);
+    assert.equal(await page.locator("#raPeriodEnd").inputValue(),date);
     await verifyNumberWheel(page, "workQuantity");
     await verifyNumberWheel(page, "workRate");
     const raLayout=await page.locator(".ra-grid").evaluate(grid=>({columns:getComputedStyle(grid).gridTemplateColumns.split(" ").length,overflow:grid.scrollWidth>grid.clientWidth+1}));
@@ -1368,7 +1371,7 @@ async function main() {
     await page.locator("#createButton").click();
     await page.locator("#raProject").selectOption(String(project.id));
     await fill(page, {
-      billNumber: uxBillNumber, billDate: date, periodStart: date, periodEnd: date,
+      billNumber: uxBillNumber, billDate: date,
       workDescription: "Measured civil work", workUnit: "Sqm", workQuantity: 1, workRate: 321.75
     });
     assert.equal(await page.locator("#raExpectedCustomer").inputValue(),String(customer.id));
@@ -1660,6 +1663,33 @@ async function main() {
     assert.equal(await pendingRow.locator("[data-receive-record]").count(),0);
     await page.locator("#resetFilters").click();
     assert.equal(await page.locator('[data-transfer-view="Closed"]').getAttribute("aria-pressed"),"true");
+
+    // Without any invoice, Cash In and Cash Out post directly from Customer Ledger.
+    const directCustomer=await createMaster(page,"customers","Customer Management","/api/customers",{
+      code:"CASH-C-"+runId,name:"Direct cash "+runId
+    });
+    const directAccount=await createMaster(page,"cash","Cash Accounts","/api/money-accounts",{
+      code:"CASH-BOOK-"+runId,name:"Direct cash account",openingDate:date,openingBalance:100
+    });
+    await open(page,"customerLedger","Customer Billing Statement");
+    await page.locator('#ledgerParty option[value="'+directCustomer.id+'"]').waitFor({state:"attached"});
+    await page.locator("#ledgerParty").selectOption(String(directCustomer.id));
+    for(const [direction,amount] of [["In",75],["Out",25]]){
+      await page.locator('[data-customer-cash="'+direction+'"]').click();
+      await page.locator("#customerCashAccount").selectOption(String(directAccount.id));
+      await fill(page,{entryDate:date,amount});
+      await submit(page,"/api/customer-ledger");
+    }
+    const directLedger=await request("/api/customer-ledger",{customerId:directCustomer.id});
+    assert.equal(directLedger.total,2);
+    assert.equal(directLedger.items.at(-1).balance,-50);
+    assert.ok(directLedger.items.every(x=>x.raBillId===null));
+    assert.equal((await request("/api/money-accounts/"+directAccount.id)).balance,150);
+    const directDay=await request("/api/day-book",{moneyAccountId:directAccount.id});
+    assert.equal(directDay.items.reduce((s,x)=>s+x.debit,0),75);
+    assert.equal(directDay.items.reduce((s,x)=>s+x.credit,0),25);
+    const directReport=await request("/api/outstanding-report",{type:"Customer",search:directCustomer.code});
+    assert.equal(directReport.items[0].outstanding,-50);
 
     // Revoked session during an open draft must dismiss modal backdrops and explain the loss.
     await open(page, "projects", "Projects");

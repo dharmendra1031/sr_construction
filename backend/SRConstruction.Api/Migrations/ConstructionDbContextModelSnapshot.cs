@@ -537,6 +537,31 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.ToTable("InvoiceTaxLines");
         });
 
+        modelBuilder.Entity("SRConstruction.Api.Entities.CustomerCashEntry", entity =>
+        {
+            entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
+            entity.Property<decimal>("Amount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+            entity.Property<int>("CustomerId").HasColumnType("int");
+            entity.Property<string>("Direction").IsRequired().HasMaxLength(3).HasColumnType("nvarchar(3)");
+            entity.Property<DateOnly>("EntryDate").HasColumnType("date");
+            entity.Property<int>("MoneyAccountId").HasColumnType("int");
+            entity.Property<string>("Notes").IsRequired().HasMaxLength(300).HasColumnType("nvarchar(300)");
+            entity.Property<int>("PostedByUserId").HasColumnType("int");
+            entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
+            entity.Property<string>("Reference").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+            entity.Property<Guid>("RequestId").HasColumnType("uniqueidentifier");
+            entity.HasKey("Id");
+            entity.HasIndex("CustomerId");
+            entity.HasIndex("MoneyAccountId");
+            entity.HasIndex("PostedByUserId");
+            entity.HasIndex("RequestId").IsUnique();
+            entity.ToTable("CustomerCashEntries", table =>
+            {
+                table.HasCheckConstraint("CK_CustomerCashEntries_Amount", "[Amount] > 0");
+                table.HasCheckConstraint("CK_CustomerCashEntries_Direction", "[Direction] IN ('In','Out')");
+            });
+        });
+
         modelBuilder.Entity("SRConstruction.Api.Entities.CustomerReceiptReversal", entity =>
         {
             entity.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int")
@@ -980,6 +1005,18 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .WithMany("Lines").HasForeignKey("InvoiceTaxPostingId")
                 .OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.Navigation("Posting");
+        });
+
+        modelBuilder.Entity("SRConstruction.Api.Entities.CustomerCashEntry", entity =>
+        {
+            entity.HasOne("SRConstruction.Api.Entities.MoneyAccount", "Account").WithMany()
+                .HasForeignKey("MoneyAccountId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.Customer", "Customer").WithMany()
+                .HasForeignKey("CustomerId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.AppUser", null).WithMany()
+                .HasForeignKey("PostedByUserId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Account");
+            entity.Navigation("Customer");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.CustomerReceiptReversal", entity =>

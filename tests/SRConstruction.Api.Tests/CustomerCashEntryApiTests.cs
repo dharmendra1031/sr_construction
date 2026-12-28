@@ -1,0 +1,71 @@
+using System.Net;
+using System.Net.Http.Json;
+using SRConstruction.Api.Contracts;
+using SRConstruction.Api.Entities;
+using Xunit;
+
+namespace SRConstruction.Api.Tests;
+
+public sealed class CustomerCashEntryApiTests : IClassFixture<ConstructionApiFactory>
+{
+    private readonly ConstructionApiFactory _factory;
+    public CustomerCashEntryApiTests(ConstructionApiFactory factory)
+    {
+        _factory = factory;
+        factory.Initialize();
+    }
+
+    [Fact]
+    public async Task DirectCashInAndOutUpdateLedgerAccountDayBookAndNetOutstandingWithoutInvoice()
+    {
+        using var client = _factory.CreateAuthenticatedClient(UserRoles.Accountant);
+        var customerResult = await client.PostAsJsonAsync("/api/customers", new CustomerRequest
+        {
+            Code = "CASH-CLIENT", Name = "Direct cash client"
+        });
+        Assert.Equal(HttpStatusCode.Created, customerResult.StatusCode);
+        var customer = (await customerResult.Content.ReadFromJsonAsync<CustomerResponse>())!;
+        var account = await MoneyAccountApiTests.Create(client,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Cash, 1000));
+        var entry = new CustomerCashEntryRequest
+        {
+            CustomerId = customer.Id, MoneyAccountId = account.Id, Direction = "In",
+            EntryDate = new DateOnly(2026, 11, 14), Amount = 400m, RequestId = Guid.NewGuid()
+        };
+        const string path = "/api/customer-ledger";
+        using var viewer = _factory.CreateAuthenticatedClient(UserRoles.Viewer);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync(path, entry)).StatusCode);
+        var receipt = await client.PostAsJsonAsync(path, entry);
+        Assert.Equal(HttpStatusCode.Created, receipt.StatusCode);
+        var posted = (await receipt.Content.ReadFromJsonAsync<CustomerCashEntryResponse>())!;
+        var replay = await client.PostAsJsonAsync(path, entry);
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal(posted.Id, (await replay.Content.ReadFromJsonAsync<CustomerCashEntryResponse>())!.Id);
+        entry.Amount = 401;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(path, entry)).StatusCode);
+        Assert.Equal(1400m, (await client.GetFromJsonAsync<MoneyAccountResponse>($"/api/money-accounts/{account.Id}"))!.Balance);
+
+        entry.RequestId = Guid.NewGuid(); entry.Direction = "Out"; entry.Amount = 1500;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(path, entry)).StatusCode);
+        entry.Amount = 450;
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(path, entry)).StatusCode);
+        Assert.Equal(950m, (await client.GetFromJsonAsync<MoneyAccountResponse>($"/api/money-accounts/{account.Id}"))!.Balance);
+        var ledger = (await client.GetFromJsonAsync<PagedResult<CustomerLedgerEntryResponse>>($"{path}?customerId={customer.Id}"))!;
+        Assert.Equal(2, ledger.Total);
+        Assert.All(ledger.Items, x => Assert.Null(x.RaBillId));
+        Assert.Equal(400m, ledger.Items.Sum(x => x.CashIn));
+        Assert.Equal(450m, ledger.Items.Sum(x => x.CashOut));
+        Assert.Equal(50m, ledger.Items.Last().Balance);
+        var report = (await client.GetFromJsonAsync<PagedResult<OutstandingReportResponse>>("/api/outstanding-report?type=Customer&search=CASH-CLIENT"))!;
+        var row = Assert.Single(report.Items);
+        Assert.Equal(0, row.OpenDocuments);
+        Assert.Equal(0m, row.Billed);
+        Assert.Equal(400m, row.DirectCashIn);
+        Assert.Equal(450m, row.DirectCashOut);
+        Assert.Equal(50m, row.Outstanding);
+        var day = (await client.GetFromJsonAsync<PagedResult<DayBookEntryResponse>>($"/api/day-book?moneyAccountId={account.Id}"))!;
+        Assert.Equal(2, day.Total);
+        Assert.Equal(400m, day.Items.Sum(x => x.Debit));
+        Assert.Equal(450m, day.Items.Sum(x => x.Credit));
+    }
+}

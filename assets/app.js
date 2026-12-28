@@ -64,7 +64,9 @@ function renderSectionTabs(){
 function head(s,section) {
   const write = canEdit(state.page) && liveScreens.has(state.page) && !!s.action &&
     (state.page!=="materialTransfers" || !state.status);
-  return `<div class="page-head"><div><div class="section-eyebrow">${e(section)}</div><h1 class="page-title">${e(s.title)}</h1><p class="page-subtitle">${e(s.subtitle)}</p></div><div class="page-actions"><!-- <button type="button" class="btn btn-outline-secondary" id="exportButton"><i class="bi bi-download me-2"></i>Export filtered CSV</button> -->${write?`<button type="button" class="btn btn-primary" id="createButton"><i class="bi bi-plus-lg me-2"></i>${e(s.action)}</button>`:""}</div></div>`;
+  const cashActions=state.page==="customerLedger"&&["Admin","Accountant"].includes(state.user?.role) ?
+    ["In","Out"].map(direction=>'<button type="button" class="btn '+(direction==="In"?"btn-primary":"btn-outline-primary")+'" data-customer-cash="'+direction+'" '+(state.ledgerCustomerId?"":"disabled")+'>Cash '+direction+'</button>').join("") : "";
+  return `<div class="page-head"><div><div class="section-eyebrow">${e(section)}</div><h1 class="page-title">${e(s.title)}</h1><p class="page-subtitle">${e(s.subtitle)}</p></div><div class="page-actions"><!-- <button type="button" class="btn btn-outline-secondary" id="exportButton"><i class="bi bi-download me-2"></i>Export filtered CSV</button> -->${write?`<button type="button" class="btn btn-primary" id="createButton"><i class="bi bi-plus-lg me-2"></i>${e(s.action)}</button>`:""}${cashActions}</div></div>`;
 }
 function filtered() {
   return screens[state.page].rows;
@@ -138,7 +140,7 @@ function list() {
   const filters=["materialTransfers","purchase","supplierOutstanding","sales","salesHistory","purchaseHistory","purchaseReturns","salesReturns","outstanding","purchasePayments","customerReceipts"].includes(state.page)
     ? `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="${state.page==="materialTransfers"?"MV- or MT- number, or material":state.page==="purchase"?"Invoice no. or supplier":["sales","salesHistory"].includes(state.page)?"RA bill no. or project or customer":state.page==="purchaseHistory"?"Invoice, supplier or material":state.page==="purchaseReturns"?"Return no., invoice, supplier or material":state.page==="salesReturns"?"Credit or RA bill":state.page==="outstanding"?"Party name or code":state.page==="purchasePayments"?"Supplier, invoice or payment reference":state.page==="customerReceipts"?"Customer, bill or receipt reference":"Supplier name or code"}" value="${e(state.query)}" autocomplete="off"></label><span class="text-secondary small">${state.page==="materialTransfers"?"Project matches either endpoint; transit is not available stock":state.page==="purchase"?"Draft, received and cancelled invoices":state.page==="sales"?"Draft and issued RA bills":state.page==="salesHistory"?"Issued RA bills; credits and receipts adjust outstanding":state.page==="purchaseHistory"?(state.historyMode==="invoice"?"Matching invoices · full invoice values":"Received material lines · returns netted"):state.page==="purchaseReturns"?"Posted vouchers · original location stock and supplier payable reduced":state.page==="salesReturns"?"Credits reduce the bill amount due":state.page==="outstanding"?"Amounts to receive and pay":state.page==="purchasePayments"?"Account pending = Cash/Bank balance not yet updated":state.page==="customerReceipts"?"Recorded customer receipts":"Received invoices less recorded payments"}</span>`
     : report
-    ? `<span class="text-secondary small">${({materialTransfers:"Dispatch and receipt register · transit is not available stock",opening:"Posted opening vouchers · one opening per location and material",valuation:"Current stock after movements; weighted-average cost includes opening stock, purchases and returns",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",customerLedger:"Customer: "+e(state.ledgerCustomerName)+" · bills less credits and collected receipts",supplierLedger:"Supplier: "+e(state.ledgerSupplierName)+" · received purchases, returns and recorded payments",dayBook:"Recorded Cash/Bank movements only",purchasePayments:"Account pending = Cash/Bank balance not yet updated",moneyTransfers:"Transfers between your own accounts",customerReceipts:"Receipts and audited reversals · no bank refund is initiated",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
+    ? `<span class="text-secondary small">${({materialTransfers:"Dispatch and receipt register · transit is not available stock",opening:"Posted opening vouchers · one opening per location and material",valuation:"Current stock after movements; weighted-average cost includes opening stock, purchases and returns",adjustment:"Posted physical stock corrections",siteIssues:"Posted material issues to construction work fronts",purchaseReturns:"Posted supplier returns — stock and payable reduced",customerLedger:"Customer: "+e(state.ledgerCustomerName)+" · bills, credits and direct money movements",supplierLedger:"Supplier: "+e(state.ledgerSupplierName)+" · received purchases, returns and recorded payments",dayBook:"Recorded Cash/Bank movements only",purchasePayments:"Account pending = Cash/Bank balance not yet updated",moneyTransfers:"Transfers between your own accounts",customerReceipts:"Receipts and audited reversals · no bank refund is initiated",supplierOutstanding:"Received invoices less payments"})[state.page]}</span>`
     : `<label class="search-box"><i class="bi bi-search"></i><input type="search" id="tableSearch" aria-label="Search records" placeholder="Search records" value="${e(state.query)}" autocomplete="off"></label><select class="toolbar-select" id="statusFilter" aria-label="Filter by status"><option value="">All status</option><option value="Active" ${state.status==="Active"?"selected":""}>Active</option><option value="${state.page==="projects"?"Completed":"Inactive"}" ${["Inactive","Completed"].includes(state.status)?"selected":""}>${state.page==="projects"?"Completed":"Inactive"}</option>${state.page==="projects"?'<option value="Closed"'+(state.status==="Closed"?' selected':'')+'>Closed</option>':""}</select>`;
   const transactionStatuses={purchase:[["Draft","Awaiting materials"],["Received","Received"],["Cancelled","Cancelled"]],sales:[["Draft","Draft"],["Issued","Issued"]],purchasePayments:[["Unallocated","Account pending"],["Funded","Account updated"],["Reversed","Reversed"]]};
   const transactionStatus=transactionStatuses[state.page]
@@ -218,6 +220,8 @@ function list() {
   if(["valuation","purchaseHistory"].includes(state.page))populateStockFilters(state.page);
   if(state.page==="materialTransfers")populateTransferFilters();
   document.getElementById("exportButton")?.addEventListener("click",exportCsv);
+  content.querySelectorAll("[data-customer-cash]").forEach(button=>
+    button.addEventListener("click",()=>showCustomerCashForm(button.dataset.customerCash)));
   document.getElementById("createButton")?.addEventListener("click",()=>{
     if(state.page==="opening")showOpeningForm();
     else if(state.page==="materialTransfers")showMaterialTransferForm();
@@ -328,6 +332,7 @@ async function populateLedgerParties(page){
     select.disabled=false;
     select.addEventListener("change",()=>{
       state[key]=Number(select.value)||null;
+      if(customer)content.querySelectorAll("[data-customer-cash]").forEach(button=>button.disabled=!state[key]);
       state[nameKey]=select.selectedIndex>0?
         parties.find(p=>p.id===state[key])?.name||select.selectedOptions[0].text:"";
       state.current=1;state.total=0;screens[page].rows=[];state.error="";
@@ -2629,6 +2634,54 @@ async function showCustomerReceiptForm(bill,inlineBody=null) {
   }
 }
 
+async function showCustomerCashForm(direction) {
+  if(state.page!=="customerLedger"||!state.ledgerCustomerId||
+    !["Admin","Accountant"].includes(state.user?.role)||!["In","Out"].includes(direction))return;
+  const customerId=state.ledgerCustomerId,user=state.user;
+  resetFormContext();
+  setSaveLabel("Save Cash "+direction);
+  document.getElementById("recordDrawerGroup").textContent="Customer Ledger";
+  document.getElementById("recordDrawerTitle").textContent="Cash "+direction;
+  document.querySelector(".form-preview-message").textContent="Updates customer and Cash/Bank balances, without allocating an invoice.";
+  const form=document.getElementById("recordForm"),fields=document.getElementById("recordFormFields");
+  const submit=form.querySelector('[type="submit"]');
+  fields.innerHTML='<p class="small text-secondary">Loading accounts…</p>';
+  submit.disabled=true;drawer.show();
+  const version=formRequestVersion;
+  const current=()=>state.page==="customerLedger"&&state.user===user&&state.ledgerCustomerId===customerId&&formRequestVersion===version;
+  try{
+    const [cash,bank]=await Promise.all([loadActiveOptions("cash",{type:"Cash"}),loadActiveOptions("bank",{type:"Bank"})]);
+    if(!current())return;
+    const accounts=[...cash,...bank];
+    fields.innerHTML='<input type="hidden" name="requestId" value="'+e(newTransferRequestId())+'"><input type="hidden" name="customerId" value="'+customerId+'"><input type="hidden" name="direction" value="'+direction+'">'+
+      '<div class="col-12"><strong>'+e(state.ledgerCustomerName)+'</strong></div>'+
+      '<div class="col-12"><label class="form-label" for="customerCashAccount">'+(direction==="In"?"Received into":"Paid from")+'</label><select class="form-select" id="customerCashAccount" name="moneyAccountId" required><option value="">Select Cash/Bank</option>'+accounts.map(account=>'<option value="'+account.id+'">'+e(account.code+" · "+account.name+" ("+account.type+")")+'</option>').join("")+'</select></div>'+
+      '<div class="col-sm-6"><label class="form-label" for="customerCashDate">Date</label><input id="customerCashDate" class="form-control" type="date" name="entryDate" required></div>'+
+      '<div class="col-sm-6"><label class="form-label" for="customerCashAmount">Amount (₹)</label><input id="customerCashAmount" class="form-control" type="number" name="amount" min="0.01" max="1000000000000" step="0.01" required></div>'+
+      '<p class="col-12 small mb-0" id="customerCashPreview" role="status"></p>'+
+      '<div class="col-12"><label class="form-label" for="customerCashReference">Reference</label><input id="customerCashReference" class="form-control" name="reference" maxlength="100"></div>'+
+      '<div class="col-12"><label class="form-label" for="customerCashNotes">Notes</label><textarea id="customerCashNotes" class="form-control" name="notes" maxlength="300" rows="2"></textarea></div>';
+    form.reset();foldOptionalFields(form,["reference","notes"],"Additional details (optional)");
+    const today=new Date();
+    const dateField=form.elements.namedItem("entryDate"),amountField=form.elements.namedItem("amount"),accountField=form.elements.namedItem("moneyAccountId");
+    dateField.value=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
+    const preview=fields.querySelector("#customerCashPreview");
+    const validate=()=>{
+      if(!current()||formSaving)return;
+      const account=accounts.find(x=>x.id===Number(accountField.value));
+      const amount=Number(amountField.value),available=account?Number(account.balance):0;
+      const valid=Boolean(account&&dateField.value>=account.openingDate&&amountField.checkValidity()&&amount>0&&(direction==="In"||amount<=available));
+      submit.disabled=!valid;
+      preview.textContent=!account?"Select Cash/Bank.":dateField.value<account.openingDate?"Date precedes account opening.":
+        direction==="Out"&&amount>available?"Insufficient available cash/bank balance.":
+        valid?"Account after: "+money.format((Math.round(available*100)+(direction==="In"?1:-1)*Math.round(amount*100))/100):"Enter amount.";
+    };
+    for(const field of [accountField,dateField,amountField])field.addEventListener("input",validate);
+    fields.oncustomercashrevalidate=validate;validate();
+    if(!accounts.length)preview.textContent="Create an active Cash/Bank account first.";
+  }catch(error){if(current()){fields.textContent=error.message;submit.disabled=true;}}
+}
+
 async function showSupplierAllocationForm(payment) {
   if(state.page!=="purchasePayments" ||
      !["Admin","Accountant"].includes(state.user?.role) ||
@@ -2673,17 +2726,22 @@ function showRaDraftForm() {
   document.querySelector(".form-preview-message").textContent=
     "Draft only — receivable updates when issued.";
   const fields=document.getElementById("recordFormFields");
-  fields.innerHTML=`<div class="col-12 col-md-6"><label class="form-label" for="raProject">Project</label><select class="form-select" name="projectId" id="raProject" required><option value="">Select project</option>${projects.map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div><div class="col-12 col-md-6"><label class="form-label" for="raBillNo">RA bill reference</label><input class="form-control" id="raBillNo" name="billNumber" maxlength="50" required></div><div class="col-sm-6 col-md-4"><label class="form-label" for="raBillDate">Bill date</label><input class="form-control" id="raBillDate" name="billDate" type="date" required></div><div class="col-sm-6 col-md-4"><label class="form-label" for="raPeriodStart">Period start</label><input class="form-control" id="raPeriodStart" name="periodStart" type="date" required></div><div class="col-sm-6 col-md-4"><label class="form-label" for="raPeriodEnd">Period end</label><input class="form-control" id="raPeriodEnd" name="periodEnd" type="date" required></div><div class="col-12"><label class="form-label" for="raNotes">Measurement notes</label><textarea class="form-control" id="raNotes" name="notes" maxlength="500" rows="2"></textarea></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Work measurements</strong><button type="button" class="btn btn-sm btn-outline-primary" id="addRaLine">Add work line</button></div><div id="raLines"></div><div id="raDraftTotals" class="text-end fw-semibold mt-2" role="status" aria-live="polite">Invoice total: ₹0.00</div></div>`;
+  fields.innerHTML=`<div class="col-12 col-md-6"><label class="form-label" for="raProject">Project</label><select class="form-select" name="projectId" id="raProject" required><option value="">Select project</option>${projects.map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div><div class="col-12 col-md-6"><label class="form-label" for="raBillNo">RA bill reference</label><input class="form-control" id="raBillNo" name="billNumber" maxlength="50" required></div><div class="col-sm-6 col-md-4"><label class="form-label" for="raBillDate">Bill date</label><input class="form-control" id="raBillDate" name="billDate" type="date" required></div><details class="col-12 optional-fields" id="raPeriodDetails"><summary>Billing period (optional)</summary><div class="row g-2 optional-field-grid"><div class="col-sm-6"><label class="form-label" for="raPeriodStart">Period start</label><input class="form-control" id="raPeriodStart" name="periodStart" type="date" required></div><div class="col-sm-6"><label class="form-label" for="raPeriodEnd">Period end</label><input class="form-control" id="raPeriodEnd" name="periodEnd" type="date" required></div></div></details><div class="col-12"><label class="form-label" for="raNotes">Measurement notes</label><textarea class="form-control" id="raNotes" name="notes" maxlength="500" rows="2"></textarea></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Work measurements</strong><button type="button" class="btn btn-sm btn-outline-primary" id="addRaLine">Add work line</button></div><div id="raLines"></div><div id="raDraftTotals" class="text-end fw-semibold mt-2" role="status" aria-live="polite">Invoice total: ₹0.00</div></div>`;
   if(state.user?.role==="Admin")fields.insertAdjacentHTML("beforeend",
     '<div class="col-12"><label class="form-check"><input type="checkbox" class="form-check-input" name="issueNow" id="raIssueNow"><span class="form-check-label">Issue invoice now — I verify the measured work and the project client.</span></label><input type="hidden" name="expectedCustomerId" id="raExpectedCustomer"></div>');
   const form=document.getElementById("recordForm");
   form.reset();
+  fields.append(fields.querySelector("#raPeriodDetails"));
   foldOptionalFields(form,["notes"],"Notes (optional)");
   const today=new Date();
   const date=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),
     String(today.getDate()).padStart(2,"0")].join("-");
   for(const key of ["billDate","periodStart","periodEnd"])
     form.elements.namedItem(key).value=date;
+  const billDate=form.elements.namedItem("billDate"),periodStart=form.elements.namedItem("periodStart"),periodEnd=form.elements.namedItem("periodEnd");
+  let customPeriod=false;
+  for(const field of [periodStart,periodEnd])field.addEventListener("input",()=>{customPeriod=true;});
+  billDate.addEventListener("input",()=>{if(!customPeriod)periodStart.value=periodEnd.value=billDate.value;});
   if(state.project)form.elements.namedItem("projectId").value=state.project;
   const clientInfo=document.createElement("p");clientInfo.className="col-12 form-text mb-1";clientInfo.setAttribute("role","status");
   const projectSelect=form.elements.namedItem("projectId");
@@ -2892,6 +2950,17 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
   try {
     const fields=Object.fromEntries(new FormData(form));
     controls.forEach(control=>{control.disabled=true;});
+    if(page==="customerLedger"){
+      if(Number(fields.customerId)!==state.ledgerCustomerId)throw new Error("Select the same customer again.");
+      await api.save("customerLedger",{
+        customerId:Number(fields.customerId),moneyAccountId:Number(fields.moneyAccountId),
+        direction:fields.direction,amount:Number(fields.amount),entryDate:fields.entryDate,
+        reference:fields.reference||"",notes:fields.notes||"",requestId:fields.requestId
+      });
+      state.current=Math.max(1,Math.ceil((state.total+1)/20));
+      closeRecordDrawer();toast("Customer cash entry posted.");
+      await refreshAfterSave(page);return;
+    }
     if(page==="adjustment"){
       fields.lines=[...form.querySelectorAll(".adjustment-line")].map(row=>({
         materialId:row.querySelector(".adjustment-material").value,physicalQuantity:row.querySelector(".adjustment-qty").value,
@@ -3063,7 +3132,7 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
     showFieldErrors(form,validationErrors);
     errorBox.focus();
   }
-  finally{formSaving=false;controls.forEach(control=>{control.disabled=false;});button.disabled=false;if(page==="adjustment")document.getElementById("recordFormFields").onadjustmentvoucherrevalidate?.();if(page==="opening")document.getElementById("recordFormFields").onopeningvoucherrevalidate?.();if(page==="siteIssues")document.getElementById("recordFormFields").onissuevoucherrevalidate?.();if(state.returnInvoiceId)document.getElementById("recordFormFields").onreturnvoucherrevalidate?.();if(state.collectRaId)document.getElementById("recordFormFields").onreceiptvoucherrevalidate?.();if(state.paymentInvoiceId)document.getElementById("recordFormFields").onpaymentvoucherrevalidate?.();}
+  finally{formSaving=false;controls.forEach(control=>{control.disabled=false;});button.disabled=false;if(page==="adjustment")document.getElementById("recordFormFields").onadjustmentvoucherrevalidate?.();if(page==="opening")document.getElementById("recordFormFields").onopeningvoucherrevalidate?.();if(page==="siteIssues")document.getElementById("recordFormFields").onissuevoucherrevalidate?.();if(state.returnInvoiceId)document.getElementById("recordFormFields").onreturnvoucherrevalidate?.();if(state.collectRaId)document.getElementById("recordFormFields").onreceiptvoucherrevalidate?.();if(state.paymentInvoiceId)document.getElementById("recordFormFields").onpaymentvoucherrevalidate?.();if(page==="customerLedger")document.getElementById("recordFormFields").oncustomercashrevalidate?.();}
 });
 document.getElementById("openMenu").addEventListener("click",()=>{
   document.getElementById("sidebar").classList.add("open");
@@ -3202,6 +3271,7 @@ recordDrawer.addEventListener("hide.bs.offcanvas",event=>{
 recordDrawer.addEventListener("hidden.bs.offcanvas",()=>{
   resetFormContext();
   document.getElementById("recordFormFields").onpaymentvoucherrevalidate=null;
+  document.getElementById("recordFormFields").oncustomercashrevalidate=null;
   document.getElementById("recordFormFields").onreceiptvoucherrevalidate=null;
   document.getElementById("recordFormFields").onadjustmentvoucherrevalidate=null;
   document.getElementById("recordFormFields").onopeningvoucherrevalidate=null;

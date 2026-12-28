@@ -24,6 +24,7 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
             return BadRequest("Invalid day-book filters.");
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var directCashQuery = db.CustomerCashEntries.AsNoTracking().AsQueryable();
         var transfersQuery = db.MoneyTransfers.AsNoTracking().AsQueryable();
         var receiptsQuery = db.CustomerReceipts.AsNoTracking().AsQueryable();
         var reversalsQuery = db.CustomerReceiptReversals.AsNoTracking().AsQueryable();
@@ -34,6 +35,7 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
         if (moneyAccountId.HasValue)
         {
             var accountId = moneyAccountId.Value;
+            directCashQuery = directCashQuery.Where(x => x.MoneyAccountId == accountId);
             transfersQuery = transfersQuery.Where(x =>
                 x.FromAccountId == accountId || x.ToAccountId == accountId);
             receiptsQuery = receiptsQuery.Where(x => x.MoneyAccountId == accountId);
@@ -45,6 +47,7 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
         }
         if (fromDate.HasValue)
         {
+            directCashQuery = directCashQuery.Where(x => x.EntryDate >= fromDate.Value);
             transfersQuery = transfersQuery.Where(x => x.TransferDate >= fromDate.Value);
             receiptsQuery = receiptsQuery.Where(x => x.ReceiptDate >= fromDate.Value);
             reversalsQuery = reversalsQuery.Where(
@@ -56,6 +59,7 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
         }
         if (toDate.HasValue)
         {
+            directCashQuery = directCashQuery.Where(x => x.EntryDate <= toDate.Value);
             transfersQuery = transfersQuery.Where(x => x.TransferDate <= toDate.Value);
             receiptsQuery = receiptsQuery.Where(x => x.ReceiptDate <= toDate.Value);
             reversalsQuery = reversalsQuery.Where(
@@ -89,8 +93,17 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
                 .ThenInclude(x => x.Supplier)
             .ToListAsync(cancellationToken);
 
+        var directCash = await directCashQuery.Include(x => x.Customer).Include(x => x.Account)
+            .ToListAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         var rows = new List<DayBookEntryResponse>();
+        foreach (var entry in directCash)
+            rows.Add(new DayBookEntryResponse(
+                $"CustomerCash-{entry.Id}", entry.MoneyAccountId, entry.Account.Name,
+                entry.Account.Type.ToString(), entry.Direction == "In" ? "Customer Cash In" : "Customer Cash Out",
+                $"CC-{entry.Id:D6}", entry.EntryDate, entry.PostedUtc, entry.Customer.Name,
+                string.IsNullOrWhiteSpace(entry.Reference) ? entry.Notes : entry.Reference + " · " + entry.Notes,
+                entry.Direction == "In" ? entry.Amount : 0m, entry.Direction == "Out" ? entry.Amount : 0m));
         foreach (var transfer in transfers)
         {
             if (!moneyAccountId.HasValue ||

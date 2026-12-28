@@ -143,3 +143,10 @@ test("multi-invoice supplier payment maps a single voucher and sends only alloca
   const payload=contract.createRequest("purchasePayments",{method:"Cash",reference:" PAY-1 ",paymentDate:"2026-11-14",lines});
   assert.equal(payload.lines[1].purchaseInvoiceId,5);assert.equal(payload.lines[1].amount,500);assert.equal(payload.amount,undefined);
 });
+
+test("customer ledger shows direct cash independently of invoice amounts",()=>{
+  const data=contract.mapList("customerLedger",{items:[{id:1,type:"Cash In",date:"2026-12-28",number:"CC-000001",customerName:"Customer",projectName:null,description:"Cash",debit:0,credit:75,balance:-75,cashIn:75,cashOut:0}],total:1,page:1,pageSize:20});
+  assert.equal(data.items[0].cashIn,75);
+  assert.equal(data.items[0].cashOut,null);
+  assert.equal(data.items[0].balance,-75);
+});

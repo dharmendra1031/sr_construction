@@ -324,6 +324,8 @@
       description: item.description,
       debit: item.debit,
       credit: item.credit,
+      cashIn: item.cashIn || null,
+      cashOut: item.cashOut || null,
       balance: item.balance
     }),
     salesHistory: item => ({
@@ -369,11 +371,13 @@
       billed: item.billed,
       adjustments: item.adjustments,
       paid: item.paid,
+      directCashIn: item.type==="Customer" ? (item.directCashIn ?? 0) : null,
+      directCashOut: item.type==="Customer" ? (item.directCashOut ?? 0) : null,
       tds: item.withheldTds ?? 0,
       amount: item.outstanding,
       status: item.outstanding > 0 ? "Outstanding"
         : item.outstanding < 0 ? "Credit"
-        : item.billed > 0 ? "Settled" : "No activity"
+        : item.billed > 0 || item.directCashIn > 0 || item.directCashOut > 0 ? "Settled" : "No activity"
     }),
     supplierOutstanding: item => ({
       id: item.supplierId,
