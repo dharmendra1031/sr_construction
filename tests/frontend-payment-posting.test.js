@@ -150,3 +150,17 @@ test("customer ledger shows direct cash independently of invoice amounts",()=>{
   assert.equal(data.items[0].cashOut,null);
   assert.equal(data.items[0].balance,-75);
 });
+
+test("direct customer cash shows net credit without inventing an invoice; supplier columns remain separate",()=>{
+  const result=contract.mapList("outstanding",{items:[
+    {partyId:7,partyCode:"C7",partyName:"Customer",type:"Customer",openDocuments:0,billed:0,adjustments:0,paid:0,directCashIn:75,directCashOut:25,outstanding:-50},
+    {partyId:8,partyCode:"S8",partyName:"Supplier",type:"Supplier",openDocuments:1,billed:100,adjustments:0,paid:0,outstanding:100}
+  ],total:2,page:1,pageSize:20});
+  assert.equal(result.items[0].invoices,0);
+  assert.equal(result.items[0].directCashIn,75);
+  assert.equal(result.items[0].directCashOut,25);
+  assert.equal(result.items[0].amount,-50);
+  assert.equal(result.items[0].status,"Credit");
+  assert.equal(result.items[1].directCashIn,null);
+  assert.equal(result.items[1].directCashOut,null);
+});
