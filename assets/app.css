@@ -231,8 +231,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 #recordFormFields{--bs-gutter-y:.65rem;--bs-gutter-x:.8rem}
 #recordFormFields .form-label{margin-bottom:4px}
 #recordFormFields .form-text{font-size:12px;margin-top:3px}
-.optional-fields>summary{cursor:pointer;color:var(--ink);font-size:13px;font-weight:600;padding:8px 0;border-top:1px solid var(--line)}
-.optional-field-grid{padding:3px 0 6px}
+.optional-fields>summary{cursor:pointer;color:#34485b;font-size:13px;font-weight:600;padding:9px 11px;border:1px solid var(--line);border-radius:6px;background:var(--canvas)}
+.optional-fields>summary:hover{border-color:#9aafc0}
+.optional-fields>summary:focus-visible{outline:2px solid #2b6184;outline-offset:2px}
+.optional-field-grid{padding:4px 2px 6px}
 .optional-fields[open]>summary{margin-bottom:4px}
 @media(max-width:650px){.drawer-header{padding:14px 14px}.drawer-body{padding:12px 14px}}
 

@@ -142,6 +142,13 @@ async function run() {
     assert.equal(await page.locator("#projectClient").inputValue(),String(customer.id));
     assert.equal(await page.locator("#projectClient").evaluate(el=>el.checkValidity()),true);
     assert.equal(await page.locator('#recordForm [name="location"]').isVisible(),false);
+    assert.match(await page.locator("#recordFormFields details.optional-fields summary").innerText(),/optional/i);
+    await page.locator("#recordFormFields details.optional-fields summary").click();
+    for(const field of ["location","manager","budget","progress"]){
+      assert.match(await page.locator('label[for="field_'+field+'"]').innerText(),/optional/i);
+      assert.equal(await page.locator('#field_'+field).evaluate(el=>el.required),false);
+    }
+    await page.locator("#recordFormFields details.optional-fields summary").click();
     assert.equal(await page.locator('#recordForm [name="location"]').evaluate(el=>el.required),false);
     assert.equal(await page.locator('#recordForm [name="manager"]').isVisible(),false);
     assert.equal(await page.locator('#recordForm [name="budget"]').isVisible(),false);

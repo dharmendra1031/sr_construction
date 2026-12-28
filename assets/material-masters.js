@@ -141,12 +141,12 @@
       }
       const parent = parentLevel ?
         '<label class="form-label" for="catalogParent">Parent ' + parentLevel +
-        '</label><select class="form-select" name="parentId" id="catalogParent" required' +
+        ' *</label><select class="form-select" name="parentId" id="catalogParent" required' +
         (row ? " disabled" : "") + '>' +
         options(parents, "Select " + parentLevel.toLowerCase(), row?.parentId ?? groupFilter, parentLabel) +
         '</select>' : "";
       const extra = currentType === "Unit" ?
-        '<div class="col-sm-6"><label class="form-label" for="catalogSymbol">Symbol</label>' +
+        '<div class="col-sm-6"><label class="form-label" for="catalogSymbol">Symbol *</label>' +
         '<input class="form-control" id="catalogSymbol" name="symbol" maxlength="20" required value="' +
         escape(row?.symbol || "") + '"></div><div class="col-sm-6"><label class="form-label" for="catalogUnitType">Unit type (optional)</label>' +
         '<select class="form-select" id="catalogUnitType" name="unitType">' +
@@ -158,7 +158,7 @@
         '<form id="catalogForm" class="border rounded p-3 mb-3">' +
         '<h2 class="h6 mb-3">' + (row ? "Edit " : "New ") + escape(currentType) + '</h2>' +
         '<div class="row g-2"><div class="col-12">' +
-        '<label class="form-label" for="catalogName">Name</label>' +
+        '<label class="form-label" for="catalogName">Name *</label>' +
         '<input class="form-control" name="name" id="catalogName" maxlength="80" required value="' +
         escape(row?.name || "") + '"></div>' +
         (parent ? '<div class="col-12">' + parent + '</div>' : "") + extra +

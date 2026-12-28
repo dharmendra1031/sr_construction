@@ -1020,11 +1020,15 @@ function foldOptionalFields(form, names, label="Additional details", fields=form
   details.className="col-12 optional-fields";
   details.open=controls.some(field=>field.value.trim()!==""&&!(["progress","rate","min"].includes(field.name)&&Number(field.value)===0));
   const summary=document.createElement("summary");
-  summary.textContent=label;
+  summary.textContent=/\boptional\b/i.test(label)?label:label+" (optional)";
   const group=document.createElement("div");
   group.className="row g-2 optional-field-grid";
   details.append(summary,group);
-  for(const field of controls)group.append(field.parentElement);
+  for(const field of controls){
+    const caption=field.labels?.[0];
+    if(caption&&!caption.contains(field)&&!/\boptional\b/i.test(caption.textContent))caption.append(" (optional)");
+    group.append(field.parentElement);
+  }
   fields.append(details);
 }
 function setSaveLabel(label){
@@ -1047,7 +1051,7 @@ function showForm(s,row=null) {
   const labelsMap={projectId:"Project",min:"Minimum stock",budget:"Contract value (₹)",progress:"Progress (%)",manager:"Project manager"};
   const partyMaster=["customers","suppliers"].includes(key);
   if(partyMaster)Object.assign(labelsMap,{contact:"Contact person (optional)",city:"City (optional)"});
-  if(key==="items")Object.assign(labelsMap,{name:"Material name",rate:"Standard rate (₹ / base unit, optional)",min:"Minimum stock (base unit, optional)"});
+  if(key==="items")Object.assign(labelsMap,{name:"Material name",rate:"Standard rate (₹ / unit)",min:"Minimum stock"});
   if(key==="projects")Object.assign(labelsMap,{location:"Location (optional)"});
   if(key==="sites")Object.assign(labelsMap,{site:"Site / block name",location:"Site address (optional)",supervisor:"Site in-charge (optional)",stage:"Current work stage (optional)"});
   if(key==="warehouses")Object.assign(labelsMap,{location:"Warehouse address (optional)",supervisor:"Store in-charge (optional)"});
@@ -2719,7 +2723,7 @@ function showRaDraftForm() {
   document.querySelector(".form-preview-message").textContent=
     "Draft only — receivable updates when issued.";
   const fields=document.getElementById("recordFormFields");
-  fields.innerHTML=`<div class="col-12 col-md-6"><label class="form-label" for="raProject">Project</label><select class="form-select" name="projectId" id="raProject" required><option value="">Select project</option>${projects.map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div><div class="col-12 col-md-6"><label class="form-label" for="raBillNo">RA bill reference</label><input class="form-control" id="raBillNo" name="billNumber" maxlength="50" required></div><div class="col-sm-6 col-md-4"><label class="form-label" for="raBillDate">Bill date</label><input class="form-control" id="raBillDate" name="billDate" type="date" required></div><details class="col-12 optional-fields" id="raPeriodDetails"><summary>Billing period (optional)</summary><div class="row g-2 optional-field-grid"><div class="col-sm-6"><label class="form-label" for="raPeriodStart">Period start</label><input class="form-control" id="raPeriodStart" name="periodStart" type="date" required></div><div class="col-sm-6"><label class="form-label" for="raPeriodEnd">Period end</label><input class="form-control" id="raPeriodEnd" name="periodEnd" type="date" required></div></div></details><div class="col-12"><label class="form-label" for="raNotes">Measurement notes</label><textarea class="form-control" id="raNotes" name="notes" maxlength="500" rows="2"></textarea></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Work measurements</strong><button type="button" class="btn btn-sm btn-outline-primary" id="addRaLine">Add work line</button></div><div id="raLines"></div><div id="raDraftTotals" class="text-end fw-semibold mt-2" role="status" aria-live="polite">Invoice total: ₹0.00</div></div>`;
+  fields.innerHTML=`<div class="col-12 col-md-6"><label class="form-label" for="raProject">Project</label><select class="form-select" name="projectId" id="raProject" required><option value="">Select project</option>${projects.map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div><div class="col-12 col-md-6"><label class="form-label" for="raBillNo">RA bill reference</label><input class="form-control" id="raBillNo" name="billNumber" maxlength="50" required></div><div class="col-sm-6 col-md-4"><label class="form-label" for="raBillDate">Bill date</label><input class="form-control" id="raBillDate" name="billDate" type="date" required></div><details class="col-12 optional-fields" id="raPeriodDetails"><summary>Billing period (optional)</summary><div class="row g-2 optional-field-grid"><p class="col-12 form-text mb-0">Defaults to bill date. Change only if needed.</p><div class="col-sm-6"><label class="form-label" for="raPeriodStart">Period start</label><input class="form-control" id="raPeriodStart" name="periodStart" type="date" required></div><div class="col-sm-6"><label class="form-label" for="raPeriodEnd">Period end</label><input class="form-control" id="raPeriodEnd" name="periodEnd" type="date" required></div></div></details><div class="col-12"><label class="form-label" for="raNotes">Measurement notes</label><textarea class="form-control" id="raNotes" name="notes" maxlength="500" rows="2"></textarea></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Work measurements</strong><button type="button" class="btn btn-sm btn-outline-primary" id="addRaLine">Add work line</button></div><div id="raLines"></div><div id="raDraftTotals" class="text-end fw-semibold mt-2" role="status" aria-live="polite">Invoice total: ₹0.00</div></div>`;
   if(state.user?.role==="Admin")fields.insertAdjacentHTML("beforeend",
     '<div class="col-12"><label class="form-check"><input type="checkbox" class="form-check-input" name="issueNow" id="raIssueNow"><span class="form-check-label">Issue invoice now — I verify the measured work and the project client.</span></label><input type="hidden" name="expectedCustomerId" id="raExpectedCustomer"></div>');
   const form=document.getElementById("recordForm");
