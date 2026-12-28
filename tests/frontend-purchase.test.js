@@ -40,7 +40,11 @@ test("Save & Receive is an explicit purchase form choice, default remains draft"
   assert.equal(contract.createRequest("purchase",{...fields,receiveNow:"yes"}).receiveNow,true);
   const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
   assert.match(app,/mayReceiveNow=state\.user\?\.role==="Admin"/);
-  assert.match(app,/setSaveLabel\(receiveNow\.checked\?"Save & Receive":"Save Draft"\)/);
+  assert.match(app,/receiveButton\.textContent="Save & Receive"/);
+  assert.match(app,/submit\.after\(receiveButton\)/);
+  assert.match(app,/fields\.receiveNow=event\.submitter\?\.id==="purchaseReceiveButton"&&state\.user\?\.role==="Admin"\?"yes":""/);
+  assert.doesNotMatch(app,/id="purchaseReceiveNow"/);
+  assert.match(app,/clearPurchaseReceiveButton\(\);\s*resetFormContext\(\);/);
 });
 
 test("purchase API mapping never invents an outstanding balance",()=>{
@@ -182,17 +186,15 @@ test("purchase and valuation labels reflect posted receipts and returns",()=>{
 });
 
 
-test("purchase material stock check reuses paginated live balances without posting",()=>{
+test("purchase entry omits advisory stock check and offers all active stock locations",()=>{
   const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
   assert.doesNotThrow(()=>new vm.Script(app));
   const purchase=app.slice(app.indexOf("async function showPurchaseDraftForm("),app.indexOf("function showSupplierPaymentReversalForm"));
   assert.ok(purchase.length>0);
-  assert.match(purchase,/purchase-stock-check/);
-  assert.match(purchase,/fetchEveryFilteredRow\("valuation",\{materialId\},stillCurrent\)/);
-  assert.match(purchase,/balances.filter\(item=>Number\(item.qty\)>0\)/);
-  assert.match(purchase,/formRequestVersion===formVersion&&row.isConnected/);
-  assert.match(purchase,/no stock is reserved/);
-  assert.doesNotMatch(purchase,/api\.save\("valuation"/);
+  assert.doesNotMatch(purchase,/purchase-stock-check|fetchEveryFilteredRow\("valuation"|Check stock/);
+  assert.match(purchase,/loadActiveOptions\("stockLocations"\),/);
+  assert.doesNotMatch(purchase,/loadActiveOptions\("stockLocations"\)\.then|close this form and select All projects/);
+  assert.match(app,/if\(state\.project&&Number\(state\.project\)!==saved\.projectId\)/);
 });
 
 test("warehouse purchase uses warehouse ID and displays destination",()=>{

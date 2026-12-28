@@ -64,7 +64,8 @@ test("customer CRUD and purchase-history filters are connected to live screens",
   assert.doesNotThrow(() => new vm.Script(app));
   assert.match(app, /customers:\["Admin","Accountant"\]/);
   assert.match(app, /customers:\["name","contact","phone","city"\]/);
-  assert.match(app, /"purchaseHistory","purchaseReturns","sales","salesHistory"\]\.includes\(page\)/);
+  assert.match(app, /"purchaseHistory","purchaseReturns","sales","salesHistory"\]\)/);
+  assert.match(app, /projectScopedScreens\.has\(page\)&&state\.project/);
   assert.match(app, /params\.fromDate=state\.historyFrom/);
   assert.match(app, /params\.toDate=state\.historyTo/);
 });

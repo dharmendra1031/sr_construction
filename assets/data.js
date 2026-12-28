@@ -72,11 +72,12 @@
   };
   const groups=[
     {label:"Projects",items:[["overview","Dashboard","bi-grid-1x2"],["projects","Projects","bi-buildings"],["sites","Construction Sites","bi-geo-alt"]]},
-    {label:"Inventory",items:[["items","Material / Item Master","bi-box-seam"],["warehouses","Warehouse Master","bi-house-door"],
-      ["opening","Opening Stock","bi-box-arrow-in-down"],["adjustment","Stock Adjustment","bi-sliders"],["valuation","Location Stock","bi-bar-chart-line"],["siteIssues","Material Issue","bi-box-arrow-right"],["materialTransfers","Material Transfer","bi-arrow-left-right"],["materialGroups","Material Settings","bi-gear"]]},
+    {label:"Inventory",items:[["items","Material / Item Master","bi-box-seam"],
+      ["adjustment","Stock Adjustment","bi-sliders"],["valuation","Location Stock","bi-bar-chart-line"],["siteIssues","Material Issue","bi-box-arrow-right"],["materialTransfers","Material Transfer","bi-arrow-left-right"]]},
     {label:"Purchase",items:[["suppliers","Supplier Management","bi-truck"],["purchase","Purchase Invoices","bi-receipt"],["purchaseReturns","Purchase Returns","bi-arrow-return-left"],["purchasePayments","Purchase Payments","bi-wallet2"]]},
     {label:"Sales & Billing",items:[["customers","Customer Management","bi-people"],["sales","Sales Invoices / RA Bills","bi-file-earmark-text"],["salesReturns","Credit Notes","bi-arrow-counterclockwise"],["customerReceipts","Customer Receipts","bi-cash-coin"]]},
-    {label:"Accounts",items:[["cash","Cash / Bank Accounts","bi-wallet2"],...(bankReconciliationEnabled ? [["bankReconciliation","Bank Reconciliation","bi-check2-square"]] : []),...(taxEnabled ? [["taxRegister","GST / TDS Register","bi-receipt-cutoff"]] : []),["customerLedger","Customer Ledger","bi-journal-bookmark"],["supplierLedger","Supplier Ledger","bi-journal-check"],["dayBook","Day Book","bi-calendar3"],["outstanding","Outstanding Report","bi-clipboard-data"]]}
+    {label:"Accounts",items:[["cash","Cash / Bank Accounts","bi-wallet2"],...(bankReconciliationEnabled ? [["bankReconciliation","Bank Reconciliation","bi-check2-square"]] : []),...(taxEnabled ? [["taxRegister","GST / TDS Register","bi-receipt-cutoff"]] : []),["customerLedger","Customer Ledger","bi-journal-bookmark"],["supplierLedger","Supplier Ledger","bi-journal-check"],["dayBook","Day Book","bi-calendar3"],["outstanding","Outstanding Report","bi-clipboard-data"]]},
+    {label:"Setup",items:[["warehouses","Warehouse Master","bi-house-door"],["opening","Opening Stock","bi-box-arrow-in-down"],["materialGroups","Material Settings","bi-gear"]]}
   ];
   const tabs={
     materialGroups:[["materialGroups","Groups"],["materialSubgroups","Subgroups"],["materialCategories","Categories"],["materialUnits","Units"]],
@@ -85,5 +86,18 @@
     sales:[["sales","Invoices"],["salesHistory","History"]],
     outstanding:[["outstanding","All parties"],["supplierOutstanding","Supplier summary"]]
   };
-  window.SR_DATA={groups,screens,tabs,taxEnabled,bankReconciliationEnabled};
+  // Sidebar shortcuts are role-focused, not a new permission system.
+  // Direct routes and existing API authorization remain unchanged.
+  const dailyMenus={
+    StoreKeeper:["overview","projects","sites","items","adjustment","valuation","siteIssues","materialTransfers","purchase","purchaseReturns","warehouses","opening"],
+    ProjectManager:["overview","projects","sites","items","valuation","siteIssues","materialTransfers","purchase","purchaseReturns","customers","sales","materialGroups","warehouses"],
+    Accountant:["overview","projects","sites","items","valuation","siteIssues","materialTransfers","adjustment","suppliers","purchase","purchaseReturns","purchasePayments","customers","sales","salesReturns","customerReceipts","cash","customerLedger","supplierLedger","dayBook","outstanding","bankReconciliation","taxRegister"],
+    Viewer:groups.filter(group=>group.label!=="Setup").flatMap(group=>group.items.map(([id])=>id))
+  };
+  function navigationGroups(role){
+    const allowed=role==="Admin"?null:new Set(dailyMenus[role]||["overview"]);
+    return groups.map(group=>({label:group.label,items:group.items.filter(([id])=>!allowed||allowed.has(id))}))
+      .filter(group=>group.items.length);
+  }
+  window.SR_DATA={groups,screens,tabs,taxEnabled,bankReconciliationEnabled,navigationGroups};
 })();

@@ -186,3 +186,24 @@ test("Bootstrap UI links credit entry and customer billing statement",()=>{
   assert.match(app,/customerStatement/);
   assert.match(app,/params\.customerId=state\.ledgerCustomerId/);
 });
+
+test("sales credit uses the same inline source selector and validates the issued bill before posting",()=>{
+  const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
+  const picker=app.slice(app.indexOf("async function showReturnSourcePicker("),app.indexOf("function showSalesCreditForm("));
+  const credit=app.slice(app.indexOf("function showSalesCreditForm("),app.indexOf("function wireFinancialAllocations("));
+  assert.match(picker,/credit\?row.status==="Issued"&&row.balance>0/);
+  assert.match(picker,/showSalesCreditForm\(row,body\)/);
+  assert.match(picker,/fields.oncreditrevalidate=null/);
+  assert.match(picker,/state.creditRaId=null/);
+  assert.match(picker,/Discard unsaved changes/);
+  assert.doesNotMatch(app,/returnSourceNext|Continue to credit note/);
+  assert.match(credit,/state.user\?\.role!=="Admin"/);
+  assert.match(credit,/bill.status!=="Issued"/);
+  assert.match(credit,/inlineBody\|\|root/);
+  assert.match(credit,/if\(!inlineBody\)form.reset\(\)/);
+  assert.match(credit,/min="\$\{e\(bill.date\)\}"/);
+  assert.match(credit,/!date.checkValidity\(\)/);
+  assert.match(credit,/!reason.value.trim\(\)/);
+  assert.match(credit,/fields.isConnected/);
+  assert.match(credit,/No money is refunded and no stock is returned/);
+});

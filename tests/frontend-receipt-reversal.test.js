@@ -64,7 +64,7 @@ test("receipt screen can start the existing RA bill receipt flow", () => {
 
 test("purchase return, supplier payment and customer receipt select eligible source inside the same drawer", () => {
   const app = fs.readFileSync(path.join(root, "assets/app.js"), "utf8");
-  const source = app.slice(app.indexOf("async function showInlineReturnReceiptPicker("),app.indexOf("async function showReturnSourcePicker("));
+  const source = app.slice(app.indexOf("async function showReturnSourcePicker("),app.indexOf("function showSalesCreditForm("));
   assert.match(source,/id="receiptSourceCustomer"/);
   assert.match(source,/customerId:Number\(customer.value\)/);
   assert.match(source,/row.customerId===Number\(customer.value\)&&row.status==="Issued"&&row.balance>0/);
@@ -76,5 +76,6 @@ test("purchase return, supplier payment and customer receipt select eligible sou
   assert.match(source,/previous.replaceWith\(body\)/);
   assert.match(source,/Discard unsaved changes/);
   assert.doesNotMatch(source,/returnSourceNext/);
-  assert.match(app,/if\(\["purchaseReturns","purchasePayments","customerReceipts"\].includes\(page\)\)return showInlineReturnReceiptPicker\(page\)/);
+  assert.match(source,/showSalesCreditForm\(row,body\)/);
+  assert.match(source,/credit\?row.status==="Issued"&&row.balance>0/);
 });

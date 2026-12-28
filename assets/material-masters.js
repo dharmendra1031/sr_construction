@@ -235,69 +235,51 @@
 
   async function prepareForm(form, row, canManageCatalog = false) {
     const fields = form.querySelector("#recordFormFields");
-    const originalGroup = fields.querySelector("#field_group");
+    const originalCategory = fields.querySelector("#field_categoryId");
     const submit = form.querySelector('[type="submit"]');
     const [allClasses, allUnits] = await Promise.all([
       readAll("classifications"), readAll("units")
     ]);
-    if (fields.querySelector("#field_group") !== originalGroup ||
-        !originalGroup?.isConnected ||
+    if (fields.querySelector("#field_categoryId") !== originalCategory ||
+        !originalCategory?.isConnected ||
         !["show","showing"].some(cls=>document.getElementById("recordDrawer").classList.contains(cls)) ||
         location.hash !== "#items") return;
-    const byId = id => allClasses.find(item => item.id === Number(id));
-    const activeClass = (level, parent) => allClasses.filter(item => item.isActive &&
-      item.level === level && (parent === null || item.parentId === Number(parent)));
-    const cat = byId(row?.categoryId);
-    const subgroup = byId(cat?.parentId);
-    const group = byId(subgroup?.parentId);
-    const g = form.elements.namedItem("group");
-    const sg = form.elements.namedItem("subgroup");
-    const c = form.elements.namedItem("categoryId");
-    const u = form.elements.namedItem("unitId");
-    const assign = (select, rows, placeholder, selected) => {
-      select.innerHTML = options(rows, placeholder, selected);
-      select.disabled = false;
-    };
-    fields.insertAdjacentHTML("beforeend",
-      '<input type="hidden" name="category"><input type="hidden" name="unit">');
-    const sync = () => {
-      form.elements.namedItem("category").value = byId(c.value)?.name || "";
-      const selectedUnit = allUnits.find(item => item.id === Number(u.value));
-      form.elements.namedItem("unit").value = selectedUnit
-        ? (row?.unitId === selectedUnit.id ? row.unit : /^\d+$/.test(selectedUnit.code) ? selectedUnit.symbol : selectedUnit.code) : "";
-    };
-    const usableSubgroups = parent => activeClass("Subgroup", parent)
-      .filter(item => activeClass("Category", item.id).length > 0);
-    const usableGroups = activeClass("Group", null)
-      .filter(item => usableSubgroups(item.id).length > 0);
-    const updateCategories = selected => {
-      assign(c, activeClass("Category", Number(sg.value) || -1),
-        "Select category", selected);
-      sync();
-    };
-    const updateSubgroups = (selectedSub, selectedCat) => {
-      assign(sg, usableSubgroups(Number(g.value) || -1),
-        "Select subgroup", selectedSub);
-      updateCategories(selectedCat);
-    };
-    assign(g, usableGroups, "Select group", group?.id);
-    updateSubgroups(subgroup?.id, cat?.id);
-    assign(u, allUnits.filter(item => item.isActive), "Select unit", row?.unitId);
-    sync();
-    g.addEventListener("change", () => updateSubgroups(null, null));
-    sg.addEventListener("change", () => updateCategories(null));
-    c.addEventListener("change", sync);
-    u.addEventListener("change", sync);
-    const availableCategories = allClasses.some(category => {
+    const classesById = new Map(allClasses.map(item => [item.id, item]));
+    const byId = id => classesById.get(Number(id));
+    const activeGroups = allClasses.filter(item => item.level === "Group" && item.isActive);
+    const activeSubgroups = allClasses.filter(item => item.level === "Subgroup" && item.isActive &&
+      byId(item.parentId)?.level === "Group" && byId(item.parentId)?.isActive);
+    const availableCategories = allClasses.filter(category => {
       if (!category.isActive || category.level !== "Category") return false;
       const parent = byId(category.parentId);
       const ancestor = byId(parent?.parentId);
       return parent?.isActive && parent.level === "Subgroup" &&
         ancestor?.isActive && ancestor.level === "Group";
     });
-    const missing = !availableCategories || !allUnits.some(item => item.isActive);
-    if (availableCategories && allClasses.some(item => item.level === "Group" && item.isActive && !usableGroups.includes(item)))
-      fields.insertAdjacentHTML("beforeend", '<p class="small text-secondary mb-0">Only groups with an active subgroup and category are available for material selection.</p>');
+    const availableUnits = allUnits.filter(item => item.isActive);
+    const c = form.elements.namedItem("categoryId");
+    const u = form.elements.namedItem("unitId");
+    fields.insertAdjacentHTML("beforeend",
+      '<input type="hidden" name="category"><input type="hidden" name="unit">');
+    const categoryLabel = category => {
+      const subgroup = byId(category.parentId);
+      const group = byId(subgroup.parentId);
+      return group.name + " / " + subgroup.name + " / " + category.code + " · " + category.name;
+    };
+    c.innerHTML = options(availableCategories, "Select category", row?.categoryId, categoryLabel);
+    u.innerHTML = options(availableUnits, "Select unit", row?.unitId);
+    c.disabled = false;
+    u.disabled = false;
+    const sync = () => {
+      form.elements.namedItem("category").value = byId(c.value)?.name || "";
+      const selectedUnit = availableUnits.find(item => item.id === Number(u.value));
+      form.elements.namedItem("unit").value = selectedUnit
+        ? (row?.unitId === selectedUnit.id ? row.unit : /^\d+$/.test(selectedUnit.code) ? selectedUnit.symbol : selectedUnit.code) : "";
+    };
+    sync();
+    c.addEventListener("change", sync);
+    u.addEventListener("change", sync);
+    const missing = !availableCategories.length || !availableUnits.length;
     if (row && (!row.categoryId || !row.unitId))
       fields.insertAdjacentHTML("beforeend",
         '<p class="small text-secondary mb-0">Legacy material: ' +
@@ -308,13 +290,10 @@
         '<p class="small text-secondary mb-0">Base unit cannot be changed after stock has been posted. Unit selection does not convert quantities.</p>');
     if (missing) {
       const missingSteps = [];
-      const groups = activeClass("Group", null);
-      const subgroups = allClasses.filter(item => item.level === "Subgroup" && item.isActive &&
-        groups.some(group => group.id === item.parentId));
-      if (!groups.length) missingSteps.push(["materialGroups", "Group"]);
-      else if (!subgroups.length) missingSteps.push(["materialSubgroups", "Subgroup"]);
-      else if (!availableCategories) missingSteps.push(["materialCategories", "Category"]);
-      if (!allUnits.some(item => item.isActive)) missingSteps.push(["materialUnits", "Unit"]);
+      if (!activeGroups.length) missingSteps.push(["materialGroups", "Group"]);
+      else if (!activeSubgroups.length) missingSteps.push(["materialSubgroups", "Subgroup"]);
+      else if (!availableCategories.length) missingSteps.push(["materialCategories", "Category"]);
+      if (!availableUnits.length) missingSteps.push(["materialUnits", "Unit"]);
       fields.insertAdjacentHTML("beforeend",
         '<div class="col-12 small" id="materialPrerequisites"><p class="text-danger mb-1">Required material masters are missing.</p>' +
         (canManageCatalog ? '<div class="d-flex flex-wrap gap-2">' + missingSteps.map(([page, label]) =>

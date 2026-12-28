@@ -55,6 +55,8 @@ async function run() {
 
     await signIn(page);
     await page.getByRole("heading",{name:"Dashboard",exact:true}).waitFor();
+    assert.equal(await page.locator(".topbar-project").isVisible(),false);
+    assert.equal(await page.locator('#primaryNav a[href="#opening"]').locator("xpath=ancestor::details").locator("summary").innerText(),"Setup");
     await page.locator('[data-dashboard-value="projects"]').getByText(/^\d+$/).waitFor();
     await page.locator('[data-dashboard-value="cash"]').getByText(/₹/).waitFor();
     await page.locator('[data-dashboard-id="projects"]').click();
@@ -65,6 +67,7 @@ async function run() {
     await page.locator("#createButton").click();
     await page.locator("#recordDrawer").waitFor({ state: "visible" });
     await openPage(page, "adjustment", "Stock Adjustment");
+    assert.equal(await page.locator(".topbar-project").isVisible(),true);
     await page.locator("#recordDrawer").waitFor({ state: "hidden" });
     await page.locator(".offcanvas-backdrop").waitFor({ state: "detached" });
     await openPage(page, "projects", "Projects");
@@ -318,6 +321,35 @@ async function run() {
     await page.locator("#recordDrawer").waitFor({state:"hidden"});
     await page.setViewportSize({ width: 1366, height: 900 });
     await page.waitForFunction(() => !document.querySelector("#sidebar").inert);
+
+    // Create a real Storekeeper in the disposable CI database and verify the
+    // rendered shortcuts. Read-only bookmarked routes still respect existing API permissions.
+    const adminSession=await page.request.post(new URL("/api/auth/login",frontUrl).toString(),{data:{email:adminEmail,password:adminPassword}});
+    assert.equal(adminSession.status(),200);
+    const adminToken=(await adminSession.json()).accessToken;
+    const storeEmail="store-nav-"+Date.now()+"@srconstruction.test",storePassword="StrongStoreNavPassword#42";
+    const storeCreated=await page.request.post(new URL("/api/users",frontUrl).toString(),{headers:{Authorization:"Bearer "+adminToken},data:{email:storeEmail,password:storePassword,fullName:"Storekeeper navigation",role:"StoreKeeper"}});
+    assert.equal(storeCreated.status(),201);
+    const storePage=await browser.newPage({viewport:{width:1366,height:900}});
+    try{
+      storePage.on("pageerror",err=>errors.push(err.message));
+      await storePage.goto(frontUrl,{waitUntil:"domcontentloaded"});
+      await storePage.locator("#loginEmail").fill(storeEmail);
+      await storePage.locator("#loginPassword").fill(storePassword);
+      await storePage.locator("#loginButton").click();
+      await storePage.getByRole("heading",{name:"Dashboard",exact:true}).waitFor();
+      for(const id of ["cash","customerLedger","supplierLedger","dayBook","outstanding","purchasePayments"])
+        assert.equal(await storePage.locator('#primaryNav a[href="#'+id+'"]').count(),0);
+      assert.equal(await storePage.locator('#primaryNav a[href="#opening"]').count(),1);
+      assert.equal(await storePage.locator('#primaryNav a[href="#materialTransfers"]').count(),1);
+      await navigate(storePage,"valuation");
+      await storePage.locator(".page-title").getByText("Location Stock",{exact:true}).waitFor();
+      assert.equal(await storePage.locator(".topbar-project").isVisible(),true);
+      await storePage.evaluate(()=>location.hash="#cash");
+      await storePage.locator(".page-title").getByText("Cash Accounts",{exact:true}).waitFor();
+      assert.equal(await storePage.locator(".topbar-project").isVisible(),false);
+      assert.equal(await storePage.locator("#createButton").count(),0);
+    }finally{await storePage.close();}
 
     assert.deepEqual(errors, []);
     process.stdout.write("Browser E2E PASS: login, project/site posting, persistence, mobile navigation.\n");

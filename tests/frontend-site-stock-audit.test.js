@@ -59,7 +59,8 @@ test("draft invoices show line totals and prevent duplicates before posting",()=
   assert.match(app,/class="[^"]*purchase-line-total/);
   assert.match(app,/class="[^"]*ra-line-total/);
   assert.match(app,/id="purchaseDuplicateNote"/);
-  assert.match(app,/note\.hidden=!duplicate;submit\.disabled=duplicate/);
+  assert.match(app,/note\.hidden=!duplicate;setActionsDisabled\(duplicate/);
+  assert.match(app,/if\(receiveButton\)receiveButton\.disabled=disabled/);
   assert.match(app,/id="receiptImpact"/);
   assert.match(app,/Cash\/Bank before:/);
   assert.doesNotThrow(()=>new vm.Script(app));

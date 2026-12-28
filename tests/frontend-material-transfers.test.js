@@ -80,7 +80,7 @@ test("transfer register actions and account tabs use existing routes and roles",
   assert.equal(ids.filter(id=>id==="materialTransfers").length,1);
   const state={current:1,query:"",status:"",historyFrom:"",historyTo:"",site:"",material:"",project:"",transferTo:"",user:{role:"Admin"}};
   const helper=vm.runInNewContext(
-    app.slice(app.indexOf("function listParams("),app.indexOf("async function loadMaster("))+
+    app.match(/^const projectScopedScreens=.*;$/m)[0]+"\n"+app.slice(app.indexOf("function listParams("),app.indexOf("async function loadMaster("))+
     app.slice(app.indexOf("function canEdit("),app.indexOf("function showFieldErrors("))+
     "({listParams,canEdit})",{state}
   );
@@ -92,6 +92,10 @@ test("transfer register actions and account tabs use existing routes and roles",
   state.status="";
   assert.equal(helper.listParams("cash").type,"Cash");
   assert.equal(helper.listParams("bank").type,"Bank");
+  state.project="9";
+  assert.equal(helper.listParams("purchase").projectId,9);
+  assert.equal(Object.hasOwn(helper.listParams("cash"),"projectId"),false);
+  state.project="";
   assert.equal(Object.hasOwn(helper.listParams("moneyTransfers"),"type"),false);
   assert.equal(helper.canEdit("materialTransfers"),true);
   assert.equal(helper.canEdit("cash"),true);

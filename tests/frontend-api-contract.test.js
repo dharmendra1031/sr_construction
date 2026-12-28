@@ -144,3 +144,21 @@ test("blank project contract value is optional, numeric values remain unchanged"
   for(const budget of [undefined,""," "])assert.equal(contract.createRequest("projects",{...fields,budget}).contractValue,null);
   assert.equal(contract.createRequest("projects",{...fields,budget:"1234.50"}).contractValue,1234.5);
 });
+
+
+test("daily navigation is role-focused and setup is separate without deleting routes",()=>{
+  const data=context.window.SR_DATA;
+  const ids=role=>data.navigationGroups(role).flatMap(group=>group.items.map(([id])=>id));
+  assert.equal(ids("Admin").length,24);
+  assert.deepEqual(Array.from(data.groups.find(group=>group.label==="Setup").items.map(([id])=>id)),["warehouses","opening","materialGroups"]);
+  assert.ok(ids("StoreKeeper").includes("opening"));
+  assert.ok(ids("StoreKeeper").includes("materialTransfers"));
+  for(const id of ["cash","customerLedger","supplierLedger","dayBook","outstanding","purchasePayments"])
+    assert.ok(!ids("StoreKeeper").includes(id),id);
+  assert.ok(ids("ProjectManager").includes("materialGroups"));
+  assert.ok(!ids("ProjectManager").includes("cash"));
+  assert.ok(ids("Accountant").includes("purchasePayments"));
+  assert.ok(ids("Accountant").includes("cash"));
+  assert.ok(!ids("Accountant").includes("opening"));
+  assert.ok(data.screens.cash && data.screens.opening);
+});
