@@ -1039,7 +1039,7 @@ function showForm(s,row=null) {
     suppliers:["code","name","contact","phone","city"],
     customers:["code","name","contact","phone","city"]
   }[key];
-  const labelsMap={projectId:"Project",min:"Minimum stock",budget:"Contract value (₹)",progress:"Progress (%)"};
+  const labelsMap={projectId:"Project",min:"Minimum stock",budget:"Contract value (₹, optional)",progress:"Progress (%)"};
   const partyMaster=["customers","suppliers"].includes(key);
   if(partyMaster)Object.assign(labelsMap,{contact:"Contact person (optional)",city:"City (optional)"});
   if(key==="items")Object.assign(labelsMap,{name:"Description (optional)",rate:"Standard rate (₹ / base unit)",min:"Minimum stock (base unit)"});
@@ -1057,14 +1057,14 @@ function showForm(s,row=null) {
     }
     const column=s.columns.find(c=>c.key===name);
     const numeric=["budget","progress","rate","min"].includes(name);
-    const required=!["contact","city"].includes(name) && !(key==="items" && name==="name") && !(key==="warehouses" && name==="supervisor");
+    const required=!["contact","city","budget"].includes(name) && !(key==="items" && name==="name") && !(key==="warehouses" && name==="supervisor");
     const max=name==="code"?30:name==="location"?200:["contact","manager","supervisor","stage"].includes(name)?120:name==="city"?100:150;
     return `<div class="${numeric||key==="projects"||(key==="sites"&&name!=="location")||partyMaster||key==="items"||(key==="warehouses"&&name!=="location")?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${(["projects","sites","items","warehouses"].includes(key)||partyMaster)&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"${key==="sites"&&name==="stage"?' placeholder="e.g. Foundation, Structure, Finishing"':""}>${key==="sites"&&name==="code"?'<div class="form-text">Unique within the selected project.</div>':""}</div>`;
   }).join("");
   const form=document.getElementById("recordForm");form.reset();
   if(row)fields.forEach(name=>{
     const element=form.elements.namedItem(name);
-    if(element)element.value=row[name]??"";
+    if(element)element.value=name==="budget" && row[name]===0 ? "" : (row[name]??"");
   });
   else if(key==="items")form.elements.namedItem("min").value="0";
   else if(key==="projects")form.elements.namedItem("progress").value="0";

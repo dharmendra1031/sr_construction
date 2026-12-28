@@ -427,7 +427,7 @@
       customerId: Number(fields.customerId),
       location: fields.location,
       managerName: fields.manager,
-      contractValue: Number(fields.budget),
+      contractValue: fields.budget == null || String(fields.budget).trim() === "" ? null : Number(fields.budget),
       progressPercentage: Number(fields.progress)
     }),
     warehouses: fields => ({

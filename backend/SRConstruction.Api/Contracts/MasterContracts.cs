@@ -20,7 +20,7 @@ public sealed class ProjectRequest
     public string ManagerName { get; set; } = "";
 
     [Range(typeof(decimal), "0", "9999999999999999")]
-    public decimal ContractValue { get; set; }
+    public decimal? ContractValue { get; set; }
 
     [Range(typeof(decimal), "0", "100")]
     public decimal ProgressPercentage { get; set; }

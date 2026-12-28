@@ -256,7 +256,7 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
         project.Customer = customer;
         project.Location = request.Location.Trim();
         project.ManagerName = request.ManagerName.Trim();
-        project.ContractValue = request.ContractValue;
+        project.ContractValue = request.ContractValue ?? 0m;
         project.ProgressPercentage = request.ProgressPercentage;
     }
 

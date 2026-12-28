@@ -138,3 +138,9 @@ test("screen registry contains no fabricated company records",()=>{
   assert.equal(context.window.SR_DATA.projects,undefined);
   assert.equal(context.window.SR_DATA.purchaseInvoices,undefined);
 });
+
+test("blank project contract value is optional, numeric values remain unchanged",()=>{
+  const fields={code:"PRJ",name:"Site",customerId:"1",location:"Kanpur",manager:"Manager",progress:"0"};
+  for(const budget of [undefined,""," "])assert.equal(contract.createRequest("projects",{...fields,budget}).contractValue,null);
+  assert.equal(contract.createRequest("projects",{...fields,budget:"1234.50"}).contractValue,1234.5);
+});

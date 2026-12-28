@@ -142,7 +142,8 @@ async function run() {
     await page.locator("#projectClientSearch").fill("");
     await page.locator('#recordForm [name="location"]').fill("Kanpur");
     await page.locator('#recordForm [name="manager"]').fill("Site Manager");
-    await page.locator('#recordForm [name="budget"]').fill("100000");
+    assert.equal(await page.locator('#recordForm [name="budget"]').evaluate(el=>el.required),false);
+    assert.equal(await page.locator('#recordForm [name="budget"]').inputValue(),"");
     await page.locator('#recordForm [name="progress"]').fill("0");
     await page.locator('#recordForm button[type="submit"]').click();
     await page.locator("#results tbody tr").filter({ hasText: code }).waitFor();

@@ -34,6 +34,26 @@ public sealed class MastersApiTests : IClassFixture<ConstructionApiFactory>
     }
 
     [Fact]
+    public async Task ProjectContractValueMayBeBlankWithoutBlockingSiteCreation()
+    {
+        var request = await NewProject();
+        request.ContractValue = null;
+        var created = await _client.PostAsJsonAsync("/api/projects", request);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var project = (await created.Content.ReadFromJsonAsync<ProjectResponse>())!;
+        Assert.Equal(0m, project.ContractValue);
+        Assert.Equal(HttpStatusCode.Created,
+            (await _client.PostAsJsonAsync("/api/sites", NewSite(project.Id))).StatusCode);
+        request.ContractValue = 1234.50m;
+        var updated = await _client.PutAsJsonAsync($"/api/projects/{project.Id}", request);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.Equal(1234.50m, (await updated.Content.ReadFromJsonAsync<ProjectResponse>())!.ContractValue);
+        request.ContractValue = -1;
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await _client.PutAsJsonAsync($"/api/projects/{project.Id}", request)).StatusCode);
+    }
+
+    [Fact]
     public async Task CreateProject_DuplicateCode_ReturnsConflict()
     {
         var request = await NewProject();
