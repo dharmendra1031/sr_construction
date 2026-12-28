@@ -317,7 +317,7 @@
         '<label class="col-md-4">Supply tax mode<select name="taxMode" class="form-select" required>' +
         '<option value="">Verify mode</option><option value="IntraState">Intra-state CGST + SGST</option>' +
         '<option value="InterState">Inter-state IGST</option><option value="Exempt">Exempt / zero tax</option></select></label>' +
-        '<label class="col-md-6">Seller GSTIN<input name="sellerGstin" maxlength="15" class="form-control"></label>' +
+        '<label class="col-md-6">Seller GSTIN (required unless exempt)<input name="sellerGstin" maxlength="15" class="form-control"></label>' +
         '<label class="col-md-6">Buyer GSTIN (if registered)<input name="buyerGstin" maxlength="15" class="form-control"></label>' +
         '<label class="col-md-4">Estimated TDS rate (%)<input type="number" min="0" max="30" step="0.001" name="tdsRate" value="0" class="form-control" required></label>' +
         '<label class="col-md-8">Applicable TDS provision (if rate &gt; 0)<input name="tdsSection" ' +

@@ -302,7 +302,7 @@
         '<label class="col-md-3">Direction<select class="form-select" name="direction"><option value="In">Money in</option><option value="Out">Money out</option></select></label>' +
         '<label class="col-md-3">Amount<input class="form-control" name="amount" type="number" min="0.01" step="0.01" required></label>' +
         '<label class="col-md-3">Bank reference<input class="form-control" name="reference" maxlength="100" required></label>' +
-        '<label class="col-12">Narration<textarea class="form-control" name="description" maxlength="300" rows="2"></textarea></label>' +
+        '<label class="col-12">Narration (optional)<textarea class="form-control" name="description" maxlength="300" rows="2"></textarea></label>' +
         '</div><div class="d-flex gap-2 mt-3"><button class="btn btn-primary" type="submit">Save statement line</button>' +
         '<button class="btn btn-outline-secondary" type="button" data-cancel>Cancel</button></div></form>' +
         '<form class="recon-form border rounded p-3 mb-3" id="reconMatchForm" hidden>' +

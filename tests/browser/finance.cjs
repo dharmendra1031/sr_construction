@@ -153,6 +153,7 @@ async function main() {
     await page.locator("#createButton").click();
     await choose(page, "projectId", projectName);
     assert.equal(await page.locator("#field_location").isVisible(),false);
+    for(const field of ["location","supervisor","stage"])assert.match(await page.locator('label[for="field_'+field+'"]').textContent(),/optional/i);
     await page.locator("#recordFormFields details.optional-fields summary").click();
     await fill(page, {
       code: `FIN-S-${runId}`, site: `Finance Site ${runId}`,
@@ -179,6 +180,7 @@ async function main() {
       if (type === "Unit") {
         await page.locator("#catalogSymbol").fill("bag");
         assert.equal(await page.locator("#catalogUnitType").evaluate(el=>el.required),false);
+        assert.match(await page.locator('label[for="catalogUnitType"]').textContent(),/optional/i);
       }
       const endpoint = "/api/material-catalog/" +
         (type === "Unit" ? "units" : "classifications");
@@ -227,6 +229,7 @@ async function main() {
     await page.locator("#field_categoryId").selectOption(String(category.id));
     await page.locator("#field_unitId").selectOption(String(unit.id));
     assert.equal(await page.locator("#field_rate").isVisible(),false);
+    for(const field of ["rate","min"])assert.match(await page.locator('label[for="field_'+field+'"]').textContent(),/optional/i);
     await page.locator("#recordFormFields details.optional-fields summary").click();
     await fill(page, {
       code: `FIN-M-${runId}`, name: materialName, rate: 100, min: 0
@@ -364,6 +367,7 @@ async function main() {
     assert.equal(await page.locator("#purchaseNumber").inputValue(),invoiceNumber);
     assert.equal(await page.locator('#purchaseLines [name="lineQuantity"]').inputValue(),"10");
     assert.equal(await page.locator("#purchaseNotes").isVisible(),false,"Blank notes should not crowd the invoice");
+    assert.match(await page.locator('label[for="purchaseNotes"]').textContent(),/optional/i);
     await page.locator("#recordFormFields details.optional-fields summary").click();
     await page.locator("#purchaseNotes").fill("Verified edited draft");
     const editing=page.waitForResponse(response=>response.request().method()==="PUT"&&new URL(response.url()).pathname===`/api/purchase-invoices/${invoice.id}`);
