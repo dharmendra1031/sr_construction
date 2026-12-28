@@ -358,7 +358,9 @@ async function main() {
     assert.equal(await page.locator('#recordForm button[type="submit"]').first().innerText(),"Save Draft");
     assert.equal(await page.locator("#purchaseReceiveButton").innerText(),"Save & Receive");
     assert.equal(await page.locator(".purchase-stock-check").count(),0);
-    // Enter on the final visible field chooses the default Draft, never Receipt.
+    // Closed optional notes must not swallow Enter on the final visible field.
+    assert.equal(await page.locator("#recordFormFields details.optional-fields").getAttribute("open"),null);
+    assert.equal(await page.locator("#recordForm").evaluate(form=>form.checkValidity()),true);
     const draftPost=page.waitForResponse(response=>response.request().method()==="POST"&&
       new URL(response.url()).pathname==="/api/purchase-invoices");
     await page.locator('#purchaseLines [name="lineUnitPrice"]').press("Enter");

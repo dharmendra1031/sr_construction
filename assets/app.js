@@ -3072,8 +3072,8 @@ document.addEventListener("keydown",event=>{
   const fields=[...form.elements].filter(control=>
     control.matches("input, select, textarea") &&
     !control.matches(':disabled, [readonly], [type="hidden"], [type="button"], [type="reset"], [type="submit"], [type="image"]') &&
-    control.tabIndex>=0 && control.getClientRects().length>0 &&
-    getComputedStyle(control).visibility==="visible");
+    control.tabIndex>=0 && !control.closest("details:not([open]), [hidden]") &&
+    control.getClientRects().length>0 && getComputedStyle(control).visibility==="visible");
   const index=fields.indexOf(field);
   if(index<0)return;
   // Up moves backwards without requiring a valid current field. Preserve native
