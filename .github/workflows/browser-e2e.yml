@@ -65,15 +65,16 @@ jobs:
           source_pid=$!
           trap 'kill "$source_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 45); do
-            if curl -fsS http://127.0.0.1:5056/api/health >/dev/null; then break; fi
+            if curl -fsS http://localhost:5056/api/health >/dev/null; then break; fi
             sleep 1
           done
-          curl -fsS http://127.0.0.1:5056/ | grep -q 'SR Construction'
-          curl -fsS http://127.0.0.1:5056/index.html >/dev/null
-          curl -fsS http://127.0.0.1:5056/assets/api-client.js >/dev/null
-          curl -fsS http://127.0.0.1:5056/user-manual.txt >/dev/null
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5056/appsettings.json)" = 404
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5056/backend/SRConstruction.Api/Program.cs)" = 404
+          curl -fsS http://localhost:5056/ -o /tmp/sr-source-index.html
+          grep -q 'SR Construction' /tmp/sr-source-index.html
+          curl -fsS http://localhost:5056/index.html >/dev/null
+          curl -fsS http://localhost:5056/assets/api-client.js >/dev/null
+          curl -fsS http://localhost:5056/user-manual.txt >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5056/appsettings.json)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5056/backend/SRConstruction.Api/Program.cs)" = 404
           echo 'SOURCE STARTUP PASS: UI/API, assets, manual, private source/config blocked.'
       - name: Publish API for runtime verification
         run: |
