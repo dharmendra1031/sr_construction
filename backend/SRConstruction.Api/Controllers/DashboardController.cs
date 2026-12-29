@@ -78,8 +78,8 @@ public sealed class DashboardController(ConstructionDbContext db, TimeProvider c
             await Read(db.CustomerCashEntries.AsNoTracking().Where(x => x.Direction == direction).Select(x => new Flow
             {
                 Voucher = x.Id, Reference = x.Reference == "" ? "CC-" + x.Id : x.Reference, Date = x.EntryDate, Posted = x.PostedUtc,
-                Amount = x.Amount, ProjectId = null
-            }), "Customer cash " + direction.ToLowerInvariant(), direction == "In", 0);
+                Amount = x.Amount, ProjectId = x.ProjectId
+            }), "Customer cash " + direction.ToLowerInvariant(), direction == "In", 1);
 
         var material = await db.StockMovements.AsNoTracking()
             .Where(x => x.Kind == StockMovementKind.SiteIssue && x.SiteId != null && x.PostedUtc >= startUtc && x.PostedUtc < endUtc)

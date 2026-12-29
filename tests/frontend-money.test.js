@@ -264,6 +264,7 @@ test("approved P0 fixes keep precision and return creation in existing screens",
   assert.match(app, /Still due/);
   assert.equal(SR_DATA.screens.purchaseReturns.action, "Return material");
   assert.equal(SR_DATA.screens.salesReturns.action, "New credit note");
-  assert.equal(SR_DATA.screens.sales.title, "Sales Invoices / RA Bills");
+  assert.equal(SR_DATA.screens.sales.title, "Previous Billing");
+  assert.equal(SR_DATA.screens.sales.action, null);
   assert.match(css, /cursor:default;user-select:text/);
 });

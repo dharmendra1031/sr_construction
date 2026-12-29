@@ -11,6 +11,7 @@ public sealed record CustomerLedgerEntryResponse(
 public sealed class CustomerCashEntryRequest
 {
     [Range(1, int.MaxValue)] public int CustomerId { get; set; }
+    [Range(1, int.MaxValue)] public int? ProjectId { get; set; }
     [Range(1, int.MaxValue)] public int MoneyAccountId { get; set; }
     [Required, RegularExpression("In|Out")] public string Direction { get; set; } = "";
     [Range(typeof(decimal), "0.01", "1000000000000")] public decimal Amount { get; set; }
@@ -21,4 +22,4 @@ public sealed class CustomerCashEntryRequest
 }
 
 public sealed record CustomerCashEntryResponse(int Id, int CustomerId, int MoneyAccountId,
-    string Direction, decimal Amount, DateOnly EntryDate, string Reference, string Notes);
+    string Direction, decimal Amount, DateOnly EntryDate, string Reference, string Notes, int? ProjectId = null);

@@ -82,4 +82,44 @@ public sealed class CustomerCashEntryApiTests : IClassFixture<ConstructionApiFac
         Assert.Equal(HttpStatusCode.Forbidden,(await viewer.GetAsync("/api/dashboard/activity")).StatusCode);
 
     }
+
+    [Fact]
+    public async Task ProjectCashUpdatesProjectAndCustomerOnceAndRejectsOtherCustomer()
+    {
+        using var isolated = new ConstructionApiFactory();
+        using var client = isolated.CreateAuthenticatedClient();
+        var customerId = await ProjectClientTestData.CreateAsync(client, "Cash project client");
+        var otherCustomer = await ProjectClientTestData.CreateAsync(client, "Other client");
+        var projectRequest = new ProjectRequest { Name = "Direct cash project", CustomerId = customerId };
+        var projectResult = await client.PostAsJsonAsync("/api/projects", projectRequest);
+        Assert.Equal(HttpStatusCode.Created, projectResult.StatusCode);
+        var project = (await projectResult.Content.ReadFromJsonAsync<ProjectResponse>())!;
+        var account = await MoneyAccountApiTests.Create(client,
+            MoneyAccountApiTests.NewAccount(MoneyAccountType.Cash, 1000));
+        var entry = new CustomerCashEntryRequest
+        {
+            CustomerId = otherCustomer, ProjectId = project.Id, MoneyAccountId = account.Id,
+            Direction = "In", Amount = 400m, EntryDate = new DateOnly(2026, 11, 14), RequestId = Guid.NewGuid()
+        };
+        const string path = "/api/customer-ledger";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(path, entry)).StatusCode);
+        entry.CustomerId = customerId;
+        var saved = await client.PostAsJsonAsync(path, entry);
+        Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
+        Assert.Equal(project.Id, (await saved.Content.ReadFromJsonAsync<CustomerCashEntryResponse>())!.ProjectId);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(path, entry)).StatusCode);
+        entry.ProjectId = null;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(path, entry)).StatusCode);
+        entry.ProjectId = project.Id; entry.Direction = "Out"; entry.Amount = 50m; entry.RequestId = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(path, entry)).StatusCode);
+        var ledger = (await client.GetFromJsonAsync<PagedResult<CustomerLedgerEntryResponse>>($"{path}?customerId={customerId}"))!;
+        Assert.Equal(2, ledger.Total);
+        Assert.All(ledger.Items, x => { Assert.Equal(project.Id, x.ProjectId); Assert.Null(x.RaBillId); });
+        Assert.Equal(-350m, ledger.Items.Last().Balance);
+        Assert.Equal(1350m, (await client.GetFromJsonAsync<MoneyAccountResponse>($"/api/money-accounts/{account.Id}"))!.Balance);
+        var dashboard = (await client.GetFromJsonAsync<DashboardActivityResponse>("/api/dashboard/activity"))!;
+        Assert.Equal(350m, Assert.Single(dashboard.Projects).NetReceipts);
+        projectRequest.CustomerId = otherCustomer;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync($"/api/projects/{project.Id}", projectRequest)).StatusCode);
+    }
 }

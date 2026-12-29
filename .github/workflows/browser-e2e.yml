@@ -74,6 +74,12 @@ jobs:
           curl -fsS http://localhost:5056/user-manual.txt >/dev/null
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5056/appsettings.json)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5056/backend/SRConstruction.Api/Program.cs)" = 404
+          login=$(python3 -c 'import os,json; print(json.dumps({"email":os.environ["SR_ADMIN_EMAIL"],"password":os.environ["SR_ADMIN_PASSWORD"]}))')
+          token=$(curl -fsS -H 'Content-Type: application/json' -d "$login" http://localhost:5056/api/auth/login | python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])')
+          test "$(curl -s -o /tmp/sr-retired-bill.txt -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"projectId":1,"billNumber":"RETIRED","billDate":"2026-11-14","periodStart":"2026-11-14","periodEnd":"2026-11-14","lines":[{"unit":"PCS","quantity":1,"rate":10}]}' http://localhost:5056/api/ra-bills)" = 410
+          test "$(curl -s -o /tmp/sr-unfunded-pay.txt -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"purchaseInvoiceId":1,"amount":10,"paymentDate":"2026-11-14","method":"Cash","reference":"MISSING-ACCOUNT"}' http://localhost:5056/api/purchase-payments)" = 400
+          grep -q 'Cash/Bank account' /tmp/sr-unfunded-pay.txt
+          echo 'SOURCE BUSINESS GUARDS PASS: RA creation retired, supplier payment requires account.'
           echo 'SOURCE STARTUP PASS: UI/API, assets, manual, private source/config blocked.'
       - name: Publish API for runtime verification
         run: |
@@ -85,7 +91,7 @@ jobs:
           test -f "$RUNNER_TEMP/sr-api-publish/wwwroot/assets/api-client.js"
       - name: Start published API and same-origin frontend
         run: |
-          (cd "$RUNNER_TEMP/sr-api-publish" && dotnet SRConstruction.Api.dll --urls http://127.0.0.1:5055 > /tmp/sr-browser-api.log 2>&1) &
+          (cd "$RUNNER_TEMP/sr-api-publish" && ASPNETCORE_ENVIRONMENT=Testing dotnet SRConstruction.Api.dll --urls http://127.0.0.1:5055 > /tmp/sr-browser-api.log 2>&1) &
           for attempt in $(seq 1 60); do
             if curl -fsS http://localhost:5055/api/health > /dev/null &&
                curl -fsS http://localhost:5055/ > /dev/null &&

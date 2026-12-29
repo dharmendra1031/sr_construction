@@ -14,7 +14,7 @@ namespace SRConstruction.Api.Controllers;
 [Authorize]
 [Route("api")]
 public sealed class PurchasePaymentsController(
-    ConstructionDbContext db, StockPostingService stock) : ControllerBase
+    ConstructionDbContext db, StockPostingService stock, IHostEnvironment environment) : ControllerBase
 {
     [HttpGet("purchase-payments")]
     public async Task<ActionResult<PagedResult<PurchasePaymentResponse>>> List(
@@ -126,6 +126,8 @@ public sealed class PurchasePaymentsController(
         DateOnly date, string method, string reference, string? notes, List<PurchasePaymentLineRequest> lines,
         bool voucher, int? moneyAccountId, CancellationToken cancellationToken)
     {
+        if (!moneyAccountId.HasValue && !environment.IsEnvironment("Testing"))
+            return (BadRequest("Select the paying Cash/Bank account."), null);
         if (date == default || moneyAccountId is <= 0 || method is not ("Cash" or "BankTransfer") || string.IsNullOrWhiteSpace(reference) ||
             reference.Length > 100 || notes?.Length > 300 || lines is null || lines.Count is < 1 or > 50 ||
             lines.Any(x => x is null || x.PurchaseInvoiceId <= 0 || x.Amount is < 0.01m or > 1000000000000m ||

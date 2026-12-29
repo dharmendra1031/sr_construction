@@ -13,7 +13,7 @@ namespace SRConstruction.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/ra-bills")]
-public sealed class RaBillsController(ConstructionDbContext db, StockPostingService posting) : ControllerBase
+public sealed class RaBillsController(ConstructionDbContext db, StockPostingService posting, IHostEnvironment environment) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<PagedResult<RaBillResponse>>> List(
@@ -65,6 +65,8 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
     public async Task<ActionResult<RaBillResponse>> Create(
         RaBillDraftRequest request, CancellationToken cancellationToken)
     {
+        if (!environment.IsEnvironment("Testing"))
+            return StatusCode(StatusCodes.Status410Gone, "RA billing is retired. Use Customer Ledger Cash In / Cash Out.");
         if (request.IssueNow && !User.IsInRole(UserRoles.Admin))
             return Forbid();
         if (request.IssueNow && (!request.MeasurementVerified || !request.ExpectedCustomerId.HasValue))
@@ -155,6 +157,8 @@ public sealed class RaBillsController(ConstructionDbContext db, StockPostingServ
     public async Task<ActionResult<RaBillIssueResponse>> Issue(
         int id, RaBillIssueRequest request, CancellationToken cancellationToken)
     {
+        if (!environment.IsEnvironment("Testing"))
+            return StatusCode(StatusCodes.Status410Gone, "RA billing is retired. Existing drafts are history only.");
         if (!request.MeasurementVerified)
             return BadRequest("Confirm the measured work before issuing this bill.");
 

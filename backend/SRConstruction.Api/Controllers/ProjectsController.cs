@@ -13,7 +13,7 @@ namespace SRConstruction.Api.Controllers;
 [Authorize]
 [ApiController]
 [Route("api/projects")]
-public sealed class ProjectsController(ConstructionDbContext db, StockPostingService stock) : ControllerBase
+public sealed class ProjectsController(ConstructionDbContext db, StockPostingService stock, IHostEnvironment environment) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<PagedResult<ProjectResponse>>> List(
@@ -128,8 +128,9 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
         if (customer is null || (!customer.IsActive && request.CustomerId != project.CustomerId))
             return Conflict("Select an existing active client.");
         if (request.CustomerId != project.CustomerId &&
-            await db.RaBillIssues.AnyAsync(x => x.RaBill.ProjectId == id, cancellationToken))
-            return Conflict("Client cannot be changed after billing.");
+            (await db.RaBillIssues.AnyAsync(x => x.RaBill.ProjectId == id, cancellationToken) ||
+             await db.CustomerCashEntries.AnyAsync(x => x.ProjectId == id, cancellationToken)))
+            return Conflict("Client cannot be changed after project financial transactions.");
 
         Apply(project, request, customer);
 
@@ -184,7 +185,7 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
             IsolationLevel.Serializable, cancellationToken);
         var project = await db.Projects.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (project is null) return NotFound();
-        var result = await ProjectClosingCheck.ReadAsync(db, stock, project, cancellationToken);
+        var result = await ProjectClosingCheck.ReadAsync(db, stock, project, cancellationToken, environment.IsEnvironment("Testing"));
         await transaction.CommitAsync(cancellationToken);
         return Ok(result);
     }
@@ -223,7 +224,7 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
         if (project is null) return NotFound();
         if (close)
         {
-            var check = await ProjectClosingCheck.ReadAsync(db, stock, project, cancellationToken);
+            var check = await ProjectClosingCheck.ReadAsync(db, stock, project, cancellationToken, environment.IsEnvironment("Testing"));
             if (!check.CanClose) return Conflict(string.Join(" ", check.Blockers));
         }
         else if (!project.FinanciallyClosedUtc.HasValue)

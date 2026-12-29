@@ -8,6 +8,14 @@ const password = process.env.SR_ADMIN_PASSWORD;
 const date = new Date().toISOString().slice(0, 10);
 const runId = Date.now().toString(36).toUpperCase();
 
+async function legacyBillingFixture(page) {
+  await page.route("**/assets/data.js*",async route=>{
+    const response=await route.fetch();
+    const source=await response.text();
+    assert.ok(source.includes("const billingEnabled = false;"));
+    await route.fulfill({response,body:source.replace("const billingEnabled = false;","const billingEnabled = true;")});
+  });
+}
 async function navigate(page, route) {
   const parent = { materialSubgroups:"materialGroups", materialCategories:"materialGroups",
     materialUnits:"materialGroups", purchaseHistory:"purchase", salesHistory:"sales",
@@ -92,6 +100,7 @@ async function main() {
   page.on("pageerror", error => pageErrors.push(error.message));
 
   try {
+    await legacyBillingFixture(page);
     await page.goto(browserUrl, { waitUntil: "domcontentloaded" });
     const login = page.waitForResponse(response =>
       new URL(response.url()).pathname === "/api/auth/login" &&
@@ -797,6 +806,7 @@ async function main() {
     const accountantErrors = [];
     accountantPage.on("pageerror", error => accountantErrors.push(error.message));
     try {
+      await legacyBillingFixture(accountantPage);
       await accountantPage.goto(browserUrl, { waitUntil: "domcontentloaded" });
       await accountantPage.locator("#loginEmail").fill(accountantEmail);
       await accountantPage.locator("#loginPassword").fill(accountantPassword);
@@ -828,7 +838,7 @@ async function main() {
         const response = await route.fetch();
         const source = await response.text();
         assert.ok(source.includes("const taxEnabled = false;"));
-        await route.fulfill({ response, body: source.replace("const taxEnabled = false;", "const taxEnabled = true;") });
+        await route.fulfill({ response, body: source.replace("const taxEnabled = false;", "const taxEnabled = true;").replace("const billingEnabled = false;", "const billingEnabled = true;") });
       });
       await accountantPage.goto(browserUrl, { waitUntil: "domcontentloaded" });
       await accountantPage.locator("#loginEmail").fill(accountantEmail);
@@ -1068,7 +1078,7 @@ async function main() {
         const response = await route.fetch();
         const source = await response.text();
         assert.ok(source.includes("const bankReconciliationEnabled = false;"));
-        await route.fulfill({ response, body: source.replace("const bankReconciliationEnabled = false;", "const bankReconciliationEnabled = true;") });
+        await route.fulfill({ response, body: source.replace("const bankReconciliationEnabled = false;", "const bankReconciliationEnabled = true;").replace("const billingEnabled = false;", "const billingEnabled = true;") });
       });
       await reconPage.goto(browserUrl, { waitUntil: "domcontentloaded" });
       await reconPage.locator("#loginEmail").fill(email);
@@ -1769,6 +1779,12 @@ async function main() {
     const directCustomer=await createMaster(page,"customers","Customer Management","/api/customers",{
       code:"CASH-C-"+runId,name:"Direct cash "+runId
     });
+    await open(page,"projects","Projects");
+    await page.locator("#createButton").click();
+    await page.locator('#projectClient option[value="'+directCustomer.id+'"]').waitFor({state:"attached"});
+    await page.locator("#projectClient").selectOption(String(directCustomer.id));
+    await fill(page,{name:"Direct cash project "+runId});
+    const directProject=await submit(page,"/api/projects");
     const directAccount=await createMaster(page,"cash","Cash Accounts","/api/money-accounts",{
       code:"CASH-BOOK-"+runId,name:"Direct cash account",openingDate:date,openingBalance:100
     });
@@ -1777,6 +1793,7 @@ async function main() {
     await page.locator("#ledgerParty").selectOption(String(directCustomer.id));
     for(const [direction,amount] of [["In",75],["Out",25]]){
       await page.locator('[data-customer-cash="'+direction+'"]').click();
+      assert.equal(await page.locator("#customerCashProject").inputValue(),String(directProject.id));
       await page.locator("#customerCashAccount").selectOption(String(directAccount.id));
       await fill(page,{entryDate:date,amount});
       await submit(page,"/api/customer-ledger");
@@ -1784,7 +1801,7 @@ async function main() {
     const directLedger=await request("/api/customer-ledger",{customerId:directCustomer.id});
     assert.equal(directLedger.total,2);
     assert.equal(directLedger.items.at(-1).balance,-50);
-    assert.ok(directLedger.items.every(x=>x.raBillId===null));
+    assert.ok(directLedger.items.every(x=>x.raBillId===null && x.projectId===directProject.id));
     assert.equal((await request("/api/money-accounts/"+directAccount.id)).balance,150);
     const directDay=await request("/api/day-book",{moneyAccountId:directAccount.id});
     assert.equal(directDay.items.reduce((s,x)=>s+x.debit,0),75);

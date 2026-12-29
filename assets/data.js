@@ -3,6 +3,8 @@
   // Optional tax workspace; change to true when the client needs GST/TDS.
   const taxEnabled = false;
   const bankReconciliationEnabled = false;
+  // New billing is retired. Keep legacy registers for existing financial history.
+  const billingEnabled = false;
   const columns=(...defs)=>defs.map(([key,label,type])=>({key,label,type:type||"text"}));
   const screens={
     projects:{detailOnly:["location", "manager", "progress", "budget"],title:"Projects",subtitle:"Building contracts, active sites and execution status.",action:"New project",
@@ -39,7 +41,7 @@
       columns:columns(["number","Invoice no."],["date","Date"],["supplier","Supplier"],["material","Material"],["project","Project / site"],["qty","Net qty","number"],["returned","Returned","number"],["amount","Net value","money"],["status","Status","status"]),rows:[]},
     customers:{detailOnly:["contact", "city"],title:"Customer Management",subtitle:"Client companies and billing contacts. Receivable balances follow certified billing.",action:"Add customer",
       columns:columns(["code","Customer no."],["name","Customer / client"],["contact","Contact person"],["phone","Phone"],["city","City"],["balance","Amount to receive","money"],["status","Status","status"]),rows:[]},
-    sales:{title:"Sales Invoices / RA Bills",subtitle:"Project measurement drafts, issued bills and allocated customer receipts.",action:"New RA draft",
+    sales:{title:billingEnabled?"Sales Invoices / RA Bills":"Previous Billing",subtitle:billingEnabled?"Project measurement drafts, issued bills and allocated customer receipts.":"Historical documents and outstanding settlements only. New entries use Customer Ledger.",action:billingEnabled?"New RA draft":null,
       columns:columns(["number","RA bill / Invoice"],["date","Date"],["customer","Client"],["project","Project"],["description","Work description"],["amount","Bill value","money"],["balance","Amount to receive","money"],["status","Status","status"]),rows:[]},
     salesReturns:{title:"Sales Credit Notes",subtitle:"Reduce the outstanding bill amount without refunding cash or returning materials.",action:"New credit note",
       columns:columns(["number","Credit note"],["date","Date"],["customer","Client"],["project","Project"],["reference","Invoice"],["reason","Reason"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
@@ -53,7 +55,7 @@
       columns:columns(["reference","Transfer reference"],["date","Date"],["from","From account"],["to","To account"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
     customerReceipts:{title:"Customer Receipts",subtitle:"Recorded payments and one-time audited corrections.",action:"Record receipt",
       columns:columns(["reference","Receipt reference"],["date","Receipt date"],["customer","Customer"],["number","RA bill(s)"],["account","Cash / bank"],["amount","Amount","money"],["status","Status","status"]),rows:[]},
-    customerLedger:{title:"Customer Billing Statement",subtitle:"Customer balance, invoice entries and direct Cash In / Cash Out.",action:null,
+    customerLedger:{title:billingEnabled?"Customer Billing Statement":"Customer Ledger",subtitle:"Customer balance and Cash In / Cash Out by project.",action:null,
       columns:columns(["date","Date"],["number","Document"],["customer","Client"],["project","Project"],["description","Transaction"],["debit","Debit","money"],["credit","Credit","money"],["cashIn","Cash In","money"],["cashOut","Cash Out","money"],["balance","Balance","money"]),rows:[]},
     supplierLedger:{title:"Supplier Ledger",subtitle:"Received invoices, returns and supplier payments. Historical payments may have an account pending.",action:null,
       columns:columns(["date","Date"],["number","Document"],["supplier","Supplier"],["invoice","Purchase invoice"],["description","Narration"],["debit","Debit","money"],["credit","Credit","money"],["balance","Balance","money"]),rows:[]},
@@ -75,7 +77,7 @@
     {label:"Inventory",items:[["items","Material / Item Master","bi-box-seam"],
       ["adjustment","Stock Adjustment","bi-sliders"],["valuation","Location Stock","bi-bar-chart-line"],["siteIssues","Material Issue","bi-box-arrow-right"],["materialTransfers","Material Transfer","bi-arrow-left-right"]]},
     {label:"Purchase",items:[["suppliers","Supplier Management","bi-truck"],["purchase","Purchase Invoices","bi-receipt"],["purchaseReturns","Purchase Returns","bi-arrow-return-left"],["purchasePayments","Purchase Payments","bi-wallet2"]]},
-    {label:"Sales & Billing",items:[["customers","Customer Management","bi-people"],["sales","Sales Invoices / RA Bills","bi-file-earmark-text"],["salesReturns","Credit Notes","bi-arrow-counterclockwise"],["customerReceipts","Customer Receipts","bi-cash-coin"]]},
+    {label:billingEnabled?"Sales & Billing":"Customers",items:[["customers","Customer Management","bi-people"],["sales","Sales Invoices / RA Bills","bi-file-earmark-text"],["salesReturns","Credit Notes","bi-arrow-counterclockwise"],["customerReceipts","Customer Receipts","bi-cash-coin"]]},
     {label:"Accounts",items:[["cash","Cash / Bank Accounts","bi-wallet2"],...(bankReconciliationEnabled ? [["bankReconciliation","Bank Reconciliation","bi-check2-square"]] : []),...(taxEnabled ? [["taxRegister","GST / TDS Register","bi-receipt-cutoff"]] : []),["customerLedger","Customer Ledger","bi-journal-bookmark"],["supplierLedger","Supplier Ledger","bi-journal-check"],["dayBook","Day Book","bi-calendar3"],["outstanding","Outstanding Report","bi-clipboard-data"]]},
     {label:"Setup",items:[["warehouses","Warehouse Master","bi-house-door"],["opening","Opening Stock","bi-box-arrow-in-down"],["materialGroups","Material Settings","bi-gear"]]}
   ];
@@ -96,8 +98,8 @@
   };
   function navigationGroups(role){
     const allowed=role==="Admin"?null:new Set(dailyMenus[role]||["overview"]);
-    return groups.map(group=>({label:group.label,items:group.items.filter(([id])=>!allowed||allowed.has(id))}))
+    return groups.map(group=>({label:group.label,items:group.items.filter(([id])=>(billingEnabled||!["sales","salesReturns","customerReceipts"].includes(id))&&(!allowed||allowed.has(id)))}))
       .filter(group=>group.items.length);
   }
-  window.SR_DATA={groups,screens,tabs,taxEnabled,bankReconciliationEnabled,navigationGroups};
+  window.SR_DATA={groups,screens,tabs,taxEnabled,bankReconciliationEnabled,billingEnabled,navigationGroups};
 })();

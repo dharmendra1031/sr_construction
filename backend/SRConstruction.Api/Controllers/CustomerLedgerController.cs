@@ -31,12 +31,14 @@ public sealed class CustomerLedgerController(ConstructionDbContext db, StockPost
         var notes = request.Notes?.Trim() ?? "";
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        if (request.ProjectId is int projectId)
+            await posting.LockAsync($"SRProjectFinancial:{projectId}", cancellationToken);
         await posting.LockAsync($"SRCustomerCashRequest:{request.RequestId}", cancellationToken);
         var prior = await db.CustomerCashEntries.AsNoTracking()
             .FirstOrDefaultAsync(x => x.RequestId == request.RequestId, cancellationToken);
         if (prior is not null)
         {
-            if (prior.CustomerId != request.CustomerId || prior.MoneyAccountId != request.MoneyAccountId ||
+            if (prior.CustomerId != request.CustomerId || prior.ProjectId != request.ProjectId || prior.MoneyAccountId != request.MoneyAccountId ||
                 prior.Direction != request.Direction || prior.Amount != request.Amount ||
                 prior.EntryDate != request.EntryDate || prior.Reference != reference || prior.Notes != notes)
                 return Conflict("Cash entry request was already used with different details.");
@@ -46,6 +48,9 @@ public sealed class CustomerLedgerController(ConstructionDbContext db, StockPost
         await posting.LockAsync($"SRMoney:{request.MoneyAccountId}", cancellationToken);
         if (!await db.Customers.AnyAsync(x => x.Id == request.CustomerId, cancellationToken))
             return BadRequest("Customer does not exist.");
+        if (request.ProjectId is int selectedProject && !await db.Projects.AnyAsync(x =>
+            x.Id == selectedProject && x.CustomerId == request.CustomerId && x.FinanciallyClosedUtc == null, cancellationToken))
+            return Conflict("Select an open project belonging to this customer.");
         var account = await db.MoneyAccounts.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == request.MoneyAccountId, cancellationToken);
         if (account is null) return BadRequest("Select a Cash/Bank account.");
@@ -59,7 +64,7 @@ public sealed class CustomerLedgerController(ConstructionDbContext db, StockPost
         }
         var entry = new CustomerCashEntry
         {
-            CustomerId = request.CustomerId, MoneyAccountId = account.Id,
+            CustomerId = request.CustomerId, ProjectId = request.ProjectId, MoneyAccountId = account.Id,
             Direction = request.Direction, Amount = request.Amount, EntryDate = request.EntryDate,
             Reference = reference, Notes = notes, RequestId = request.RequestId,
             PostedByUserId = userId.Value
@@ -79,7 +84,7 @@ public sealed class CustomerLedgerController(ConstructionDbContext db, StockPost
 
     private static CustomerCashEntryResponse Map(CustomerCashEntry entry) =>
         new(entry.Id, entry.CustomerId, entry.MoneyAccountId, entry.Direction, entry.Amount,
-            entry.EntryDate, entry.Reference, entry.Notes);
+            entry.EntryDate, entry.Reference, entry.Notes, entry.ProjectId);
 
     [HttpGet]
     public async Task<ActionResult<PagedResult<CustomerLedgerEntryResponse>>> List(
@@ -116,7 +121,7 @@ public sealed class CustomerLedgerController(ConstructionDbContext db, StockPost
             .ToListAsync(cancellationToken);
 
         var cashEntries = await db.CustomerCashEntries.AsNoTracking()
-            .Where(x => x.CustomerId == customerId).Include(x => x.Account).ToListAsync(cancellationToken);
+            .Where(x => x.CustomerId == customerId).Include(x => x.Account).Include(x => x.Project).ToListAsync(cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
         var entries = issues.Select(x => new Entry(
@@ -144,7 +149,7 @@ public sealed class CustomerLedgerController(ConstructionDbContext db, StockPost
                     x.Reference, x.Reversal.ReversalDate, x.Reversal.PostedUtc,
                     x.Reversal.Reason, x.Amount, 0m, 0m, x.Amount)))
             .Concat(cashEntries.Select(x => new Entry(
-                x.Id, x.Direction == "In" ? "Cash In" : "Cash Out", null, null, null, null,
+                x.Id, x.Direction == "In" ? "Cash In" : "Cash Out", null, null, x.ProjectId, x.Project?.Name,
                 $"CC-{x.Id:D6}", x.EntryDate, x.PostedUtc,
                 "Cash " + x.Direction + " · " + x.Account.Name +
                 (string.IsNullOrWhiteSpace(x.Reference) ? "" : " · " + x.Reference) +

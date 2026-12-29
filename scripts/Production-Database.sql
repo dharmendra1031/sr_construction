@@ -2953,3 +2953,14 @@ BEGIN
 END;
 COMMIT;
 GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (SELECT 1 FROM [__EFMigrationsHistory] WHERE [MigrationId] = N'20261229112500_LinkCustomerCashProject')
+BEGIN
+    ALTER TABLE [CustomerCashEntries] ADD [ProjectId] int NULL;
+    CREATE INDEX [IX_CustomerCashEntries_ProjectId] ON [CustomerCashEntries] ([ProjectId]);
+    ALTER TABLE [CustomerCashEntries] ADD CONSTRAINT [FK_CustomerCashEntries_Projects_ProjectId] FOREIGN KEY ([ProjectId]) REFERENCES [Projects] ([Id]) ON DELETE NO ACTION;
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261229112500_LinkCustomerCashProject', N'10.0.15');
+END;
+COMMIT;
+GO

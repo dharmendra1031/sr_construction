@@ -321,6 +321,7 @@
       number: item.number,
       customer: item.customerName,
       project: item.projectName,
+      raBillNumber: item.raBillNumber,
       description: item.description,
       debit: item.debit,
       credit: item.credit,

@@ -57,6 +57,10 @@ For each master: `GET` list and `GET /{id}`, `POST`, `PUT /{id}` and `PATCH /{id
 
 No sample rows are inserted into SQL Server. The frontend was connected to authenticated APIs in Phase 4 while retaining Bootstrap styling.
 
+### Current client workflow
+
+New RA bills and sales invoices are retired from daily use. Existing billing records and their settlement history are retained; no historical data is deleted. Record customer Cash In / Cash Out directly in Customer Ledger, optionally linked to that customer's project. New supplier payments must select a paying Cash/Bank account; old unfunded vouchers remain available for correction. The isolated Testing environment retains historical transaction creation solely for the existing regression fixtures; do not deploy Testing against a client database.
+
 ### Local setup (Windows)
 
 Requirements: .NET 10 SDK and SQL Server LocalDB or SQL Server Express. The default connection string targets `(localdb)\\MSSQLLocalDB`. For another instance, set the `ConnectionStrings__DefaultConnection` environment variable (do not commit credentials).

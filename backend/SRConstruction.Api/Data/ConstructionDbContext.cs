@@ -450,6 +450,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             entity.Property(x => x.Id).ValueGeneratedOnAdd();
             entity.HasIndex(x => x.RequestId).IsUnique();
             entity.HasIndex(x => x.CustomerId);
+            entity.HasIndex(x => x.ProjectId);
             entity.HasIndex(x => x.MoneyAccountId);
             entity.HasIndex(x => x.PostedByUserId);
             entity.Property(x => x.Direction).HasMaxLength(3).IsRequired();
@@ -460,6 +461,8 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
             entity.Property(x => x.PostedUtc).HasColumnType("datetime2");
             entity.HasOne(x => x.Customer).WithMany()
                 .HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Project).WithMany()
+                .HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.Account).WithMany()
                 .HasForeignKey(x => x.MoneyAccountId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<AppUser>().WithMany()

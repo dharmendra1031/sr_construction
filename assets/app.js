@@ -45,7 +45,7 @@ function renderNavigation(){
     group.open=true;
   }
 }
-const navigationIcons={Projects:"bi-buildings",Inventory:"bi-box-seam",Purchase:"bi-truck","Sales & Billing":"bi-receipt",Accounts:"bi-bank",Setup:"bi-gear"};
+const navigationIcons={Customers:"bi-people",Projects:"bi-buildings",Inventory:"bi-box-seam",Purchase:"bi-truck","Sales & Billing":"bi-receipt",Accounts:"bi-bank",Setup:"bi-gear"};
 let navigationRole;
 function buildNavigation(){
   navigationRole=state.user?.role;
@@ -75,7 +75,8 @@ function head(s,section) {
     (state.page!=="materialTransfers" || !state.status);
   const cashActions=state.page==="customerLedger"&&["Admin","Accountant"].includes(state.user?.role) ?
     ["In","Out"].map(direction=>'<button type="button" class="btn '+(direction==="In"?"btn-primary":"btn-outline-primary")+'" data-customer-cash="'+direction+'" '+(state.ledgerCustomerId?"":"disabled")+'>Cash '+direction+'</button>').join("") : "";
-  return `<div class="page-head"><div><div class="section-eyebrow">${e(section)}</div><h1 class="page-title">${e(s.title)}</h1><p class="page-subtitle">${e(s.subtitle)}</p></div><div class="page-actions"><!-- <button type="button" class="btn btn-outline-secondary" id="exportButton"><i class="bi bi-download me-2"></i>Export filtered CSV</button> -->${write?`<button type="button" class="btn btn-primary" id="createButton"><i class="bi bi-plus-lg me-2"></i>${e(s.action)}</button>`:""}${cashActions}</div></div>`;
+  const legacyActions=state.page==="sales"&&!data.billingEnabled ? '<a class="btn btn-outline-secondary" href="#customerReceipts">Previous receipts</a><a class="btn btn-outline-secondary" href="#salesReturns">Previous credits</a>' : "";
+  return `<div class="page-head"><div><div class="section-eyebrow">${e(section)}</div><h1 class="page-title">${e(s.title)}</h1><p class="page-subtitle">${e(s.subtitle)}</p></div><div class="page-actions"><!-- <button type="button" class="btn btn-outline-secondary" id="exportButton"><i class="bi bi-download me-2"></i>Export filtered CSV</button> -->${write?`<button type="button" class="btn btn-primary" id="createButton"><i class="bi bi-plus-lg me-2"></i>${e(s.action)}</button>`:""}${cashActions}${legacyActions}</div></div>`;
 }
 function filtered() {
   return screens[state.page].rows;
@@ -401,7 +402,7 @@ function overview() {
   const pending=[
     ...(finance||inventory?[["purchase","Purchase receipts pending","purchase",{status:"Draft"}]]:[]),
     ...(inventory?[["transfers","Pending stock transfers","materialTransfers",{status:"Pending"}]]:[]),
-    ...(["Admin","ProjectManager"].includes(user.role)?[["sales","RA bills awaiting issue","sales",{status:"Draft"}]]:[]),
+    ...(data.billingEnabled&&["Admin","ProjectManager"].includes(user.role)?[["sales","RA bills awaiting issue","sales",{status:"Draft"}]]:[]),
     ...(finance?[["purchasePayments","Payments awaiting account","purchasePayments",{status:"Unallocated"}]]:[])
   ];
   const linkAttrs=(id,page,params)=>'href="#'+e(page)+'" data-dashboard-id="'+e(id)+'" data-filter-status="'+e(params.status||(params.active?"Active":""))+'" data-filter-type="'+e(params.type||"")+'"';
@@ -411,7 +412,7 @@ function overview() {
     ["projects","New Project","bi-building-add"],
     ["purchase","Purchase","bi-truck"],
     ["siteIssues","Material Issue","bi-box-arrow-up-right"],
-    ["sales","RA Bill","bi-receipt"]
+    ...(data.billingEnabled?[["sales","RA Bill","bi-receipt"]]:[])
   ].filter(([page])=>canEdit(page)).map(([page,label,icon])=>({page,label,icon,action:"create"}));
   if(finance)actions.push({page:"customerLedger",label:"Cash In",icon:"bi-arrow-down-circle",action:"In"},{page:"customerLedger",label:"Cash Out",icon:"bi-arrow-up-circle",action:"Out"});
   if(!actions.length)actions.push({page:"valuation",label:"View stock",icon:"bi-box-seam",action:"view"});
@@ -421,7 +422,7 @@ function overview() {
     '<section class="dashboard-panel dashboard-quick"><div class="dashboard-panel-head"><h2>Quick actions</h2></div><div class="dashboard-actions">'+actions.map(({page,label,icon,action})=>'<a class="dashboard-action" href="#'+e(page)+'" data-dashboard-action="'+e(action)+'"><i class="bi '+e(icon)+'" aria-hidden="true"></i><span>'+e(label)+'</span><i class="bi bi-chevron-right ms-auto" aria-hidden="true"></i></a>').join("")+'</div></section>'+
     (finance?'<div class="dashboard-columns"><section class="dashboard-panel"><div class="dashboard-panel-head"><h2>Cash flow</h2><span id="dashboardPeriod" class="text-secondary small">This month</span></div><div id="dashboardChart" class="dashboard-loading">Loading cash flow…</div><p class="dashboard-note">Cash/Bank movements only. Internal transfers excluded; outflows are not necessarily accounting expenses.</p></section>'+
       '<section class="dashboard-panel"><div class="dashboard-panel-head"><h2>Pending work</h2></div><div id="dashboardPending">'+pending.map(([id,label,page,params])=>'<a class="dashboard-pending-row" '+linkAttrs(id,page,params)+'><span>'+e(label)+'</span><strong data-dashboard-value="'+e(id)+'" role="status">…</strong></a>').join("")+'<p id="dashboardNoPending" class="dashboard-note" hidden>No pending items.</p></div></section></div>'+
-      '<section class="dashboard-panel"><div class="dashboard-panel-head"><h2>Project activity</h2><span class="text-secondary small">This month · top 6 with recorded activity</span></div><div id="dashboardProjects" class="dashboard-loading">Loading projects…</div><p class="dashboard-note">Receipts and funded supplier payments are net of reversals. Direct customer cash and warehouse purchases without a project are not allocated. Material issues use recorded cost only.</p></section>'+
+      '<section class="dashboard-panel"><div class="dashboard-panel-head"><h2>Project activity</h2><span class="text-secondary small">This month · top 6 with recorded activity</span></div><div id="dashboardProjects" class="dashboard-loading">Loading projects…</div><p class="dashboard-note">Receipts and funded supplier payments are net of reversals. Customer cash with no selected project and warehouse purchases are not allocated. Material issues use recorded cost only.</p></section>'+
       '<section class="dashboard-panel"><div class="dashboard-panel-head"><h2>Recent transactions</h2><a class="small" href="#dayBook">Day Book <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div><div id="dashboardRecent" class="dashboard-loading">Loading transactions…</div></section>':
       '<section class="dashboard-panel"><div class="dashboard-panel-head"><h2>Pending work</h2></div><div id="dashboardPending">'+pending.map(([id,label,page,params])=>'<a class="dashboard-pending-row" '+linkAttrs(id,page,params)+'><span>'+e(label)+'</span><strong data-dashboard-value="'+e(id)+'" role="status">…</strong></a>').join("")+'<p id="dashboardNoPending" class="dashboard-note" hidden>No pending items.</p></div></section>')+'</section>';
   const dashboard=content.querySelector("#dashboardSummary");
@@ -622,15 +623,15 @@ function details(r,s) {
   const customerId=["sales","salesHistory"].includes(state.page) &&
     r.status==="Issued"?r.customerId:null;
   const sourceScreen=["purchaseHistory","purchaseReturns","purchasePayments","supplierLedger"].includes(state.page)?"purchase":
-    ["salesHistory","salesReturns","customerReceipts"].includes(state.page)?"sales":null;
+    ["salesHistory","salesReturns","customerReceipts"].includes(state.page)||state.page==="customerLedger"&&r.raBillNumber?"sales":null;
   const sourceNumber=["purchaseHistory","salesHistory"].includes(state.page)?
     r.number:state.page==="supplierLedger"?r.invoice:
-    state.page==="customerReceipts"?r.number:r.reference;
+    state.page==="customerReceipts"?r.number:state.page==="customerLedger"?r.raBillNumber:r.reference;
   if(sourceScreen&&sourceNumber){
     const button=document.createElement("button");
     button.type="button";button.className="btn btn-outline-primary master-action";
     button.id="findSourceInvoice";
-    button.textContent="Find source invoice";
+    button.textContent=state.page==="customerLedger"?"View previous bill":"Find source invoice";
     footer.appendChild(button);
     button.addEventListener("click",()=>{
       relatedSearch={page:sourceScreen,query:sourceNumber};
@@ -856,7 +857,7 @@ function details(r,s) {
       afterDetailsClose(()=>showSalesCreditForm(r));
     });
   }
-  if(state.page==="sales" && r.status==="Draft" &&
+  if(data.billingEnabled && state.page==="sales" && r.status==="Draft" &&
      state.user?.role==="Admin" && r.amount>0){
     footer.insertAdjacentHTML("beforeend",
       '<button type="button" class="btn btn-primary master-action" id="issueRaBill">Issue RA bill</button>');
@@ -965,7 +966,7 @@ async function showProjectClosingReview(project,button){
       ["Active sites",check.activeSiteCount],
       ["Sites with stock / transit",check.siteStockOrTransitCount],
       ["Pending purchase invoices",check.pendingPurchaseCount],
-      ["Pending RA bills",check.pendingRaBillCount],
+      ...(data.billingEnabled?[["Pending RA bills",check.pendingRaBillCount]]:[]),
       ["Client outstanding",money.format(check.clientOutstanding)],
       ["Supplier outstanding",money.format(check.supplierOutstanding)],
       ["Pending payment funding",money.format(check.unfundedPaymentAmount)]
@@ -1405,6 +1406,7 @@ function closeMenu(){
   syncMenuAccess();
 }
 function canEdit(page) {
+  if(page==="sales"&&!data.billingEnabled)return false;
   const roles={
     projects:["Admin","ProjectManager"],
     sites:["Admin","ProjectManager"],
@@ -2239,6 +2241,7 @@ async function showMoneyTransferForm(account=null) {
 }
 
 async function showRaIssueForm(bill) {
+  if(!data.billingEnabled)return;
   if(state.page!=="sales" || state.user?.role!=="Admin" ||
      bill.status!=="Draft" || bill.amount<=0)return;
   state.editId=null;
@@ -2567,7 +2570,7 @@ async function showCustomerCashForm(direction) {
   setSaveLabel("Save Cash "+direction);
   document.getElementById("recordDrawerGroup").textContent="Customer Ledger";
   document.getElementById("recordDrawerTitle").textContent="Cash "+direction;
-  document.querySelector(".form-preview-message").textContent="Updates customer and Cash/Bank balances, without allocating an invoice.";
+  document.querySelector(".form-preview-message").textContent="Updates customer, project (when selected) and Cash/Bank balances.";
   const form=document.getElementById("recordForm"),fields=document.getElementById("recordFormFields");
   const submit=form.querySelector('[type="submit"]');
   fields.innerHTML='<p class="small text-secondary">Loading accounts…</p>';
@@ -2578,8 +2581,10 @@ async function showCustomerCashForm(direction) {
     const [cash,bank]=await Promise.all([loadActiveOptions("cash",{type:"Cash"}),loadActiveOptions("bank",{type:"Bank"})]);
     if(!current())return;
     const accounts=[...cash,...bank];
+    const projects=state.projects.filter(p=>p.customerId===customerId&&!p.financiallyClosedUtc);
     fields.innerHTML='<input type="hidden" name="requestId" value="'+e(newTransferRequestId())+'"><input type="hidden" name="customerId" value="'+customerId+'"><input type="hidden" name="direction" value="'+direction+'">'+
       '<div class="col-12"><strong>'+e(state.ledgerCustomerName)+'</strong></div>'+
+      '<div class="col-12"><label class="form-label" for="customerCashProject">Project (optional)</label><select class="form-select" name="projectId" id="customerCashProject"><option value="">No project</option>'+projects.map(project=>'<option value="'+project.id+'">'+e(project.name)+'</option>').join("")+'</select></div>'+
       '<div class="col-12"><label class="form-label" for="customerCashAccount">'+(direction==="In"?"Received into":"Paid from")+'</label><select class="form-select" id="customerCashAccount" name="moneyAccountId" required><option value="">Select Cash/Bank</option>'+accounts.map(account=>'<option value="'+account.id+'">'+e(account.code+" · "+account.name+" ("+account.type+")")+'</option>').join("")+'</select></div>'+
       '<div class="col-sm-6"><label class="form-label" for="customerCashDate">Date</label><input id="customerCashDate" class="form-control" type="date" name="entryDate" required></div>'+
       '<div class="col-sm-6"><label class="form-label" for="customerCashAmount">Amount (₹)</label><input id="customerCashAmount" class="form-control" type="number" name="amount" min="0.01" max="1000000000000" step="0.01" required></div>'+
@@ -2587,6 +2592,7 @@ async function showCustomerCashForm(direction) {
       '<div class="col-12"><label class="form-label" for="customerCashReference">Reference (optional)</label><input id="customerCashReference" class="form-control" name="reference" maxlength="100"></div>'+
       '<div class="col-12"><label class="form-label" for="customerCashNotes">Notes (optional)</label><textarea id="customerCashNotes" class="form-control" name="notes" maxlength="300" rows="2"></textarea></div>';
     form.reset();foldOptionalFields(form,["reference","notes"],"Additional details (optional)");
+    if(projects.length===1)form.elements.namedItem("projectId").value=String(projects[0].id);
     const today=new Date();
     const dateField=form.elements.namedItem("entryDate"),amountField=form.elements.namedItem("amount"),accountField=form.elements.namedItem("moneyAccountId");
     dateField.value=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
@@ -2639,6 +2645,7 @@ async function showSupplierAllocationForm(payment) {
 }
 
 function showRaDraftForm() {
+  if(!data.billingEnabled)return;
   if(state.page!=="sales"||!canEdit("sales"))return;
   state.editId=null;
   state.issueRaId=null;
@@ -2879,7 +2886,7 @@ document.getElementById("recordForm").addEventListener("submit",async event=>{
     if(page==="customerLedger"){
       if(Number(fields.customerId)!==state.ledgerCustomerId)throw new Error("Select the same customer again.");
       await api.save("customerLedger",{
-        customerId:Number(fields.customerId),moneyAccountId:Number(fields.moneyAccountId),
+        customerId:Number(fields.customerId),projectId:fields.projectId?Number(fields.projectId):null,moneyAccountId:Number(fields.moneyAccountId),
         direction:fields.direction,amount:Number(fields.amount),entryDate:fields.entryDate,
         reference:fields.reference||"",notes:fields.notes||"",requestId:fields.requestId
       });

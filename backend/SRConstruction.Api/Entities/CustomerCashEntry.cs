@@ -5,6 +5,7 @@ public sealed class CustomerCashEntry
 {
     public int Id { get; set; }
     public int CustomerId { get; set; }
+    public int? ProjectId { get; set; }
     public int MoneyAccountId { get; set; }
     public string Direction { get; set; } = "";
     public decimal Amount { get; set; }
@@ -15,5 +16,6 @@ public sealed class CustomerCashEntry
     public DateTime PostedUtc { get; set; } = DateTime.UtcNow;
     public int PostedByUserId { get; set; }
     public Customer Customer { get; set; } = null!;
+    public Project? Project { get; set; }
     public MoneyAccount Account { get; set; } = null!;
 }

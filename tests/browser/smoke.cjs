@@ -54,6 +54,10 @@ async function run() {
     assert.equal(await page.locator("#appShell").isHidden(), true);
 
     await signIn(page);
+    for(const route of ["sales","salesReturns","customerReceipts"])
+      assert.equal(await page.locator('#primaryNav a[href="#'+route+'"]').count(),0,"Retired billing must not appear in daily navigation");
+    assert.equal(await page.locator('[data-dashboard-action][href="#sales"]').count(),0);
+
     await page.getByRole("heading",{name:"Dashboard",exact:true}).waitFor();
     assert.equal(await page.locator(".topbar-project").isVisible(),false);
     assert.equal(await page.locator('#primaryNav a[href="#opening"]').locator("xpath=ancestor::details").locator("summary").innerText(),"Setup");

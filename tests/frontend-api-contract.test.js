@@ -149,7 +149,8 @@ test("blank project contract value is optional, numeric values remain unchanged"
 test("daily navigation is role-focused and setup is separate without deleting routes",()=>{
   const data=context.window.SR_DATA;
   const ids=role=>data.navigationGroups(role).flatMap(group=>group.items.map(([id])=>id));
-  assert.equal(ids("Admin").length,24);
+  assert.equal(ids("Admin").length,21);
+  for(const id of ["sales","salesReturns","customerReceipts"])assert.ok(!ids("Admin").includes(id),id);
   assert.deepEqual(Array.from(data.groups.find(group=>group.label==="Setup").items.map(([id])=>id)),["warehouses","opening","materialGroups"]);
   assert.ok(ids("StoreKeeper").includes("opening"));
   assert.ok(ids("StoreKeeper").includes("materialTransfers"));

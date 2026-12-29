@@ -52,9 +52,8 @@ test("only admin receives correction action and form demands confirmation", () =
 });
 
 test("receipt screen can start the existing RA bill receipt flow", () => {
-  const items = context.window.SR_DATA.groups
-    .find(group => group.label === "Sales & Billing").items;
-  assert.ok(items.some(([id]) => id === "customerReceipts"));
+  const items = context.window.SR_DATA.navigationGroups("Admin").flatMap(group=>group.items);
+  assert.ok(!items.some(([id]) => id === "customerReceipts"), "Historical receipt route is not a daily menu");
   assert.equal(screens.customerReceipts.action, "Record receipt");
   const app = fs.readFileSync(path.join(root, "assets/app.js"), "utf8");
   assert.match(app, /showReturnSourcePicker\(state\.page\)/);

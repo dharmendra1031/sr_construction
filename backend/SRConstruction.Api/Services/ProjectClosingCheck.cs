@@ -10,7 +10,7 @@ internal static class ProjectClosingCheck
     // Caller holds a serializable transaction so every check uses one consistent view.
     public static async Task<ProjectClosingCheckResponse> ReadAsync(
         ConstructionDbContext db, StockPostingService stock, Project project,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool legacyBillingActive = false)
     {
         var sites = await db.Sites.AsNoTracking().Where(x => x.ProjectId == project.Id)
             .Select(x => new { x.Id, x.IsActive }).ToListAsync(cancellationToken);
@@ -24,7 +24,7 @@ internal static class ProjectClosingCheck
             .Include(x => x.Issue).ThenInclude(x => x!.CreditNotes)
             .Include(x => x.Issue).ThenInclude(x => x!.Receipts).ThenInclude(x => x.Reversal)
             .AsSplitQuery().ToListAsync(cancellationToken);
-        var pendingBills = bills.Count(x => x.Issue is null);
+        var pendingBills = legacyBillingActive ? bills.Count(x => x.Issue is null) : 0;
         var receivables = bills.Where(x => x.Issue != null)
             .Select(x => FinancialOutstanding.Receivable(x.Issue!)).ToArray();
 

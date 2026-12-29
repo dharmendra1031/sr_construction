@@ -545,6 +545,7 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.Property<string>("Direction").IsRequired().HasMaxLength(3).HasColumnType("nvarchar(3)");
             entity.Property<DateOnly>("EntryDate").HasColumnType("date");
             entity.Property<int>("MoneyAccountId").HasColumnType("int");
+            entity.Property<int?>("ProjectId").HasColumnType("int");
             entity.Property<string>("Notes").IsRequired().HasMaxLength(300).HasColumnType("nvarchar(300)");
             entity.Property<int>("PostedByUserId").HasColumnType("int");
             entity.Property<DateTime>("PostedUtc").HasColumnType("datetime2");
@@ -553,6 +554,7 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
             entity.HasKey("Id");
             entity.HasIndex("CustomerId");
             entity.HasIndex("MoneyAccountId");
+            entity.HasIndex("ProjectId");
             entity.HasIndex("PostedByUserId");
             entity.HasIndex("RequestId").IsUnique();
             entity.ToTable("CustomerCashEntries", table =>
@@ -1013,10 +1015,13 @@ public partial class ConstructionDbContextModelSnapshot : ModelSnapshot
                 .HasForeignKey("MoneyAccountId").OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.HasOne("SRConstruction.Api.Entities.Customer", "Customer").WithMany()
                 .HasForeignKey("CustomerId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("SRConstruction.Api.Entities.Project", "Project").WithMany()
+                .HasForeignKey("ProjectId").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne("SRConstruction.Api.Entities.AppUser", null).WithMany()
                 .HasForeignKey("PostedByUserId").OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.Navigation("Account");
             entity.Navigation("Customer");
+            entity.Navigation("Project");
         });
 
         modelBuilder.Entity("SRConstruction.Api.Entities.CustomerReceiptReversal", entity =>
