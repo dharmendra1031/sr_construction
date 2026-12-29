@@ -270,6 +270,8 @@
       description: item.type + ": " + item.description,
       debit: item.debit,
       credit: item.credit,
+      cashIn: item.cashIn || null,
+      cashOut: item.cashOut || null,
       balance: item.balance
     }),
     taxRegister: item => ({
@@ -372,8 +374,8 @@
       billed: item.billed,
       adjustments: item.adjustments,
       paid: item.paid,
-      directCashIn: item.type==="Customer" ? (item.directCashIn ?? 0) : null,
-      directCashOut: item.type==="Customer" ? (item.directCashOut ?? 0) : null,
+      directCashIn: item.type==="Customer" ? (item.directCashIn ?? 0) : (item.directCashIn ?? null),
+      directCashOut: item.type==="Customer" ? (item.directCashOut ?? 0) : (item.directCashOut ?? null),
       tds: item.withheldTds ?? 0,
       amount: item.outstanding,
       status: item.outstanding > 0 ? "Outstanding"
@@ -386,6 +388,8 @@
       name: item.supplierName,
       invoiced: item.invoiced,
       paid: item.paid,
+      directCashIn: item.directCashIn ?? 0,
+      directCashOut: item.directCashOut ?? 0,
       tds: item.withheldTds ?? 0,
       balance: item.outstanding
     }),

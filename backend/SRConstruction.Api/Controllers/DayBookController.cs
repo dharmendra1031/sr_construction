@@ -25,6 +25,7 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var directCashQuery = db.CustomerCashEntries.AsNoTracking().AsQueryable();
+        var supplierCashQuery = db.SupplierCashEntries.AsNoTracking().AsQueryable();
         var transfersQuery = db.MoneyTransfers.AsNoTracking().AsQueryable();
         var receiptsQuery = db.CustomerReceipts.AsNoTracking().AsQueryable();
         var reversalsQuery = db.CustomerReceiptReversals.AsNoTracking().AsQueryable();
@@ -36,6 +37,7 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
         {
             var accountId = moneyAccountId.Value;
             directCashQuery = directCashQuery.Where(x => x.MoneyAccountId == accountId);
+            supplierCashQuery = supplierCashQuery.Where(x => x.MoneyAccountId == accountId);
             transfersQuery = transfersQuery.Where(x =>
                 x.FromAccountId == accountId || x.ToAccountId == accountId);
             receiptsQuery = receiptsQuery.Where(x => x.MoneyAccountId == accountId);
@@ -48,6 +50,7 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
         if (fromDate.HasValue)
         {
             directCashQuery = directCashQuery.Where(x => x.EntryDate >= fromDate.Value);
+            supplierCashQuery = supplierCashQuery.Where(x => x.EntryDate >= fromDate.Value);
             transfersQuery = transfersQuery.Where(x => x.TransferDate >= fromDate.Value);
             receiptsQuery = receiptsQuery.Where(x => x.ReceiptDate >= fromDate.Value);
             reversalsQuery = reversalsQuery.Where(
@@ -60,6 +63,7 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
         if (toDate.HasValue)
         {
             directCashQuery = directCashQuery.Where(x => x.EntryDate <= toDate.Value);
+            supplierCashQuery = supplierCashQuery.Where(x => x.EntryDate <= toDate.Value);
             transfersQuery = transfersQuery.Where(x => x.TransferDate <= toDate.Value);
             receiptsQuery = receiptsQuery.Where(x => x.ReceiptDate <= toDate.Value);
             reversalsQuery = reversalsQuery.Where(
@@ -95,6 +99,8 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
 
         var directCash = await directCashQuery.Include(x => x.Customer).Include(x => x.Account)
             .ToListAsync(cancellationToken);
+        var supplierCash = await supplierCashQuery.Include(x => x.Supplier).Include(x => x.Account)
+            .ToListAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         var rows = new List<DayBookEntryResponse>();
         foreach (var entry in directCash)
@@ -102,6 +108,13 @@ public sealed class DayBookController(ConstructionDbContext db) : ControllerBase
                 $"CustomerCash-{entry.Id}", entry.MoneyAccountId, entry.Account.Name,
                 entry.Account.Type.ToString(), entry.Direction == "In" ? "Customer Cash In" : "Customer Cash Out",
                 $"CC-{entry.Id:D6}", entry.EntryDate, entry.PostedUtc, entry.Customer.Name,
+                string.IsNullOrWhiteSpace(entry.Reference) ? entry.Notes : entry.Reference + " · " + entry.Notes,
+                entry.Direction == "In" ? entry.Amount : 0m, entry.Direction == "Out" ? entry.Amount : 0m));
+        foreach (var entry in supplierCash)
+            rows.Add(new DayBookEntryResponse(
+                $"SupplierCash-{entry.Id}", entry.MoneyAccountId, entry.Account.Name,
+                entry.Account.Type.ToString(), entry.Direction == "In" ? "Supplier Cash In" : "Supplier Cash Out",
+                $"SC-{entry.Id:D6}", entry.EntryDate, entry.PostedUtc, entry.Supplier.Name,
                 string.IsNullOrWhiteSpace(entry.Reference) ? entry.Notes : entry.Reference + " · " + entry.Notes,
                 entry.Direction == "In" ? entry.Amount : 0m, entry.Direction == "Out" ? entry.Amount : 0m));
         foreach (var transfer in transfers)

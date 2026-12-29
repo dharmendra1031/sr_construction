@@ -42,8 +42,15 @@ public sealed class OutstandingReportController(ConstructionDbContext db) : Cont
                 .Include(x => x.Lines).ThenInclude(x => x.Returns)
                 .Include(x => x.Payments).ThenInclude(x => x.Reversal)
                 .Include(x => x.Withholding).AsSplitQuery().ToListAsync(cancellationToken);
-            amount = invoices.GroupBy(x => x.SupplierId)
-                .Sum(g => Math.Max(0m, g.Sum(FinancialOutstanding.Payable)));
+            var balances = invoices.GroupBy(x => x.SupplierId)
+                .ToDictionary(g => g.Key, g => g.Sum(FinancialOutstanding.Payable));
+            var direct = await db.SupplierCashEntries.AsNoTracking().GroupBy(x => x.SupplierId)
+                .Select(g => new { SupplierId = g.Key,
+                    NetCredit = g.Sum(x => x.Direction == "In" ? x.Amount : -x.Amount) })
+                .ToListAsync(cancellationToken);
+            foreach (var entry in direct)
+                balances[entry.SupplierId] = balances.GetValueOrDefault(entry.SupplierId) + entry.NetCredit;
+            amount = balances.Values.Sum(balance => Math.Max(0m, balance));
         }
         await transaction.CommitAsync(cancellationToken);
         return Ok(new { Amount = amount });
@@ -152,6 +159,13 @@ public sealed class OutstandingReportController(ConstructionDbContext db) : Cont
             var grouped = invoices.GroupBy(x => x.SupplierId)
                 .ToDictionary(x => x.Key, x => x.ToList());
 
+            var directCash = await db.SupplierCashEntries.AsNoTracking()
+                .Where(x => ids.Contains(x.SupplierId)).GroupBy(x => x.SupplierId)
+                .Select(g => new { SupplierId = g.Key,
+                    CashIn = g.Sum(x => x.Direction == "In" ? x.Amount : 0m),
+                    CashOut = g.Sum(x => x.Direction == "Out" ? x.Amount : 0m),
+                    LastPosted = g.Max(x => x.PostedUtc) }).ToDictionaryAsync(x => x.SupplierId, cancellationToken);
+
             foreach (var supplier in selected)
             {
                 grouped.TryGetValue(supplier.Id, out var received);
@@ -175,11 +189,16 @@ public sealed class OutstandingReportController(ConstructionDbContext db) : Cont
                                 .Select(pay => pay.Reversal!.PostedUtc)))
                     .Cast<DateTime?>().Max();
 
+                directCash.TryGetValue(supplier.Id, out var direct);
+                var cashIn = direct?.CashIn ?? 0m;
+                var cashOut = direct?.CashOut ?? 0m;
+                if (direct is not null && (!lastActivity.HasValue || direct.LastPosted > lastActivity.Value))
+                    lastActivity = direct.LastPosted;
                 result.Add(new OutstandingReportResponse(supplier.Id,
                     supplier.Code, supplier.Name, "Supplier",
                     openDocuments, lastActivity.HasValue
                         ? DateOnly.FromDateTime(lastActivity.Value) : null,
-                    billed, returned, paid, billed - returned - paid - tds, tds));
+                    billed, returned, paid, billed - returned - paid - tds + cashIn - cashOut, tds, cashIn, cashOut));
             }
         }
 

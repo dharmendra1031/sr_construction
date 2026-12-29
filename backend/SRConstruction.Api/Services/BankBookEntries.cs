@@ -94,6 +94,13 @@ public static class BankBookEntries
                 string.IsNullOrWhiteSpace(x.Reference) ? $"CC-{x.Id:D6}" : x.Reference,
                 x.Direction == "In" ? x.Amount : 0m, x.Direction == "Out" ? x.Amount : 0m)));
 
+        var supplierCash = db.SupplierCashEntries.AsNoTracking().Where(x => x.MoneyAccountId == accountId);
+        if (through.HasValue) supplierCash = supplierCash.Where(x => x.EntryDate <= through.Value);
+        entries.AddRange((await supplierCash.ToListAsync(cancellationToken)).Select(x =>
+            new BankBookEntry("SupplierCash", x.Id, x.EntryDate,
+                string.IsNullOrWhiteSpace(x.Reference) ? $"SC-{x.Id:D6}" : x.Reference,
+                x.Direction == "In" ? x.Amount : 0m, x.Direction == "Out" ? x.Amount : 0m)));
+
         return entries;
     }
 }

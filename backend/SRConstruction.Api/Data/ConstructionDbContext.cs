@@ -35,6 +35,7 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
     public DbSet<MoneyTransfer> MoneyTransfers => Set<MoneyTransfer>();
     public DbSet<CustomerReceipt> CustomerReceipts => Set<CustomerReceipt>();
     public DbSet<CustomerCashEntry> CustomerCashEntries => Set<CustomerCashEntry>();
+    public DbSet<SupplierCashEntry> SupplierCashEntries => Set<SupplierCashEntry>();
     public DbSet<CustomerReceiptReversal> CustomerReceiptReversals => Set<CustomerReceiptReversal>();
     public DbSet<SupplierPaymentAllocation> SupplierPaymentAllocations => Set<SupplierPaymentAllocation>();
     public DbSet<SupplierPaymentReversal> SupplierPaymentReversals => Set<SupplierPaymentReversal>();
@@ -463,6 +464,33 @@ public sealed class ConstructionDbContext(DbContextOptions<ConstructionDbContext
                 .HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.Project).WithMany()
                 .HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Account).WithMany()
+                .HasForeignKey(x => x.MoneyAccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.PostedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SupplierCashEntry>(entity =>
+        {
+            entity.ToTable("SupplierCashEntries", table =>
+            {
+                table.HasCheckConstraint("CK_SupplierCashEntries_Amount", "[Amount] > 0");
+                table.HasCheckConstraint("CK_SupplierCashEntries_Direction", "[Direction] IN ('In','Out')");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(x => x.RequestId).IsUnique();
+            entity.HasIndex(x => x.SupplierId);
+            entity.HasIndex(x => x.MoneyAccountId);
+            entity.HasIndex(x => x.PostedByUserId);
+            entity.Property(x => x.Direction).HasMaxLength(3).IsRequired();
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.EntryDate).HasColumnType("date");
+            entity.Property(x => x.Reference).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Notes).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.PostedUtc).HasColumnType("datetime2");
+            entity.HasOne(x => x.Supplier).WithMany()
+                .HasForeignKey(x => x.SupplierId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.Account).WithMany()
                 .HasForeignKey(x => x.MoneyAccountId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<AppUser>().WithMany()

@@ -35,7 +35,7 @@ public sealed record PurchasePaymentResponse(
 public sealed record SupplierOutstandingResponse(
     int SupplierId, string SupplierCode, string SupplierName,
     decimal Invoiced, decimal Paid, decimal Outstanding,
-    decimal WithheldTds = 0m);
+    decimal WithheldTds = 0m, decimal DirectCashIn = 0m, decimal DirectCashOut = 0m);
 
 public sealed class PurchasePaymentVoucherRequest
 {

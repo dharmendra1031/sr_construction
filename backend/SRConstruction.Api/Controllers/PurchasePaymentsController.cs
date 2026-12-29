@@ -255,6 +255,11 @@ public sealed class PurchasePaymentsController(
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
+        var direct = await db.SupplierCashEntries.AsNoTracking().Where(x => ids.Contains(x.SupplierId))
+            .GroupBy(x => x.SupplierId).Select(g => new { SupplierId = g.Key,
+                CashIn = g.Sum(x => x.Direction == "In" ? x.Amount : 0m),
+                CashOut = g.Sum(x => x.Direction == "Out" ? x.Amount : 0m) })
+            .ToDictionaryAsync(x => x.SupplierId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         var totals = invoices.GroupBy(x => x.SupplierId)
             .ToDictionary(x => x.Key, x => new
@@ -273,10 +278,13 @@ public sealed class PurchasePaymentsController(
             var billed = amount?.Invoiced ?? 0;
             var paid = amount?.Paid ?? 0;
             var tds = amount?.WithheldTds ?? 0;
+            direct.TryGetValue(supplier.Id, out var cash);
+            var cashIn = cash?.CashIn ?? 0m;
+            var cashOut = cash?.CashOut ?? 0m;
             return new SupplierOutstandingResponse(
                 supplier.Id, supplier.Code, supplier.Name,
                 billed - (amount?.Returned ?? 0), paid,
-                billed - (amount?.Returned ?? 0) - paid - tds, tds);
+                billed - (amount?.Returned ?? 0) - paid - tds + cashIn - cashOut, tds, cashIn, cashOut);
         }).ToList();
 
         return Ok(new PagedResult<SupplierOutstandingResponse>(

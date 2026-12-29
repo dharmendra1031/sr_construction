@@ -651,25 +651,18 @@ ACCOUNTS • Open: Accounts → Customer Ledger
 
 ## SCREEN 27 Supplier Ledger
 
-ACCOUNTS • Open: Accounts \> Supplier Ledger
+ACCOUNTS • Open: Accounts → Supplier Ledger
 
-**Purpose:** Ek supplier ka purchase, return, payment aur recorded deductions ki history dekhne ke liye.
+**Purpose:** Supplier ke received purchases, returns, invoice payments aur direct Cash In / Cash Out ka running balance.
 
-> **1.** Supplier Ledger kholein.
->
-> **2.** Party select karein.
->
-> **3.** Purchase invoice reference, debit/credit aur running balance dekhein.
->
-> **4.** Outstanding report ke amount se compare karein.
+1. Supplier select karein.
+2. Invoice-specific payment ke liye Purchase Payments use karein. Bina invoice advance ya money movement ke liye Cash Out / Cash In click karein.
+3. Actual Cash/Bank account, date, amount fill karein; reference aur notes optional hain.
+4. Save. Supplier Ledger, Cash/Bank, Day Book aur Outstanding Report ek hi movement reflect karenge.
 
-**Example:** Sharma Cement Traders ke received bill aur paid voucher match karein.
+**Example:** ₹1,000 supplier advance Cash Out aur ₹300 Cash In (refund of advance) = ₹700 net advance. Negative supplier balance advance/credit hai. Direct cash existing invoice ke against allocate nahi hota; same amount dobara Purchase Payment mein post na karein.
 
-**After action:** Supplier-wise payable history dikhegi.
-
-**Check:** Naye supplier payment mein dono balances ek saath post hote hain; old account-pending voucher alag correction hai.
-
-**Access: View: signed-in staff \| Write: none**
+**Access:** View: signed-in staff | Cash entry: Admin, Accountant.
 
 ## SCREEN 28 Day Book
 
