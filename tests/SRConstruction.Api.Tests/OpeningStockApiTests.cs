@@ -239,7 +239,7 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         var created = await client.PostAsJsonAsync("/api/warehouses", new WarehouseRequest
         {
             Code = "WH-" + Guid.NewGuid().ToString("N")[..12],
-            Name = "Main Godown", Location = "Kanpur"
+            Name = "Main Godown " + Guid.NewGuid().ToString("N")[..8], Location = "Kanpur"
         });
         created.EnsureSuccessStatusCode();
         var warehouse = (await created.Content.ReadFromJsonAsync<WarehouseResponse>())!;
@@ -287,7 +287,7 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         {
             var response = await client.PostAsJsonAsync("/api/warehouses", new WarehouseRequest
             {
-                Code = "WH-" + Guid.NewGuid().ToString("N")[..12], Name = "Store", Location = "Kanpur"
+                Code = "WH-" + Guid.NewGuid().ToString("N")[..12], Name = "Store " + Guid.NewGuid().ToString("N")[..8], Location = "Kanpur"
             });
             response.EnsureSuccessStatusCode();
             return (await response.Content.ReadFromJsonAsync<WarehouseResponse>())!.Id;
@@ -553,7 +553,7 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
 
         var materialResponse = await client.PostAsJsonAsync("/api/materials", new MaterialRequest
         {
-            Code = $"STK-MAT-{id}", Name = "Cement", Category = "Civil",
+            Code = $"STK-MAT-{id}", Name = $"Cement {id}", Category = "Civil",
             Unit = "Bag", StandardRate = 420, ReorderLevel = 10
         });
         materialResponse.EnsureSuccessStatusCode();
@@ -567,7 +567,7 @@ public sealed class OpeningStockApiTests : IClassFixture<ConstructionApiFactory>
         var response = await client.PostAsJsonAsync("/api/sites", new SiteRequest
         {
             ProjectId = projectId, Code = $"STK-SIT-{id}",
-            Name = "Material Yard", Location = "Kanpur",
+            Name = "Material Yard " + Guid.NewGuid().ToString("N")[..8], Location = "Kanpur",
             SupervisorName = "Store Supervisor", WorkStage = "Foundation"
         });
         response.EnsureSuccessStatusCode();

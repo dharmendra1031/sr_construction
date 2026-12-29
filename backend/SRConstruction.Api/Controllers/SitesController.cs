@@ -87,6 +87,10 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
         if (await db.Sites.AnyAsync(x => x.ProjectId == request.ProjectId && x.Code == code, cancellationToken))
             return Conflict("Site code already exists for this project.");
 
+        var normalizedName = request.Name.Trim().ToUpperInvariant();
+        if (await db.Sites.AnyAsync(x => x.ProjectId == request.ProjectId && x.Name.Trim().ToUpper() == normalizedName, cancellationToken))
+            return Conflict("Site name already exists in this project. Select or rename the existing site.");
+
         var site = new Site();
         Apply(site, request);
         db.Sites.Add(site);
@@ -134,6 +138,10 @@ public sealed class SitesController(ConstructionDbContext db, StockPostingServic
             x => x.Id != id && x.ProjectId == request.ProjectId && x.Code == code,
             cancellationToken))
             return Conflict("Site code already exists for this project.");
+
+        var normalizedName = request.Name.Trim().ToUpperInvariant();
+        if (await db.Sites.AnyAsync(x => x.Id != id && x.ProjectId == request.ProjectId && x.Name.Trim().ToUpper() == normalizedName, cancellationToken))
+            return Conflict("Site name already exists in this project. Select or rename the existing site.");
 
         if (site.ProjectId != request.ProjectId &&
             (await db.OpeningStockEntries.AnyAsync(

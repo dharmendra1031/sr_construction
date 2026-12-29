@@ -84,6 +84,16 @@ public sealed class MaterialsController(ConstructionDbContext db, StockPostingSe
         if (await db.Materials.AnyAsync(x => x.Code == code, cancellationToken))
             return Conflict("Material code already exists.");
 
+        var normalizedName = (string.IsNullOrWhiteSpace(request.Name) ? code : request.Name.Trim()).ToUpperInvariant();
+        var category = request.Category.Trim().ToUpperInvariant();
+        var unit = request.Unit.Trim().ToUpperInvariant();
+        if (await db.Materials.AnyAsync(x => x.Name.Trim().ToUpper() == normalizedName
+            && (request.ClassificationId != null && x.ClassificationId != null
+                ? x.ClassificationId == request.ClassificationId : x.Category.Trim().ToUpper() == category)
+            && (request.UnitId != null && x.UnitId != null
+                ? x.UnitId == request.UnitId : x.Unit.Trim().ToUpper() == unit), cancellationToken))
+            return Conflict("Material name already exists with this category and unit.");
+
         var material = new Material();
         Apply(material, request);
         db.Materials.Add(material);
@@ -124,6 +134,16 @@ public sealed class MaterialsController(ConstructionDbContext db, StockPostingSe
         var code = request.Code.Trim().ToUpperInvariant();
         if (await db.Materials.AnyAsync(x => x.Id != id && x.Code == code, cancellationToken))
             return Conflict("Material code already exists.");
+
+        var normalizedName = (string.IsNullOrWhiteSpace(request.Name) ? code : request.Name.Trim()).ToUpperInvariant();
+        var category = request.Category.Trim().ToUpperInvariant();
+        var unit = request.Unit.Trim().ToUpperInvariant();
+        if (await db.Materials.AnyAsync(x => x.Id != id && x.Name.Trim().ToUpper() == normalizedName
+            && (request.ClassificationId != null && x.ClassificationId != null
+                ? x.ClassificationId == request.ClassificationId : x.Category.Trim().ToUpper() == category)
+            && (request.UnitId != null && x.UnitId != null
+                ? x.UnitId == request.UnitId : x.Unit.Trim().ToUpper() == unit), cancellationToken))
+            return Conflict("Material name already exists with this category and unit.");
 
         if (!string.Equals(material.Unit, request.Unit.Trim(),
                 StringComparison.OrdinalIgnoreCase) &&

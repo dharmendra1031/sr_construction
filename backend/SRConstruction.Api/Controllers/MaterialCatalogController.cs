@@ -213,7 +213,7 @@ public sealed class MaterialCatalogController(ConstructionDbContext db, StockPos
         if (await db.MaterialClassifications.AnyAsync(
             x => x.Id != currentId && (x.Code == code
                 || (x.Level == request.Level && x.ParentId == request.ParentId
-                    && x.Name.ToUpper() == name.ToUpper())), ct))
+                    && x.Name.Trim().ToUpper() == name.ToUpperInvariant())), ct))
             ModelState.AddModelError("code", "Classification code or name already exists under this parent.");
         return ModelState.IsValid;
     }
@@ -226,7 +226,7 @@ public sealed class MaterialCatalogController(ConstructionDbContext db, StockPos
             || string.IsNullOrWhiteSpace(request.Symbol))
             ModelState.AddModelError("code", "Code, name and symbol are required.");
         if (await db.MaterialUnits.AnyAsync(x => x.Id != currentId
-            && (x.Code == code || x.Name.ToUpper() == name.ToUpper()), ct))
+            && (x.Code == code || x.Name.Trim().ToUpper() == name.ToUpperInvariant()), ct))
             ModelState.AddModelError("code", "Unit code or name already exists.");
         return ModelState.IsValid;
     }

@@ -210,7 +210,7 @@ public sealed class SalesCreditNotesApiTests : IClassFixture<ConstructionApiFact
         var id = Interlocked.Increment(ref _sequence);
         var response = await client.PostAsJsonAsync("/api/customers", new CustomerRequest
         {
-            Code = $"CR-CUS-{id}", Name = "Owner",
+            Code = $"CR-CUS-{id}", Name = $"Owner {id}",
             ContactName = "Accounts", City = "Kanpur"
         });
         response.EnsureSuccessStatusCode();

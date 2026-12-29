@@ -82,6 +82,12 @@ public sealed class SuppliersController(ConstructionDbContext db) : ControllerBa
         if (await PartyMobileNumbers.ExistsAsync(db, phone, null, null, cancellationToken))
             return DuplicateMobile();
 
+        var normalizedName = request.Name.Trim().ToUpperInvariant();
+        var normalizedCity = (request.City ?? "").Trim().ToUpperInvariant();
+        if (phone.Length == 0 && await db.Suppliers.AnyAsync(x => x.Phone == ""
+            && x.Name.Trim().ToUpper() == normalizedName && x.City.Trim().ToUpper() == normalizedCity, cancellationToken))
+            return Conflict("Supplier name already exists at this location. Select the existing record or provide a distinct mobile number.");
+
         var supplier = new Supplier();
         Apply(supplier, request, phone);
         db.Suppliers.Add(supplier);
@@ -124,6 +130,12 @@ public sealed class SuppliersController(ConstructionDbContext db) : ControllerBa
 
         if (await PartyMobileNumbers.ExistsAsync(db, phone, null, id, cancellationToken))
             return DuplicateMobile();
+
+        var normalizedName = request.Name.Trim().ToUpperInvariant();
+        var normalizedCity = (request.City ?? "").Trim().ToUpperInvariant();
+        if (phone.Length == 0 && await db.Suppliers.AnyAsync(x => x.Id != id && x.Phone == ""
+            && x.Name.Trim().ToUpper() == normalizedName && x.City.Trim().ToUpper() == normalizedCity, cancellationToken))
+            return Conflict("Supplier name already exists at this location. Select the existing record or provide a distinct mobile number.");
 
         Apply(supplier, request, phone);
 

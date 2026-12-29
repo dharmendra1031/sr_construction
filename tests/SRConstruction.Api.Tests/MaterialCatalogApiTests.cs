@@ -72,7 +72,7 @@ public sealed class MaterialCatalogApiTests : IClassFixture<ConstructionApiFacto
 
         var materialRequest = new MaterialRequest
         {
-            Code = Code("MAT"), Name = "Managed construction cement",
+            Code = Code("MAT"), Name = Code("Managed construction cement"),
             Category = category.Name, Unit = unit.Code,
             ClassificationId = category.Id, UnitId = unit.Id,
             StandardRate = 350, ReorderLevel = 5
@@ -127,7 +127,7 @@ public sealed class MaterialCatalogApiTests : IClassFixture<ConstructionApiFacto
         var unit = (await unitResponse.Content.ReadFromJsonAsync<MaterialUnitResponse>())!;
         var request = new MaterialRequest
         {
-            Code = Code("MAT"), Name = "Mapped cement", Category = category.Name,
+            Code = Code("MAT"), Name = Code("Mapped cement"), Category = category.Name,
             Unit = unit.Code, ClassificationId = category.Id, UnitId = unit.Id,
             StandardRate = 350, ReorderLevel = 5
         };

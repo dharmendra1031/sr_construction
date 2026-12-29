@@ -153,7 +153,7 @@ public sealed class CustomerApiTests : IClassFixture<ConstructionApiFactory>
     private static CustomerRequest NewCustomer() => new()
     {
         Code = $"CUS-{Interlocked.Increment(ref _counter):D6}",
-        Name = "Construction Client",
+        Name = $"Construction Client {_counter}",
         ContactName = "Billing Contact",
         City = "Kanpur"
     };

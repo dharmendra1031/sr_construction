@@ -745,7 +745,7 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
             var customerResponse = await client.PostAsJsonAsync("/api/customers",
                 new CustomerRequest
                 {
-                    Code = $"REC-CUS-{n}", Name = "Customer",
+                    Code = $"REC-CUS-{n}", Name = $"Customer {n}",
                     ContactName = "Accounts", City = "Kanpur"
                 });
             customerResponse.EnsureSuccessStatusCode();
@@ -892,7 +892,7 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
             var supplierResponse = await client.PostAsJsonAsync("/api/suppliers",
                 new SupplierRequest
                 {
-                    Code = $"REC-SUP-{n}", Name = "Cement Vendor",
+                    Code = $"REC-SUP-{n}", Name = $"Cement Vendor {n}",
                     ContactName = "Sales", City = "Kanpur"
                 });
             supplierResponse.EnsureSuccessStatusCode();
@@ -918,7 +918,7 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
         var materialResponse = await client.PostAsJsonAsync("/api/materials",
             new MaterialRequest
             {
-                Code = $"REC-MAT-{n}", Name = "Cement",
+                Code = $"REC-MAT-{n}", Name = $"Cement {n}",
                 Category = "Civil", Unit = "Bag",
                 StandardRate = 100, ReorderLevel = 2
             });

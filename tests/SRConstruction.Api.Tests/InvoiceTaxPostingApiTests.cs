@@ -136,7 +136,7 @@ public sealed class InvoiceTaxPostingApiTests : IClassFixture<ConstructionApiFac
         var customer = await Create<CustomerResponse>(admin, "/api/customers",
             new CustomerRequest
             {
-                Code = Reference("TAX-CUST"), Name = "RA Tax Customer",
+                Code = Reference("TAX-CUST"), Name = "RA Tax Customer " + Guid.NewGuid().ToString("N")[..8],
                 ContactName = "Accounts", City = "Kanpur"
             });
         var project = await Create<ProjectResponse>(admin, "/api/projects",
@@ -326,7 +326,7 @@ public sealed class InvoiceTaxPostingApiTests : IClassFixture<ConstructionApiFac
         var customer = await Create<CustomerResponse>(admin, "/api/customers",
             new CustomerRequest
             {
-                Code = Reference("ADJ-CUS"), Name = "Credit Customer",
+                Code = Reference("ADJ-CUS"), Name = "Credit Customer " + Guid.NewGuid().ToString("N")[..8],
                 ContactName = "Accounts", City = "Kanpur"
             });
         var project = await Create<ProjectResponse>(admin, "/api/projects",
@@ -420,7 +420,7 @@ public sealed class InvoiceTaxPostingApiTests : IClassFixture<ConstructionApiFac
         var supplier = await Create<SupplierResponse>(client, "/api/suppliers",
             new SupplierRequest
             {
-                Code = Reference("TAX-SUP"), Name = "Vendor",
+                Code = Reference("TAX-SUP"), Name = "Vendor " + Guid.NewGuid().ToString("N")[..8],
                 ContactName = "Sales", City = "Kanpur"
             });
         var project = await Create<ProjectResponse>(client, "/api/projects",
@@ -440,7 +440,7 @@ public sealed class InvoiceTaxPostingApiTests : IClassFixture<ConstructionApiFac
         var material = await Create<MaterialResponse>(client, "/api/materials",
             new MaterialRequest
             {
-                Code = Reference("TAX-MAT"), Name = "Taxable Material",
+                Code = Reference("TAX-MAT"), Name = "Taxable Material " + Guid.NewGuid().ToString("N")[..8],
                 Category = "Civil", Unit = "Bag",
                 StandardRate = 100, ReorderLevel = 2
             });

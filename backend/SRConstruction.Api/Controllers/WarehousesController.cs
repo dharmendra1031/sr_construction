@@ -57,6 +57,10 @@ public sealed class WarehousesController(ConstructionDbContext db, StockPostingS
         Apply(item, request);
         if (await db.Warehouses.AnyAsync(x => x.Code == item.Code, cancellationToken))
             return Conflict("Warehouse code already exists.");
+        var normalizedName = item.Name.Trim().ToUpperInvariant();
+        if (await db.Warehouses.AnyAsync(x => x.Name.Trim().ToUpper() == normalizedName, cancellationToken))
+            return Conflict("Warehouse name already exists.");
+
         db.Warehouses.Add(item);
         if (!await SaveAsync(cancellationToken)) return Conflict("Warehouse code already exists.");
         await transaction.CommitAsync(cancellationToken);
@@ -75,6 +79,10 @@ public sealed class WarehousesController(ConstructionDbContext db, StockPostingS
         Apply(item, request);
         if (await db.Warehouses.AnyAsync(x => x.Id != id && x.Code == item.Code, cancellationToken))
             return Conflict("Warehouse code already exists.");
+        var normalizedName = item.Name.Trim().ToUpperInvariant();
+        if (await db.Warehouses.AnyAsync(x => x.Id != id && x.Name.Trim().ToUpper() == normalizedName, cancellationToken))
+            return Conflict("Warehouse name already exists.");
+
         if (!await SaveAsync(cancellationToken)) return Conflict("Warehouse code already exists.");
         await transaction.CommitAsync(cancellationToken);
         return Ok(Map(item));

@@ -202,6 +202,13 @@ public sealed class SqlServerIntegrationTests
         Assert.Single(concurrentUnits, x => x.StatusCode == HttpStatusCode.Created);
         Assert.Single(concurrentUnits, x => x.StatusCode == HttpStatusCode.BadRequest);
 
+        // Automatic numeric codes must not allow duplicate warehouse names under concurrent saves.
+        var concurrentWarehouses = await Task.WhenAll(
+            client.PostAsJsonAsync("/api/warehouses", new WarehouseRequest { Name = "SQL Duplicate Warehouse" }),
+            client.PostAsJsonAsync("/api/warehouses", new WarehouseRequest { Name = " sql duplicate warehouse " }));
+        Assert.Single(concurrentWarehouses, x => x.StatusCode == HttpStatusCode.Created);
+        Assert.Single(concurrentWarehouses, x => x.StatusCode == HttpStatusCode.Conflict);
+
         var concurrentGroups = await Task.WhenAll(
             client.PostAsJsonAsync("/api/material-catalog/classifications", new MaterialClassificationRequest
             {

@@ -84,6 +84,10 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
         if (customer is null || !customer.IsActive)
             return Conflict("Select an existing active client.");
 
+        var normalizedName = request.Name.Trim().ToUpperInvariant();
+        if (await db.Projects.AnyAsync(x => x.CustomerId == request.CustomerId && x.Name.Trim().ToUpper() == normalizedName, cancellationToken))
+            return Conflict("Project name already exists for this client.");
+
         var project = new Project();
         Apply(project, request, customer);
         db.Projects.Add(project);
@@ -127,6 +131,10 @@ public sealed class ProjectsController(ConstructionDbContext db, StockPostingSer
         var customer = await db.Customers.FindAsync([request.CustomerId], cancellationToken);
         if (customer is null || (!customer.IsActive && request.CustomerId != project.CustomerId))
             return Conflict("Select an existing active client.");
+        var normalizedName = request.Name.Trim().ToUpperInvariant();
+        if (await db.Projects.AnyAsync(x => x.Id != id && x.CustomerId == request.CustomerId && x.Name.Trim().ToUpper() == normalizedName, cancellationToken))
+            return Conflict("Project name already exists for this client.");
+
         if (request.CustomerId != project.CustomerId &&
             (await db.RaBillIssues.AnyAsync(x => x.RaBill.ProjectId == id, cancellationToken) ||
              await db.CustomerCashEntries.AnyAsync(x => x.ProjectId == id, cancellationToken)))

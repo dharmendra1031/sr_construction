@@ -170,6 +170,8 @@ async function main() {
     });
     const site = await submit(page, "/api/sites");
     assert.equal(site.projectId, project.id);
+    assert.equal((await post("/api/sites",{projectId:project.id, name:"  "+site.name.toUpperCase()+"  "})).status(),409);
+
 
     const catalogScreens = {
       Group: ["materialGroups", "Material Groups"],

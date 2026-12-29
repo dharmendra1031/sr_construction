@@ -177,7 +177,7 @@ public sealed class MoneyAccountApiTests : IClassFixture<ConstructionApiFactory>
         return new MoneyAccountRequest
         {
             Code = $"FIN-{id:D6}",
-            Name = type == MoneyAccountType.Cash ? "Office Cash" : "Company Bank",
+            Name = (type == MoneyAccountType.Cash ? "Office Cash " : "Company Bank ") + id,
             Type = type,
             BankName = type == MoneyAccountType.Bank ? "Test Bank" : "",
             AccountLast4 = type == MoneyAccountType.Bank ? "1234" : "",

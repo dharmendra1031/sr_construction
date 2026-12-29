@@ -125,7 +125,7 @@ public sealed class SupplierApiTests : IClassFixture<ConstructionApiFactory>
     private static SupplierRequest NewSupplier() => new()
     {
         Code = $"SUP-{Interlocked.Increment(ref _counter):D6}",
-        Name = "Steel Trader",
+        Name = $"Steel Trader {_counter}",
         ContactName = "Purchase Manager",
         City = "Kanpur"
     };

@@ -110,6 +110,11 @@ public sealed class MoneyAccountsController(
         if (await db.MoneyAccounts.AnyAsync(x => x.Code == code, cancellationToken))
             return Conflict("Account code already exists.");
 
+        var normalizedName = request.Name.Trim().ToUpperInvariant();
+        if (await db.MoneyAccounts.AnyAsync(x => x.Type == request.Type
+            && x.Name.Trim().ToUpper() == normalizedName, cancellationToken))
+            return Conflict("Account name already exists for this account type.");
+
         var userId = StockPostingService.GetUserId(User);
         if (userId is null)
             return Unauthorized();

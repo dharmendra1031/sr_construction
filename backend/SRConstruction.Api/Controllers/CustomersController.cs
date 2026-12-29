@@ -81,6 +81,12 @@ public sealed class CustomersController(ConstructionDbContext db) : ControllerBa
         if (await PartyMobileNumbers.ExistsAsync(db, phone, null, null, cancellationToken))
             return DuplicateMobile();
 
+        var normalizedName = request.Name.Trim().ToUpperInvariant();
+        var normalizedCity = (request.City ?? "").Trim().ToUpperInvariant();
+        if (phone.Length == 0 && await db.Customers.AnyAsync(x => x.Phone == ""
+            && x.Name.Trim().ToUpper() == normalizedName && x.City.Trim().ToUpper() == normalizedCity, cancellationToken))
+            return Conflict("Customer name already exists at this location. Select the existing record or provide a distinct mobile number.");
+
         var customer = new Customer();
         Apply(customer, request, phone);
         db.Customers.Add(customer);
@@ -123,6 +129,12 @@ public sealed class CustomersController(ConstructionDbContext db) : ControllerBa
 
         if (await PartyMobileNumbers.ExistsAsync(db, phone, id, null, cancellationToken))
             return DuplicateMobile();
+
+        var normalizedName = request.Name.Trim().ToUpperInvariant();
+        var normalizedCity = (request.City ?? "").Trim().ToUpperInvariant();
+        if (phone.Length == 0 && await db.Customers.AnyAsync(x => x.Id != id && x.Phone == ""
+            && x.Name.Trim().ToUpper() == normalizedName && x.City.Trim().ToUpper() == normalizedCity, cancellationToken))
+            return Conflict("Customer name already exists at this location. Select the existing record or provide a distinct mobile number.");
 
         Apply(customer, request, phone);
 

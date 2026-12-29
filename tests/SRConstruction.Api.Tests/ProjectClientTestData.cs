@@ -10,7 +10,7 @@ internal static class ProjectClientTestData
         var response = await client.PostAsJsonAsync("/api/customers", new CustomerRequest
         {
             Code = "PRC-" + Guid.NewGuid().ToString("N")[..20],
-            Name = name
+            Name = name + " " + Guid.NewGuid().ToString("N")[..8]
         });
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<CustomerResponse>())!.Id;

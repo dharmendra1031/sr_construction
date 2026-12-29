@@ -959,7 +959,7 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
         Assert.Equal(300m, returned.ReturnedAmount);
         Assert.Equal(700m, returned.NetAmount);
         Assert.Equal(invoice.Id, returned.PurchaseInvoiceId);
-        Assert.Equal("Cement Traders", returned.SupplierName);
+        Assert.Equal((await client.GetFromJsonAsync<SupplierResponse>($"/api/suppliers/{supplierId}"))!.Name, returned.SupplierName);
 
         var filtered = await client.GetFromJsonAsync<PagedResult<PurchaseHistoryResponse>>(
             $"/api/purchase-history?materialId={materials[0]}&fromDate=2026-11-14&toDate=2026-11-14&search={invoice.InvoiceNumber}");
@@ -1061,7 +1061,7 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
         var warehouseResult = await client.PostAsJsonAsync("/api/warehouses", new WarehouseRequest
         {
             Code = "WH-" + Guid.NewGuid().ToString("N")[..12],
-            Name = "Main Godown", Location = "Kanpur"
+            Name = "Main Godown " + Guid.NewGuid().ToString("N")[..8], Location = "Kanpur"
         });
         warehouseResult.EnsureSuccessStatusCode();
         var warehouse = (await warehouseResult.Content.ReadFromJsonAsync<WarehouseResponse>())!;
@@ -1207,7 +1207,7 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
         var materialId = materials[0];
         var warehouseResponse = await client.PostAsJsonAsync("/api/warehouses", new WarehouseRequest
         {
-            Code = "REC-" + Guid.NewGuid().ToString("N")[..12], Name = "Reconciliation store", Location = "Kanpur"
+            Code = "REC-" + Guid.NewGuid().ToString("N")[..12], Name = "Reconciliation store " + Guid.NewGuid().ToString("N")[..8], Location = "Kanpur"
         });
         Assert.Equal(HttpStatusCode.Created, warehouseResponse.StatusCode);
         var warehouse = (await warehouseResponse.Content.ReadFromJsonAsync<WarehouseResponse>())!;
@@ -1390,7 +1390,7 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
         var supplierResponse = await client.PostAsJsonAsync("/api/suppliers",
             new SupplierRequest
             {
-                Code = $"PUR-SUP-{sequence}", Name = "Cement Traders",
+                Code = $"PUR-SUP-{sequence}", Name = $"Cement Traders {sequence}",
                 ContactName = "Sales", City = "Kanpur"
             });
         supplierResponse.EnsureSuccessStatusCode();
@@ -1421,7 +1421,7 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
             var response = await client.PostAsJsonAsync("/api/materials",
                 new MaterialRequest
                 {
-                    Code = $"PUR-MAT-{sequence}-{i}", Name = $"Material {i}",
+                    Code = $"PUR-MAT-{sequence}-{i}", Name = $"Material {sequence}-{i}",
                     Category = "Civil", Unit = "Bag",
                     StandardRate = 100, ReorderLevel = 10
                 });

@@ -292,7 +292,7 @@ public sealed class MastersApiTests : IClassFixture<ConstructionApiFactory>
     private static MaterialRequest NewMaterial() => new()
     {
         Code = NextCode("MAT"),
-        Name = "TMT Steel 12 mm",
+        Name = $"TMT Steel 12 mm {_sequence}",
         Category = "Steel",
         Unit = "MT",
         StandardRate = 59000,

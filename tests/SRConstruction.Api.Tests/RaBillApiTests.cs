@@ -186,13 +186,13 @@ public sealed class RaBillApiTests : IClassFixture<ConstructionApiFactory>
         Assert.True(issue.Id > 0);
         Assert.Equal(customerId, issue.CustomerId);
         Assert.Equal(bill.Amount, issue.Amount);
-        Assert.Equal("Construction Owner", issue.CustomerName);
+        Assert.Equal((await admin.GetFromJsonAsync<CustomerResponse>($"/api/customers/{customerId}"))!.Name, issue.CustomerName);
 
         var saved = await admin.GetFromJsonAsync<RaBillResponse>($"/api/ra-bills/{bill.Id}");
         Assert.NotNull(saved);
         Assert.Equal("Issued", saved.Status);
         Assert.Equal(customerId, saved.CustomerId);
-        Assert.Equal("Construction Owner", saved.IssuedCustomerName);
+        Assert.Equal(issue.CustomerName, saved.IssuedCustomerName);
         Assert.NotNull(saved.IssuedUtc);
 
         var history = await admin.GetFromJsonAsync<PagedResult<RaBillResponse>>(
@@ -383,7 +383,7 @@ public sealed class RaBillApiTests : IClassFixture<ConstructionApiFactory>
         var response = await client.PostAsJsonAsync("/api/customers",
             new CustomerRequest
             {
-                Code = $"RA-CUS-{sequence}", Name = "Construction Owner",
+                Code = $"RA-CUS-{sequence}", Name = $"Construction Owner {sequence}",
                 ContactName = "Accounts", City = "Kanpur"
             });
         response.EnsureSuccessStatusCode();

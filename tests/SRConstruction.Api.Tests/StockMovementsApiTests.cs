@@ -429,7 +429,7 @@ public sealed class StockMovementsApiTests : IClassFixture<ConstructionApiFactor
         if (warehouseMode)
         {
             var response = await client.PostAsJsonAsync("/api/warehouses", new WarehouseRequest
-            { Code = "ADJ-" + Guid.NewGuid().ToString("N")[..12], Name = "Adjustment store", Location = "Kanpur" });
+            { Code = "ADJ-" + Guid.NewGuid().ToString("N")[..12], Name = "Adjustment store " + Guid.NewGuid().ToString("N")[..8], Location = "Kanpur" });
             response.EnsureSuccessStatusCode();
             warehouseId = (await response.Content.ReadFromJsonAsync<WarehouseResponse>())!.Id;
         }
@@ -555,7 +555,7 @@ public sealed class StockMovementsApiTests : IClassFixture<ConstructionApiFactor
 
         var materialResponse = await client.PostAsJsonAsync("/api/materials", new MaterialRequest
         {
-            Code = $"MOV-MAT-{id}", Name = "Cement", Category = "Civil",
+            Code = $"MOV-MAT-{id}", Name = $"Cement {id}", Category = "Civil",
             Unit = "Bag", StandardRate = 100, ReorderLevel = 10
         });
         materialResponse.EnsureSuccessStatusCode();
