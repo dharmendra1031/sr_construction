@@ -50,7 +50,7 @@ Current backend scope:
 
 - `/api/projects` — project list, detail, create, update and activate/deactivate
 - `/api/sites` — sites linked to a project, including project-state validation
-- `/api/materials` — construction material master; rate, unit, category and reorder level
+- `/api/materials` — construction material master; name, unit and category (rates entered on purchase invoices)
 - `/api/health` — process availability only, not a database-health probe
 
 For each master: `GET` list and `GET /{id}`, `POST`, `PUT /{id}` and `PATCH /{id}/status`. Lists support pagination and relevant search filters. Duplicate codes and invalid data are rejected.

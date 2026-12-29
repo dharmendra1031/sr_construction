@@ -232,6 +232,35 @@ public sealed class MastersApiTests : IClassFixture<ConstructionApiFactory>
         Assert.Equal(425m, updated.StandardRate);
     }
 
+    [Fact]
+    public async Task Material_IdentityOnlyEditPreservesLegacySettings()
+    {
+        var legacy = NewMaterial();
+        legacy.StandardRate = 125;
+        legacy.ReorderLevel = 8;
+        var created = await _client.PostAsJsonAsync("/api/materials", legacy);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var material = (await created.Content.ReadFromJsonAsync<MaterialResponse>())!;
+        var saved = await _client.PutAsJsonAsync($"/api/materials/{material.Id}", new
+        {
+            name = "Updated material", category = material.Category, unit = material.Unit
+        });
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var updated = (await saved.Content.ReadFromJsonAsync<MaterialResponse>())!;
+        Assert.Equal("Updated material", updated.Name);
+        Assert.Equal(125m, updated.StandardRate);
+        Assert.Equal(8m, updated.ReorderLevel);
+        // New identity-only material needs neither setting.
+        var fresh = await _client.PostAsJsonAsync("/api/materials", new
+        {
+            name = "New material", category = material.Category, unit = material.Unit
+        });
+        Assert.Equal(HttpStatusCode.Created, fresh.StatusCode);
+        var clean = (await fresh.Content.ReadFromJsonAsync<MaterialResponse>())!;
+        Assert.Equal(0m, clean.StandardRate);
+        Assert.Equal(0m, clean.ReorderLevel);
+    }
+
     private async Task<ProjectResponse> CreateProjectAsync()
     {
         var response = await _client.PostAsJsonAsync("/api/projects", await NewProject());

@@ -256,8 +256,9 @@ public sealed class MaterialsController(ConstructionDbContext db, StockPostingSe
         material.Unit = request.Unit.Trim();
         material.ClassificationId = request.ClassificationId;
         material.UnitId = request.UnitId;
-        material.StandardRate = request.StandardRate;
-        material.ReorderLevel = request.ReorderLevel;
+        // An identity-only edit must not overwrite settings from older records.
+        if (request.StandardRate is decimal rate) material.StandardRate = rate;
+        if (request.ReorderLevel is decimal reorder) material.ReorderLevel = reorder;
     }
 
     private static MaterialResponse Map(Material material) =>

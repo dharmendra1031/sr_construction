@@ -65,11 +65,12 @@ public sealed class MaterialRequest
     [Required, MaxLength(30)]
     public string Unit { get; set; } = "";
 
+    // Legacy optional values: the material form no longer sends these.
     [Range(typeof(decimal), "0", "9999999999999999")]
-    public decimal StandardRate { get; set; }
+    public decimal? StandardRate { get; set; }
 
     [Range(typeof(decimal), "0", "9999999999999999")]
-    public decimal ReorderLevel { get; set; }
+    public decimal? ReorderLevel { get; set; }
 }
 
 public sealed class StatusRequest

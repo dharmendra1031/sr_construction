@@ -414,8 +414,6 @@
       unit: item.unit,
       categoryId: item.classificationId ?? null,
       unitId: item.unitId ?? null,
-      rate: item.standardRate,
-      min: item.reorderLevel,
       status: status(item.isActive)
     })
   };
@@ -587,9 +585,7 @@
       category: fields.category,
       unit: fields.unit,
       ...(fields.categoryId ? { classificationId: Number(fields.categoryId) } : {}),
-      ...(fields.unitId ? { unitId: Number(fields.unitId) } : {}),
-      standardRate: Number(fields.rate),
-      reorderLevel: Number(fields.min)
+      ...(fields.unitId ? { unitId: Number(fields.unitId) } : {})
     })
   };
 

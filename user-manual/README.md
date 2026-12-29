@@ -300,13 +300,13 @@ INVENTORY • Open: Inventory \> Material / Item Master • New: Add material
 
 > **1.** Material / Item Master mein Add material click karein.
 >
-> **2.** Material code aur Description bharein.
+> **2.** Material name bharein. Material No. automatic banega.
 >
-> **3.** Group \> Subgroup \> Category aur Unit select karein.
+> **3.** Category aur Unit select karein.
 >
-> **4.** Standard rate, Minimum stock bharkar Save karein.
+> **4.** Save karein. Purchase Invoice par actual rate aur quantity enter karein.
 
-**Example:** CEMENT-43, Cement OPC 43, Unit BAG, Minimum stock 20.
+**Example:** Cement OPC 43, Category Cement, Unit BAG.
 
 **After action:** Material Purchase, Opening Stock aur Site Issues mein select hoga.
 

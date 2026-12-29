@@ -42,7 +42,7 @@ These mappings **do not change the approved UI markup**. Use a thin mapper in th
 | --- | --- | --- | --- |
 | Projects | `GET /api/projects` | `client=clientName`, `manager=managerName`, `budget=contractValue`, `progress=progressPercentage`, `status=isActive ? "Active" : "Inactive"` | `{code,name,clientName,location,managerName,contractValue,progressPercentage}` |
 | Sites | `GET /api/sites` | `site=name`, `project=projectName`, `supervisor=supervisorName`, `stage=workStage`, `status=isActive ? "Active" : "Inactive"` | `{projectId:int,code,name,location,supervisorName,workStage}` |
-| Material Master | `GET /api/materials` | `rate=standardRate`, `min=reorderLevel`, `status=isActive ? "Active" : "Inactive"` | `{code,name,category,unit,standardRate,reorderLevel}` |
+| Material Master | `GET /api/materials` | `status=isActive ? "Active" : "Inactive"` | `{code,name,category,unit,classificationId,unitId}` |
 | Supplier Management | `GET /api/suppliers` | `contact=contactName`, `balance=outstandingBalance` (nullable until the supplier ledger is implemented), `status=isActive ? "Active" : "Inactive"` | `{code,name,contactName,phone,city}` |
 
 All API list endpoints currently return `{items,total,page,pageSize}`, not an array. IDs must remain **numeric**. Do not use project names or material names as foreign keys. The topbar project list must come from `GET /api/projects` and use numeric project IDs. Material stock quantity belongs to **site-wise inventory**, not the item master.
@@ -71,7 +71,7 @@ All API list endpoints currently return `{items,total,page,pageSize}`, not an ar
 
 - **Projects (`#projects`):** client→clientName, manager→managerName, progress→progressPercentage, budget→contractValue, status←isActive.
 - **Construction Sites (`#sites`):** site→name, project→projectName (display), projectId required for writes, supervisor→supervisorName, stage→workStage, status←isActive.
-- **Material / Item Master (`#items`):** rate→standardRate, min→reorderLevel, status←isActive; material has no stock balance.
+- **Material / Item Master (`#items`):** name, category and unit; material has no price or stock entry fields. Status maps from isActive.
 - **Opening Stock (`#opening`):** date, siteId, lines[materialId, quantity, unitCost]; number generated server-side; one-time posting.
 - **Stock Adjustment (`#adjustment`):** physical count, reason, siteId, materialId; system quantity computed server-side; reviewed posting.
 - **Stock Valuation (`#valuation`):** qty and value calculated from posted stock transactions and valuation method.

@@ -238,12 +238,8 @@ async function main() {
     assert.equal(categoryLabel,group.name+" / "+subgroup.name+" / "+category.code+" · "+category.name);
     assert.ok(!(await page.locator("#field_categoryId").innerText()).includes(incompleteGroup.name));
     await page.locator("#field_unitId").selectOption(String(unit.id));
-    assert.equal(await page.locator("#field_rate").isVisible(),false);
-    for(const field of ["rate","min"])assert.match(await page.locator('label[for="field_'+field+'"]').textContent(),/optional/i);
-    await page.locator("#recordFormFields details.optional-fields summary").click();
-    await fill(page, {
-      code: `FIN-M-${runId}`, name: materialName, rate: 100, min: 0
-    });
+    assert.equal(await page.locator("#field_rate, #field_min, #field_weight").count(),0);
+    await fill(page, { name: materialName });
     const material = await submit(page, "/api/materials");
     assert.equal(material.classificationId, category.id);
     assert.equal(material.unitId, unit.id);

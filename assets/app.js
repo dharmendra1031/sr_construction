@@ -1082,7 +1082,7 @@ function foldOptionalFields(form, names, label="Additional details (optional)", 
   if(!controls.length)return;
   const details=document.createElement("details");
   details.className="col-12 optional-fields";
-  details.open=controls.some(field=>field.value.trim()!==""&&!(["progress","rate","min"].includes(field.name)&&Number(field.value)===0));
+  details.open=controls.some(field=>field.value.trim()!==""&&!(field.name==="progress"&&Number(field.value)===0));
   const summary=document.createElement("summary");
   summary.textContent=label;
   const group=document.createElement("div");
@@ -1113,14 +1113,14 @@ function showForm(s,row=null) {
     projects:["customerId","name","location","manager","budget","progress"],
     sites:["projectId","site","location","supervisor","stage"],
     warehouses:["name","location","supervisor"],
-    items:["name","categoryId","unitId","rate","min"],
+    items:["name","categoryId","unitId"],
     suppliers:["name","contact","phone","city"],
     customers:["name","contact","phone","city"]
   }[key];
-  const labelsMap={projectId:"Project",min:"Minimum stock (optional)",budget:"Contract value (₹, optional)",progress:"Progress (%, optional)",manager:"Project manager (optional)"};
+  const labelsMap={projectId:"Project",budget:"Contract value (₹, optional)",progress:"Progress (%, optional)",manager:"Project manager (optional)"};
   const partyMaster=["customers","suppliers"].includes(key);
   if(partyMaster)Object.assign(labelsMap,{contact:"Contact person (optional)",city:"City (optional)"});
-  if(key==="items")Object.assign(labelsMap,{name:"Material name",rate:"Standard rate (₹ / unit, optional)",min:"Minimum stock (optional)"});
+  if(key==="items")Object.assign(labelsMap,{name:"Material name"});
   if(key==="projects")Object.assign(labelsMap,{location:"Location (optional)"});
   if(key==="sites")Object.assign(labelsMap,{site:"Site / block name",location:"Site address (optional)",supervisor:"Site in-charge (optional)",stage:"Current work stage (optional)"});
   if(key==="warehouses")Object.assign(labelsMap,{location:"Warehouse address (optional)",supervisor:"Store in-charge (optional)"});
@@ -1135,23 +1135,21 @@ function showForm(s,row=null) {
       return `<div class="col-sm-6"><label class="form-label" for="field_${name}">${label} *</label><select class="form-select" id="field_${name}" name="${name}" required disabled><option value="">Loading masters…</option></select></div>`;
     }
     const column=s.columns.find(c=>c.key===name);
-    const numeric=["budget","progress","rate","min"].includes(name);
-    const required=!["contact","city","budget"].includes(name) && !(key==="projects"&&["location","manager","progress"].includes(name)) && !(key==="warehouses" && ["location","supervisor"].includes(name)) && !(key==="sites"&&["location","supervisor","stage"].includes(name)) && !(key==="items"&&["rate","min"].includes(name));
+    const numeric=["budget","progress"].includes(name);
+    const required=!["contact","city","budget"].includes(name) && !(key==="projects"&&["location","manager","progress"].includes(name)) && !(key==="warehouses" && ["location","supervisor"].includes(name)) && !(key==="sites"&&["location","supervisor","stage"].includes(name));
     const max=name==="location"?200:["contact","manager","supervisor","stage"].includes(name)?120:name==="city"?100:150;
-    return `<div class="${numeric||(key==="projects"&&name!=="name"&&name!=="location")||(key==="sites"&&!["site","location"].includes(name))||partyMaster||key==="items"||(key==="warehouses"&&!["name","location"].includes(name))?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${(["projects","sites","items","warehouses"].includes(key)||partyMaster)&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"${key==="sites"&&name==="stage"?' placeholder="e.g. Foundation, Structure, Finishing"':""}></div>`;
+    return `<div class="${numeric||(key==="projects"&&name!=="name"&&name!=="location")||(key==="sites"&&!["site","location"].includes(name))||partyMaster||(key==="warehouses"&&!["name","location"].includes(name))?"col-sm-6":"col-12"}"><label class="form-label" for="field_${e(name)}">${e(labelsMap[name]||column?.label||name)}${(["projects","sites","items","warehouses"].includes(key)||partyMaster)&&required?" *":""}</label><input class="form-control" id="field_${e(name)}" name="${e(name)}" type="${numeric?"number":"text"}" ${numeric?`min="0" step="0.01" max="${name==="progress"?"100":"9999999999999999"}"`:`maxlength="${max}"`} ${required?"required":""} autocomplete="off"${key==="sites"&&name==="stage"?' placeholder="e.g. Foundation, Structure, Finishing"':""}></div>`;
   }).join("");
   const form=document.getElementById("recordForm");form.reset();
   if(row)fields.forEach(name=>{
     const element=form.elements.namedItem(name);
     if(element)element.value=name==="budget" && row[name]===0 ? "" : (row[name]??"");
   });
-  else if(key==="items")form.elements.namedItem("min").value="0";
   else if(key==="projects")form.elements.namedItem("progress").value="0";
   else if(key==="sites"&&state.project)form.elements.namedItem("projectId").value=state.project;
   if(partyMaster)foldOptionalFields(form,["contact","city"],"Additional contact details (optional)");
   if(key==="warehouses")foldOptionalFields(form,["location","supervisor"],"Additional details (optional)");
   if(key==="sites")foldOptionalFields(form,["location","supervisor","stage"],"Additional details (optional)");
-  if(key==="items")foldOptionalFields(form,["rate","min"],"Rate and stock alert (optional)");
   if(key==="projects")foldOptionalFields(form,["location","manager","budget","progress"],"Additional details (optional)");
   const saveButton=form.querySelector('[type="submit"]');
   const siteProject=form.querySelector("#field_projectId");

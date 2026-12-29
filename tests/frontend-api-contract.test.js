@@ -78,14 +78,15 @@ test("sites: writes use numeric foreign keys, never project names", () => {
   assert.ok(!Object.hasOwn(request, "project"));
 });
 
-test("items: rate and reorder level map to backend fields", () => {
+test("items: material identity never submits rate or reorder level", () => {
   const request = contract.createRequest("items", {
     code: "MAT-1", name: "Cement", category: "Civil",
     unit: "Bag", rate: "415.50", min: "40"
   });
 
-  assert.equal(request.standardRate, 415.5);
-  assert.equal(request.reorderLevel, 40);
+  assert.ok(!Object.hasOwn(request, "standardRate"));
+  assert.ok(!Object.hasOwn(request, "reorderLevel"));
+  assert.ok(!screens.items.columns.some(c => ["rate","min"].includes(c.key)));
   assert.ok(!Object.hasOwn(request, "qty"));
 });
 
