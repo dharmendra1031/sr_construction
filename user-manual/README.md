@@ -73,27 +73,27 @@ Opening Stock (sirf old stock ke liye) ya Purchase Invoices \> Receive all mater
 
 ## C. Purchase & supplier
 
-Supplier Management \> Add supplier → Purchase Invoices \> New draft invoice → Goods Receive all materials → Purchase Payments \> Record payment; zarurat par Select paying account
+Supplier Management \> Add supplier → Purchase Invoices \> New draft invoice → Goods Receive all materials → Purchase Payments \> Record payment; paying Cash/Bank account isi form mein select karein
 
-## D. Customer billing
+## D. Customer Cash In / Cash Out
 
-Customer Management \> Add customer → Project Client link verify → Sales Invoices / RA Bills \> New RA draft → Admin Issue RA bill for project client → Customer Receipts \> Record receipt; Sales Invoices / RA Bills ka History tab check
+Customers \> Customer Management → Add customer → Accounts \> Customer Ledger → Customer select → Cash In / Cash Out → Project (optional), Cash/Bank account, date, amount → Save
 
 ## E. Finance & reports
 
 Cash / Bank Account masters → Internal Transfers, Customer Ledger, Supplier Ledger → Outstanding Report aur Day Book
 
-| **IMPORTANT DIFFERENCE** Purchase Draft stock nahi badhata. Receive all materials stock add karta hai. Supplier Payment record karna aur Cash/Bank se fund karna alag steps hain. |
+| **IMPORTANT DIFFERENCE** Purchase Draft stock nahi badhata. Receive all materials stock add karta hai. Naye Supplier Payment mein Cash/Bank account mandatory hai; dono balances ek saath update hote hain. |
 |-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 
 # 03 \| Roles: kaun kya kar sakta hai?
 
 | **Role**       | **Use cases / allowed actions**                                                                          |
 |----------------|----------------------------------------------------------------------------------------------------------|
-| Admin          | All approved masters + stock posting + purchase return + RA issue + credit notes + financial corrections |
-| ProjectManager | Projects/Sites edit, Material master edit, RA measurement draft; final RA Issue Admin karta hai          |
+| Admin          | All approved masters + stock posting + purchase return + customer cash + historical financial corrections |
+| ProjectManager | Projects/Sites edit, Material master edit          |
 | StoreKeeper    | Material master, Opening Stock, Stock Adjustment, Site Material Issue, Purchase Receive                  |
-| Accountant     | Supplier/Customer, Purchase Draft, Supplier Payment/Funding, Customer Receipt, Cash/Bank    |
+| Accountant     | Supplier/Customer, Purchase Draft, Supplier Payment, Customer Cash In/Out, Cash/Bank    |
 | Viewer         | Permitted records/reports view only; posting nahi                                                        |
 
 Exact access server-side check hota hai. Button dikhne/na dikhne par bhi server final authority hai.
@@ -107,9 +107,9 @@ Exact access server-side check hota hai. Button dikhne/na dikhne par bhi server 
 | Work / location        | Site par kahan/kis kaam ke liye material issue hua                   |
 | Issued to       | Material kis staff/worker ko hand over hua                           |
 | Physical quantity | Manual counting ke baad actual quantity                              |
-| RA Bill           | Construction work measurement ke against issued bill                 |
+| Previous billing  | Purane issued bills ka preserved history; naya bill nahi banta |
 | Outstanding       | Customer se lena / supplier ko dena baaki amount                     |
-| Funding           | Recorded supplier payment ko company Cash/Bank account se link karna |
+| Funding           | Purane account-pending supplier payment ko Cash/Bank se link karna |
 
 # 04 \| Practical example: Site Material Issue
 
@@ -138,31 +138,28 @@ Exact access server-side check hota hai. Button dikhne/na dikhne par bhi server 
 |-------------|-------------------------------------------------------|-------------------------------------------|
 | 1\. Draft   | Purchase Invoices \> New draft invoice \> Save purchase draft | Stock: no change; Payable: no change      |
 | 2\. Receive | Draft View \> Receive all materials                   | Selected location stock +Qty; Supplier payable created |
-| 3\. Payment | Purchase Payments \> Record payment                   | Supplier outstanding reduces              |
-| 4\. Funding | Payment View \> Select paying account                     | Cash/Bank book balance reduces            |
+| 3\. Payment | Purchase Payments \> Record payment + paying account | Supplier outstanding aur cash/bank reduce              |
+| 4\. Funding | Account balance aur voucher verify karein | Dono balances ek hi save mein updated            |
 | 5\. Review  | Outstanding Report / Supplier Ledger   | Outstanding and account balances checked   |
 
 Example: Cement 25 BAG × Rs 340 = Rs 8,500. Goods received; then Rs 3,000 supplier payment.
 
-Outstanding after payment: Rs 5,500 (assuming no returns, deductions or other changes). Cash/Bank book sirf funding ke baad debit hota hai.
+Outstanding after payment: Rs 5,500 (assuming no returns, deductions or other changes). Cash/Bank book payment save hote hi debit hota hai.
 
 | **AVOID THIS MISTAKE** Save purchase draft par Draft banne ko physical delivery mat samjhein. Payment record ho gaya = bank transfer executed, aisa bhi nahi hai. |
 |-----------------------------------------------------------------------------------------------------------------------------------------------------------|
 
-# 06 \| Practical example: RA Billing & Collection
+# 06 \| Practical example: Customer Cash In / Cash Out
 
-| **Step** | **What to do**                                       | **Result**                                   |
-|----------|------------------------------------------------------|----------------------------------------------|
-| 1        | Sales Invoices / RA Bills \> New RA draft            | Measurement draft, no receivable             |
-| 2        | Project, Period, work Qty and Rate fill, Save record | Draft amount saved                           |
-| 3        | Admin \> View \> Issue RA bill \> Verify project client    | Issued bill; customer receivable             |
-| 4        | Customer Receipts \> Record receipt                  | Receivable reduces; selected account updated |
-| 5        | Sales Invoices / RA Bills (History tab) / Customer Ledger                      | Credited, collected, balance verified        |
+| Step | What to do | Result |
+|---|---|---|
+| 1 | Accounts → Customer Ledger → Customer select | Customer history |
+| 2 | Cash In ya Cash Out click karein | Single form |
+| 3 | Project (optional), Cash/Bank account, date aur amount | Correct party / project |
+| 4 | Save | Customer aur account balance ek saath update |
+| 5 | Customer Ledger / Day Book verify karein | Posted cash movement |
 
-Example: Plastering 40 SQM × Rs 500 = Rs 20,000. Customer ne Rs 8,000 pay kiye, to Rs 12,000 due (without other credits).
-
-| **PERMISSIONS** ProjectManager RA Draft bana sakta hai. Final Issue RA bill action Admin ko available hai. Issued amount ko silently edit nahi karna chahiye. |
-|---------------------------------------------------------------------------------------------------------------------------------------------------------------|
+Example: Customer se ₹8,000 mile aur ₹2,000 wapas diye; net Cash In ₹6,000. Koi invoice nahi banta.
 
 # 07 \| Screen index
 
@@ -212,17 +209,9 @@ Neeche kisi screen naam par click karke guide par ja sakte hain.
 
 > [17 Purchase Payments](#screen-17-purchase-payments)
 
-**SALES & BILLING**
+**CUSTOMERS**
 
 > [18 Customer Management](#screen-18-customer-management)
-
-> [19 Sales Invoices / RA Bills](#screen-19-sales-invoices-ra-bills)
-
-> [20 Sales History](#screen-20-sales-history)
-
-> [21 Credit Notes](#screen-21-credit-notes)
-
-> [22 Customer Receipts](#screen-22-customer-receipts)
 
 **ACCOUNTS**
 
@@ -268,7 +257,7 @@ DASHBOARD • Open: Dashboard
 
 **Purpose:** Har contract ko existing Client (Customer Master) se link karna.
 
-1. Pehle Sales & Billing → Customer Management mein client search karein. Agar nahi hai to Add customer se banayein.
+1. Pehle Customers → Customer Management mein client search karein. Agar nahi hai to Add customer se banayein.
 2. Projects → New project kholein. Project code, Project name aur baaki required details bharein.
 3. Find client by code or name mein search karein; Client * dropdown se existing customer select karein. Free-text client naam par depend na karein.
 4. Location, Project manager, Contract value aur Progress (%) check karke Save record karein.
@@ -277,7 +266,7 @@ DASHBOARD • Open: Dashboard
 
 **Example:** Customer Rohan Developers → Project Rohan Flat → Site TP Nagar.
 
-**Result:** Project client RA bill ke bill-to client ka source hai. Wrong customer select karke bill issue na karein.
+**Result:** Project ka linked client Customer Ledger mein project-wise cash entry ke liye use hota hai.
 
 **Access:** Admin / ProjectManager for project management; final financial closing/reopening restricted.
 
@@ -545,24 +534,24 @@ PURCHASE • Open: Purchase \> Supplier Management • New: Add supplier
 **Open:** Purchase → Purchase Payments → Record payment.
 
 1. Received invoice choose karein; Supplier aur Outstanding verify karein.
-2. Amount, Payment date, Method aur unique Reference enter karein.
+2. Amount, Payment date, Method, unique Reference aur actual paying Cash/Bank account select karein.
 3. Same supplier ki aur invoices ek payment mein settle karni hon to additional invoice allocation add karein aur har invoice ka amount alag enter karein. Different suppliers ke liye separate vouchers banayein.
-4. Total allocated payment check karke Save record karein.
-5. Payment voucher View → Select paying account mein actual Cash/Bank account choose karein. Combined amount ke liye sufficient account balance verify karke Update paying account karein.
+4. Total payment aur paying account balance check karke Save record karein; supplier payable aur Cash/Bank ek saath update honge.
+5. Sirf purane Account pending vouchers mein View → Select paying account se correction karein.
 6. Payment register mein consolidated voucher, Supplier Ledger mein invoice-wise allocation, Day Book/Cash/Bank mein funded movement verify karein.
 7. Galat payment ho to Admin complete voucher reversal action use kare; individual child allocations reverse nahi hoti. Funded reversal mein restored funds confirmation check karein.
 
-**Example:** Invoice A ₹8,500 due, B ₹2,000 due. A ko ₹3,000 aur B ko ₹2,000 = one ₹5,000 payment. Remaining total ₹5,500. Cash/Bank balance funding ke baad ₹5,000 ghatta hai.
+**Example:** Invoice A ₹8,500 due, B ₹2,000 due. A ko ₹3,000 aur B ko ₹2,000 = one ₹5,000 payment. Remaining total ₹5,500. Cash/Bank balance save hote hi ₹5,000 ghatta hai.
 
-**Important:** Account pending ka matlab payment record hai, account funding baaki hai. Actual cash/bank transfer software record se separately verify karein.
+**Important:** Account pending sirf old vouchers mein hai. Naya payment bina account ke save nahi hoga. Actual cash/bank transfer software record se separately verify karein.
 
 **Access:** Admin, Accountant record/fund; Admin reverse.
 
 ## SCREEN 18 Customer Management
 
-SALES & BILLING • Open: Sales & Billing \> Customer Management • New: Add customer
+CUSTOMERS • Open: Customers \> Customer Management • New: Add customer
 
-**Purpose:** Jinko construction bill banega unka record rakhne ke liye.
+**Purpose:** Construction clients ka master aur cash ledger maintain karne ke liye.
 
 > **1.** Customer Management \> Add customer click karein.
 >
@@ -572,88 +561,15 @@ SALES & BILLING • Open: Sales & Billing \> Customer Management • New: Add cu
 
 **Example:** CUS-101, Rohan Developers, Kanpur.
 
-**After action:** Project banate waqt existing Customer Master record ko Client select karein; RA bill mein wahi linked client verify hota hai.
+**After action:** Project banate waqt existing Customer Master record ko Client select karein; Project-wise Cash In/Out mein wahi linked client select hota hai.
 
-**Check:** Customer balance manually edit nahi hota; issued bills/receipts se banta hai.
+**Check:** Customer balance posted Cash In/Out aur purane financial records se banta hai.
 
 **Access: View: signed-in staff \| Add/Edit: Admin, Accountant**
 
-## SCREEN 19 Sales Invoices RA Bills
+## Historical billing (only where earlier bills exist)
 
-**Open:** Sales & Billing → Sales Invoices / RA Bills → New RA draft.
-
-1. Project select karein; project ka linked Client sahi hona chahiye.
-2. Period aur work line Description, Unit, Qty, Rate bharein; Add work line se aur measurement lines add karein.
-3. Calculated amount verify karke Save RA draft karein. Draft se customer outstanding nahi banta.
-4. Admin Draft View → Issue RA bill kholein.
-5. Bill-to client (from project) verify karein. Wrong/unavailable client ho to issue rok kar project linkage review karein.
-6. Required issue details verify karke final Issue RA bill action confirm karein.
-7. Issued status, Sales History aur Customer Ledger mein amount verify karein. Customer Receipts se collection record karein.
-
-**Example:** Plaster 40 SQM × ₹500 = ₹20,000. Issue ke baad ₹20,000 receivable; ₹8,000 receipt ke baad ₹12,000 due (other credits absent).
-
-**Important:** Issued RA bill construction sales invoice hai. Issued amount ko direct edit na karein; authorized Credit Notes/correction workflow use karein.
-
-**Access:** Admin/ProjectManager draft; Admin issue.
-
-## SCREEN 20 Sales History
-
-SALES & BILLING • Open: Sales & Billing \> Sales Invoices / RA Bills \> History
-
-**Purpose:** Kaunse RA bills issue hue, kitna collect hua, kitna due hai dekhne ke liye.
-
-> **1.** Sales Invoices / RA Bills kholein aur History tab select karein.
->
-> **2.** From/To date aur Project filter select karein.
->
-> **3.** Issued amount, Credited, Collected, Still due compare karein.
->
-> **4.** Record View se details check karein.
-
-**Example:** Rohan Flat ke pichhle mahine ke RA Bills aur collections dekhein.
-
-**After action:** Ye report hai; isse new bill create nahi hota.
-
-**Check:** Draft aur final issued status ko confuse mat karein.
-
-**Access: View: signed-in staff \| Write: none**
-
-## SCREEN 21 Credit Notes
-
-SALES & BILLING • Open: Sales & Billing \> Credit Notes • New: New credit note
-
-**Purpose:** Issued RA bill mein kam amount/credit adjustment dene ke liye.
-
-> **1.** Credit Notes \> New credit note click karein.
->
-> **2.** Issued RA bill select karein.
->
-> **3.** Credit amount aur clear Reason bharein.
->
-> **4.** Available credit limit check karke Save karein.
-
-**Example:** RA Bill Rs 20,000; approved work deduction Rs 2,000.
-
-**After action:** Customer receivable Rs 2,000 kam hoga; material stock nahi badlega.
-
-**Check:** Construction credit note koi physical stock return nahi hai.
-
-**Access: View: signed-in staff \| Credit note: Admin**
-
-## SCREEN 22 Customer Receipts
-
-**Open:** Sales & Billing → Customer Receipts → Record receipt.
-
-1. Issued RA bill with outstanding select karein; correct customer check karein.
-2. Received into se actual Cash/Bank account, receipt date, reference aur amount enter karein.
-3. Same customer ne multiple bills ka payment ek saath kiya ho to additional RA bill add karein aur allocation amount alag bharein. Zarurat par Load more bills use karein.
-4. Total receipt verify karke Record receipt karein.
-5. Receipt register mein ek voucher, Customer Ledger mein bill-wise allocation aur Day Book/selected account mein consolidated movement check karein.
-6. Galat entry mein Admin complete voucher reversal action use kare; individual allocations separately reverse nahi hoti.
-
-**Example:** Bill A ₹12,000 due, B ₹5,000 due. A ₹8,000 + B ₹5,000 = one ₹13,000 receipt. Remaining ₹4,000.
-
-**Access:** Admin, Accountant record; Admin reverse.
+New RA Bill / Sales Invoice entry retired hai. Purane posted records aur old drafts delete nahi hue. Customer Ledger mein purani bill entry ka View → View previous bill se Previous Billing khol sakte hain. Purane outstanding issued bills ka authorized receipt/credit aur correction flow preserved hai. Naya transaction hamesha Customer Ledger → Cash In / Cash Out se karein.
 
 ## SCREEN 23 Cash Account
 
@@ -719,25 +635,19 @@ ACCOUNTS • Open: Accounts \> Internal Transfers • New: New transfer
 
 ## SCREEN 26 Customer Ledger
 
-ACCOUNTS • Open: Accounts \> Customer Ledger
+ACCOUNTS • Open: Accounts → Customer Ledger
 
-**Purpose:** Ek customer ka bill, credit note aur receipt history dekhne ke liye.
+**Purpose:** Ek customer ki project-wise cash history aur running balance.
 
-> **1.** Customer Ledger kholein.
->
-> **2.** Party dropdown mein Customer select karein.
->
-> **3.** Date, Document, Debit, Credit, Balance lines padhein.
->
-> **4.** Kisi relevant bill/receipt ki detail cross-check karein.
+1. Party dropdown mein Customer select karein.
+2. Cash In ya Cash Out click karein.
+3. Project optional hai; ek open project ho to default select hoga. Zarurat par No project choose karein.
+4. Actual Cash/Bank account, date aur amount enter karein. Reference aur Notes optional hain.
+5. Save karein. Customer Ledger, Cash/Bank aur Day Book mein same movement check karein.
 
-**Example:** Rohan Developers ke Rs 20,000 bill, Rs 8,000 receipt, Rs 2,000 credit check karein.
+**Example:** ₹8,000 Cash In, ₹2,000 Cash Out = ₹6,000 net received.
 
-**After action:** Running due amount report mein dikhai dega.
-
-**Check:** Ledger read-only hai; correction original transaction se karein.
-
-**Access: View: signed-in staff \| Write: none**
+**Access:** View: signed-in staff | Cash entry: Admin, Accountant. Historical financial corrections retain existing permissions.
 
 ## SCREEN 27 Supplier Ledger
 
@@ -757,7 +667,7 @@ ACCOUNTS • Open: Accounts \> Supplier Ledger
 
 **After action:** Supplier-wise payable history dikhegi.
 
-**Check:** Payment entry aur Cash/Bank funding same cheez nahi hain.
+**Check:** Naye supplier payment mein dono balances ek saath post hote hain; old account-pending voucher alag correction hai.
 
 **Access: View: signed-in staff \| Write: none**
 
@@ -908,7 +818,7 @@ Sample data sirf training ke liye hai. No real customer passwords or bank detail
 Repository: https://github.com/dharmendra1031/sr_construction/tree/development
 ## Fast invoice entry
 
-Purchase Invoice aur RA Bill mein desktop par ek material/work line ek compact row mein hai. Mobile par wahi fields aasani se fill karne ke liye wrap hoti hain. Amount auto-calculate hota hai; Add material/Add work line se aur entries jodein. Ek purchase invoice mein same material dobara select nahi kar sakte. Save purchase draft / Save RA draft se sirf draft save hota hai. Receive all materials / Issue RA bill se final posting hoti hai.
+Purchase Invoice mein desktop par material ki compact row hai; mobile par fields wrap hoti hain. Add material se aur lines jodein. Ek purchase invoice mein same material dobara select nahi kar sakte. Save Draft se draft, Save & Receive se stock aur payable post hote hain.
 
 ### Keyboard navigation
 
