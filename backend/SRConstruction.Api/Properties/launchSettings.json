@@ -7,6 +7,15 @@
         "ASPNETCORE_ENVIRONMENT": "Development"
       },
       "applicationUrl": "http://localhost:5055"
+    },
+    "WiFi": {
+      "commandName": "Project",
+      "launchBrowser": false,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "AllowedHosts": "192.168.29.147"
+      },
+      "applicationUrl": "http://192.168.29.147:5055"
     }
   }
 }
