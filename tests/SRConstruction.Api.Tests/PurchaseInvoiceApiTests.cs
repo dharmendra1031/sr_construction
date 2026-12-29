@@ -1421,7 +1421,7 @@ public sealed class PurchaseInvoiceApiTests : IClassFixture<ConstructionApiFacto
             var response = await client.PostAsJsonAsync("/api/materials",
                 new MaterialRequest
                 {
-                    Code = $"PUR-MAT-{sequence}-{i}", Name = $"Material {sequence}-{i}",
+                    Code = $"PUR-MAT-{sequence}-{i}", Name = $"Material {i} ({sequence})",
                     Category = "Civil", Unit = "Bag",
                     StandardRate = 100, ReorderLevel = 10
                 });
