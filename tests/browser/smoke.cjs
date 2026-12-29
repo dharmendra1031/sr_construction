@@ -130,9 +130,17 @@ async function run() {
     await page.locator("#recordFormFields details.optional-fields summary").click();
     await page.locator("#field_contact").fill("Updated billing contact");
     await page.locator("#field_city").fill("Kanpur");
+    const customerRefresh=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/customers"&&r.request().method()==="GET");
     await page.locator('#recordForm button[type="submit"]').click();
-    await customerRow.getByText("Updated billing contact",{exact:true}).waitFor();
+    await customerRefresh;
     await page.locator("#recordDrawer").waitFor({state:"hidden"});
+    await customerRow.waitFor();
+    assert.equal(await customerRow.getByText("Updated billing contact",{exact:true}).count(),0,"Optional contacts stay out of the compact list");
+    await customerRow.locator("button[data-record]").click();
+    await page.locator("#detailModalBody").getByText("Updated billing contact",{exact:true}).waitFor();
+    await page.locator("#detailModalBody").getByText("Kanpur",{exact:true}).waitFor();
+    await page.locator('#detailModal [data-bs-dismiss="modal"]').last().click();
+    await page.locator("#detailModal").waitFor({state:"hidden"});
     await page.locator("#resetFilters").click();
     await page.locator("#createButton").click();
     assert.equal(await page.locator("#field_code").count(),0);
@@ -229,10 +237,18 @@ async function run() {
     assert.equal(await page.locator("#field_code").count(),0);
     await page.locator("#field_supervisor").fill("Updated Site Lead");
     await page.locator("#field_stage").fill("Structure");
+    const siteRefresh=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/sites"&&r.request().method()==="GET");
     await page.locator('#recordForm button[type="submit"]').click();
+    await siteRefresh;
+    await page.locator("#recordDrawer").waitFor({state:"hidden"});
     const siteRow=page.locator("#results tbody tr").filter({hasText:"Browser Site"});
-    await siteRow.getByText("Updated Site Lead",{exact:true}).waitFor();
-    await siteRow.getByText("Structure",{exact:true}).waitFor();
+    await siteRow.waitFor();
+    assert.equal(await siteRow.getByText("Updated Site Lead",{exact:true}).count(),0,"Optional site details stay out of the list");
+    await siteRow.locator("button[data-record]").click();
+    await page.locator("#detailModalBody").getByText("Updated Site Lead",{exact:true}).waitFor();
+    await page.locator("#detailModalBody").getByText("Structure",{exact:true}).waitFor();
+    await page.locator('#detailModal [data-bs-dismiss="modal"]').last().click();
+    await page.locator("#detailModal").waitFor({state:"hidden"});
 
     // A second site gets the next number without user entry.
     await page.locator("#createButton").click();
