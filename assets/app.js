@@ -12,7 +12,7 @@ const api=window.SR_API, contract=window.SR_API_CONTRACT;
 const liveScreens=new Set(Object.keys(contract.routes));
 const state={page:"overview",project:"",query:"",status:"",current:1,total:0,loading:false,error:"",user:null,projects:[],editId:null,paymentInvoiceId:null,returnInvoiceId:null,issueRaId:null,creditRaId:null,ledgerCustomerId:null,ledgerCustomerName:"",historyFrom:"",historyTo:"",transferFromAccountId:null,collectRaId:null,allocatePaymentId:null,ledgerSupplierId:null,ledgerSupplierName:"",dayBookAccountId:"",outstandingType:"All",reverseReceiptId:null,reverseSupplierPaymentId:null,site:"",transferTo:"",material:"",historySupplier:"",historyMode:"invoice"};
 let requestVersion=0, searchTimer, formRequestVersion=0, formDirty=false, formSaving=false, allowDrawerClose=false;
-let relatedSearch=null, pendingStockSite=null, pendingDayBookAccount=null, pendingDashboardFilter=null;
+let relatedSearch=null, pendingStockSite=null, pendingDayBookAccount=null, pendingDashboardFilter=null, pendingDashboardAction=null, pendingDashboardCash=null;
 Object.values(screens).forEach(screen=>{screen.rows=[]});
 const labels=new Map(data.groups.flatMap(g=>g.items.map(item=>[item[0],{group:g.label,label:item[1]}])));
 const tabParent=new Map(Object.entries(data.tabs).flatMap(([parent,tabs])=>tabs.map(([id])=>[id,parent])));
@@ -339,13 +339,14 @@ async function populateLedgerParties(page){
       select.value=String(state[key]);
     }
     select.disabled=false;
+    if(customer&&pendingDashboardCash){select.focus();select.insertAdjacentHTML("afterend",'<span class="small text-secondary">Select customer to continue.</span>');}
     select.addEventListener("change",()=>{
       state[key]=Number(select.value)||null;
       if(customer)content.querySelectorAll("[data-customer-cash]").forEach(button=>button.disabled=!state[key]);
       state[nameKey]=select.selectedIndex>0?
         parties.find(p=>p.id===state[key])?.name||select.selectedOptions[0].text:"";
       state.current=1;state.total=0;screens[page].rows=[];state.error="";
-      if(state[key])loadMaster();
+      if(state[key]){loadMaster();if(customer&&pendingDashboardCash){const direction=pendingDashboardCash;pendingDashboardCash=null;showCustomerCashForm(direction);}}
       else {
         // Invalidate pending ledger API requests so clearing a party never
         // leaves the previous party's rows visible after a late response.
@@ -387,59 +388,111 @@ function overview() {
   const finance=["Admin","Accountant"].includes(user.role);
   const inventory=["Admin","StoreKeeper","ProjectManager"].includes(user.role);
   const cards=[
-    ["projects","Active projects","projects",{active:true}],
-    ["sites","Active sites","sites",{active:true}]
+    ["projects","Active projects","projects","bi-buildings",{active:true}],
+    ...(finance?[
+      ["customer","Customer receivables","outstanding","bi-arrow-down-left-circle",{type:"Customer"}],
+      ["supplier","Supplier payables","outstanding","bi-arrow-up-right-circle",{type:"Supplier"}],
+      ["cash","Cash & Bank balance","cash","bi-wallet2",{}],
+      ["month-in","This month · Cash/Bank in","dayBook","bi-download",{}],
+      ["month-out","This month · Cash/Bank out","dayBook","bi-upload",{}]
+    ]:[["sites","Active sites","sites","bi-geo-alt",{active:true}]])
   ];
-  if(finance||inventory)cards.push(["purchase","Awaiting material receipt","purchase",{status:"Draft"}]);
-  if(["Admin","ProjectManager"].includes(user.role))cards.push(["sales","RA drafts awaiting issue","sales",{status:"Draft"}]);
-  if(finance)cards.push(["purchasePayments","Payments awaiting account","purchasePayments",{status:"Unallocated"}]);
-  const financialCards=[
-    ["supplier","Amount to pay suppliers","outstanding",{type:"Supplier"}],
-    ["customer","Amount to receive from customers","outstanding",{type:"Customer"}],
-    ["cash","Cash book balance","cash",{type:"Cash"}],
-    ["bank","Bank book balance","bank",{type:"Bank"}]
+  const pending=[
+    ...(finance||inventory?[["purchase","Purchase receipts pending","purchase",{status:"Draft"}]]:[]),
+    ...(inventory?[["transfers","Pending stock transfers","materialTransfers",{status:"Pending"}]]:[]),
+    ...(["Admin","ProjectManager"].includes(user.role)?[["sales","RA bills awaiting issue","sales",{status:"Draft"}]]:[]),
+    ...(finance?[["purchasePayments","Payments awaiting account","purchasePayments",{status:"Unallocated"}]]:[])
   ];
-  const card=([id,label,page,params])=>
-    '<a class="dashboard-card" href="#'+e(page)+'" data-dashboard-id="'+e(id)+'" data-filter-status="'+e(params.status||(params.active?"Active":""))+'" data-filter-type="'+e(page==="outstanding"?params.type:"")+'">'+
-    '<span>'+e(label)+'</span><strong data-dashboard-value="'+e(id)+'" role="status">Loading…</strong><small>View details <i class="bi bi-arrow-right"></i></small></a>';
-  const tasks=[
-    ...(inventory?[["valuation","Check site stock"],["siteIssues","Material issues"]]:[]),
-    ...(finance?[["purchase","Purchase invoices"],["purchasePayments","Supplier payments"],["customerReceipts","Customer receipts"],["dayBook","Day Book"]]:[]),
-    ...(user.role==="ProjectManager"?[["sales","RA bills"],["sites","Construction sites"]]:[]),
-    ...(user.role==="Viewer"?[["valuation","View site stock"]]:[])
-  ];
-  content.innerHTML='<div class="page-head"><div><h1 class="page-title">Dashboard</h1>'+
-    '<p class="page-subtitle">All projects · Current recorded balances and pending work</p></div>'+
-    '<button class="btn btn-outline-secondary" id="refreshDashboard" type="button">Refresh</button></div>'+
-    '<section id="dashboardSummary" aria-label="Current business summary"><div class="dashboard-grid">'+cards.map(card).join("")+'</div>'+
-    (finance?'<h2 class="h6 mt-4">Accounts overview</h2><p class="page-subtitle mb-2">Amounts due exclude settled and credit balances. Cash and Bank are recorded book balances.</p><div class="dashboard-grid">'+financialCards.map(card).join("")+'</div>':'')+
-    (tasks.length?'<h2 class="h6 mt-4">Daily work</h2><div class="d-flex flex-wrap gap-2">'+tasks.map(([page,label])=>'<a class="btn btn-outline-primary" href="#'+e(page)+'">'+e(label)+'</a>').join("")+'</div>':'')+'</section>';
+  const linkAttrs=(id,page,params)=>'href="#'+e(page)+'" data-dashboard-id="'+e(id)+'" data-filter-status="'+e(params.status||(params.active?"Active":""))+'" data-filter-type="'+e(params.type||"")+'"';
+  const card=([id,label,page,icon,params])=>
+    '<a class="dashboard-card dashboard-kpi" '+linkAttrs(id,page,params)+'><span class="dashboard-kpi-label"><i class="bi '+e(icon)+'" aria-hidden="true"></i>'+e(label)+'</span><strong data-dashboard-value="'+e(id)+'" role="status">Loading…</strong><small>View details <i class="bi bi-arrow-right" aria-hidden="true"></i></small></a>';
+  const actions=[
+    ["projects","New Project","bi-building-add"],
+    ["purchase","Purchase","bi-truck"],
+    ["siteIssues","Material Issue","bi-box-arrow-up-right"],
+    ["sales","RA Bill","bi-receipt"]
+  ].filter(([page])=>canEdit(page)).map(([page,label,icon])=>({page,label,icon,action:"create"}));
+  if(finance)actions.push({page:"customerLedger",label:"Cash In",icon:"bi-arrow-down-circle",action:"In"},{page:"customerLedger",label:"Cash Out",icon:"bi-arrow-up-circle",action:"Out"});
+  if(!actions.length)actions.push({page:"valuation",label:"View stock",icon:"bi-box-seam",action:"view"});
+  content.innerHTML='<div class="page-head dashboard-heading"><div><div class="section-eyebrow">Business overview</div><h1 class="page-title">Dashboard</h1>'+
+    '<p class="page-subtitle">All projects · Live recorded activity</p></div><button class="btn btn-outline-secondary" id="refreshDashboard" type="button"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Refresh</button></div>'+
+    '<section id="dashboardSummary" aria-label="Current business summary"><div class="dashboard-grid dashboard-kpis">'+cards.map(card).join("")+'</div>'+
+    '<section class="dashboard-panel dashboard-quick"><div class="dashboard-panel-head"><h2>Quick actions</h2></div><div class="dashboard-actions">'+actions.map(({page,label,icon,action})=>'<a class="dashboard-action" href="#'+e(page)+'" data-dashboard-action="'+e(action)+'"><i class="bi '+e(icon)+'" aria-hidden="true"></i><span>'+e(label)+'</span><i class="bi bi-chevron-right ms-auto" aria-hidden="true"></i></a>').join("")+'</div></section>'+
+    (finance?'<div class="dashboard-columns"><section class="dashboard-panel"><div class="dashboard-panel-head"><h2>Cash flow</h2><span id="dashboardPeriod" class="text-secondary small">This month</span></div><div id="dashboardChart" class="dashboard-loading">Loading cash flow…</div><p class="dashboard-note">Cash/Bank movements only. Internal transfers excluded; outflows are not necessarily accounting expenses.</p></section>'+
+      '<section class="dashboard-panel"><div class="dashboard-panel-head"><h2>Pending work</h2></div><div id="dashboardPending">'+pending.map(([id,label,page,params])=>'<a class="dashboard-pending-row" '+linkAttrs(id,page,params)+'><span>'+e(label)+'</span><strong data-dashboard-value="'+e(id)+'" role="status">…</strong></a>').join("")+'<p id="dashboardNoPending" class="dashboard-note" hidden>No pending items.</p></div></section></div>'+
+      '<section class="dashboard-panel"><div class="dashboard-panel-head"><h2>Project activity</h2><span class="text-secondary small">This month · top 6 with recorded activity</span></div><div id="dashboardProjects" class="dashboard-loading">Loading projects…</div><p class="dashboard-note">Receipts and funded supplier payments are net of reversals. Direct customer cash and warehouse purchases without a project are not allocated. Material issues use recorded cost only.</p></section>'+
+      '<section class="dashboard-panel"><div class="dashboard-panel-head"><h2>Recent transactions</h2><a class="small" href="#dayBook">Day Book <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div><div id="dashboardRecent" class="dashboard-loading">Loading transactions…</div></section>':
+      '<section class="dashboard-panel"><div class="dashboard-panel-head"><h2>Pending work</h2></div><div id="dashboardPending">'+pending.map(([id,label,page,params])=>'<a class="dashboard-pending-row" '+linkAttrs(id,page,params)+'><span>'+e(label)+'</span><strong data-dashboard-value="'+e(id)+'" role="status">…</strong></a>').join("")+'<p id="dashboardNoPending" class="dashboard-note" hidden>No pending items.</p></div></section>')+'</section>';
   const dashboard=content.querySelector("#dashboardSummary");
   const stillCurrent=()=>dashboard.isConnected&&state.user===user&&state.page==="overview";
-  const showValue=async (id,load,format)=>{
+  const value=(id,text)=>{
     const target=dashboard.querySelector('[data-dashboard-value="'+id+'"]');
-    try{
-      const value=await load();
-      if(stillCurrent())target.textContent=format(value);
-    }catch{
-      if(stillCurrent())target.textContent="Unavailable";
-    }
+    if(stillCurrent()&&target)target.textContent=text;
+    return target;
   };
-  for(const [id,,page,params] of cards)showValue(id,async()=>{
+  const count=async (page,params)=>{
     const response=await api.list(page,{...params,page:1,pageSize:1});
     if(!Number.isInteger(response.total)||response.total<0)throw new Error("Invalid count");
     return response.total;
-  },value=>number.format(value));
-  if(finance)for(const [id,,page,params] of financialCards)showValue(id,async()=>{
-    const summary=await api.financialSummary(page,params.type);
-    if(typeof summary?.amount!=="number"||!Number.isSafeInteger(Math.round(summary.amount*100)))
-      throw new Error("Invalid balance or balance exceeds display precision");
+  };
+  const show=async (id,load,format)=>{try{value(id,format(await load()));}catch{value(id,"Unavailable");}};
+  const amount=async (page,type)=>{
+    const summary=await api.financialSummary(page,type);
+    if(typeof summary?.amount!=="number"||!Number.isSafeInteger(Math.round(summary.amount*100)))throw new Error("Invalid balance");
     return summary.amount;
-  },value=>money.format(value));
+  };
+  show("projects",()=>count("projects",{active:true}),number.format.bind(number));
+  if(!finance)show("sites",()=>count("sites",{active:true}),number.format.bind(number));
+  if(finance){
+    show("customer",()=>amount("outstanding","Customer"),money.format.bind(money));
+    show("supplier",()=>amount("outstanding","Supplier"),money.format.bind(money));
+    show("cash",async()=>{const balances=await Promise.all([amount("cash","Cash"),amount("bank","Bank")]);return balances[0]+balances[1];},money.format.bind(money));
+    api.dashboardActivity().then(activity=>{
+      if(!stillCurrent())return;
+      value("month-in",money.format(activity.moneyIn));value("month-out",money.format(activity.moneyOut));
+      dashboard.querySelector("#dashboardPeriod").textContent=activity.from+" – "+activity.to;
+      for(const id of ["month-in","month-out"]){
+        const link=dashboard.querySelector('[data-dashboard-id="'+id+'"]');link.dataset.from=activity.from;link.dataset.to=activity.to;
+      }
+      // A simple week-by-week chart from server daily totals; no chart library.
+      const weeks=[];
+      for(let i=0;i<activity.days.length;i+=7){
+        const part=activity.days.slice(i,i+7);
+        weeks.push({label:part[0].date.slice(8)+"–"+part.at(-1).date.slice(8),in:part.reduce((s,d)=>s+d.moneyIn,0),out:part.reduce((s,d)=>s+d.moneyOut,0)});
+      }
+      const max=Math.max(1,...weeks.flatMap(w=>[w.in,w.out]));
+      const chart=dashboard.querySelector("#dashboardChart");
+      chart.classList.remove("dashboard-loading");
+      chart.innerHTML='<div class="dashboard-chart-legend"><span><i class="chart-in"></i>Cash in</span><span><i class="chart-out"></i>Cash out</span></div>'+
+        weeks.map(w=>'<div class="dashboard-chart-row"><span>'+e(w.label)+'</span><div><div class="dashboard-plot"><i class="chart-in" style="width:'+Math.max(0,w.in/max*100)+'%"></i></div><div class="dashboard-plot"><i class="chart-out" style="width:'+Math.max(0,w.out/max*100)+'%"></i></div></div><div class="dashboard-chart-amounts"><span>'+e(money.format(w.in))+'</span><span>'+e(money.format(w.out))+'</span></div></div>').join("");
+      const project=dashboard.querySelector("#dashboardProjects");project.classList.remove("dashboard-loading");
+      project.innerHTML=activity.projects.length?'<div class="table-responsive"><table class="data-table dashboard-table"><thead><tr><th>Project</th><th class="text-end">Net receipts</th><th class="text-end">Net supplier payments</th><th class="text-end">Material issue cost</th></tr></thead><tbody>'+
+        activity.projects.map(p=>'<tr><td>'+e(p.name)+'</td><td class="numeric-cell">'+e(money.format(p.netReceipts))+'</td><td class="numeric-cell">'+e(money.format(p.netSupplierPayments))+'</td><td class="numeric-cell">'+e(money.format(p.knownMaterialIssueCost))+(p.unvaluedIssueLines?'<small class="d-block text-danger">Known only · '+e(p.unvaluedIssueLines)+' missing</small>':"")+'</td></tr>').join("")+'</tbody></table></div>':'<p class="dashboard-note">No project-linked entries for this month.</p>';
+      const recent=dashboard.querySelector("#dashboardRecent");recent.classList.remove("dashboard-loading");
+      recent.innerHTML=activity.recent.length?'<div class="table-responsive"><table class="data-table dashboard-table"><thead><tr><th>Date</th><th>Transaction</th><th>Reference</th><th class="text-end">Cash/Bank in</th><th class="text-end">Cash/Bank out</th></tr></thead><tbody>'+activity.recent.map(r=>'<tr><td>'+e(r.date)+'</td><td>'+e(r.kind)+'</td><td>'+e(r.reference||"—")+'</td><td class="numeric-cell">'+e(money.format(r.moneyIn))+'</td><td class="numeric-cell">'+e(money.format(r.moneyOut))+'</td></tr>').join("")+'</tbody></table></div>':'<p class="dashboard-note">No recorded cash movements for this month.</p>';
+    }).catch(()=>{
+      if(!stillCurrent())return;value("month-in","Unavailable");value("month-out","Unavailable");
+      for(const id of ["dashboardChart","dashboardProjects","dashboardRecent"])dashboard.querySelector("#"+id).textContent="Unable to load activity. Refresh to retry.";
+    });
+  }
+  Promise.all(pending.map(async([id,,page,params])=>{
+    try{
+      const n=await count(page,params),target=value(id,number.format(n));
+      if(stillCurrent()&&target)target.closest("a").hidden=n===0;
+    }catch{value(id,"Unavailable");}
+  })).then(()=>{
+    if(stillCurrent())dashboard.querySelector("#dashboardNoPending").hidden=pending.some(([id])=>!dashboard.querySelector('[data-dashboard-id="'+id+'"]').hidden);
+  });
   dashboard.addEventListener("click",event=>{
+    const action=event.target.closest("[data-dashboard-action]");
+    if(action&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){
+      const page=action.hash.slice(1);pendingDashboardAction={page,action:action.dataset.dashboardAction};
+      pendingDashboardFilter={page,status:"",type:""};
+      return;
+    }
     const link=event.target.closest("[data-dashboard-id]");
     if(!link||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
-    pendingDashboardFilter={page:link.hash.slice(1),status:link.dataset.filterStatus,type:link.dataset.filterType};
+    pendingDashboardFilter={page:link.hash.slice(1),status:link.dataset.filterStatus,type:link.dataset.filterType,from:link.dataset.from,to:link.dataset.to};
   });
   content.querySelector("#refreshDashboard").addEventListener("click",overview);
 }
@@ -1295,6 +1348,7 @@ function render(reopenCurrentScreen = false) {
       state.project="";projectControl.value="";state.site="";
       state.status=pendingDashboardFilter.status||"";
       if(next==="outstanding")state.outstandingType=pendingDashboardFilter.type||"All";
+      if(next==="dayBook"&&pendingDashboardFilter.from){state.historyFrom=pendingDashboardFilter.from;state.historyTo=pendingDashboardFilter.to||"";}
       state.current=1;
     }
     pendingDashboardFilter=null;
@@ -1303,6 +1357,10 @@ function render(reopenCurrentScreen = false) {
     state.query=relatedSearch.query;state.current=1;
     relatedSearch=null;
   }
+  const dashboardAction=pendingDashboardAction?.page===next?pendingDashboardAction.action:null;
+  pendingDashboardAction=null;
+  if(next!=="customerLedger")pendingDashboardCash=null;
+  if(dashboardAction==="In"||dashboardAction==="Out"){state.ledgerCustomerId=null;state.ledgerCustomerName="";pendingDashboardCash=dashboardAction;}
   renderNavigation();
   document.getElementById("topbarLocation").textContent=labels.get(next)?next==="overview"?"Dashboard":`${labels.get(next).group} / ${labels.get(next).label}`:"Dashboard";
   document.title=(labels.get(next)?.label||"Overview")+" | SR Construction";
@@ -1317,6 +1375,7 @@ function render(reopenCurrentScreen = false) {
     if(!["customerLedger","supplierLedger"].includes(next)||
       (next==="customerLedger"?state.ledgerCustomerId:state.ledgerSupplierId))
       loadMaster();
+    if(dashboardAction==="create"&&canEdit(next))document.getElementById("createButton")?.click();
   }
   else content.innerHTML=`<div class="page-head"><div><div class="section-eyebrow">${e(labels.get(next)?.group||"Workspace")}</div><h1 class="page-title">${e(screens[next].title)}</h1></div></div><section class="panel p-4"><h2 class="h6">Module not available yet</h2><p class="text-secondary mb-0">This module has no live posting API. Demo transactions and financial balances are intentionally hidden.</p></section>`;
   if(screens[next]?.catalogType)renderSectionTabs();
@@ -1407,7 +1466,7 @@ function showLogin(message="") {
   closeRecordDrawer();
   modal.hide();
   resetFormContext();
-  state.user=null;state.projects=[];state.project="";state.total=0;pendingDashboardFilter=null;
+  state.user=null;state.projects=[];state.project="";state.total=0;pendingDashboardFilter=null;pendingDashboardAction=null;pendingDashboardCash=null;
   document.getElementById("toastContainer").replaceChildren();
   state.ledgerCustomerId=null;state.ledgerCustomerName="";
   state.ledgerSupplierId=null;state.ledgerSupplierName="";

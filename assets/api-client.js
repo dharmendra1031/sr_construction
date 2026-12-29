@@ -72,6 +72,7 @@
     getCustomer(id) {
       return request(routes.customers + "/" + encodeURIComponent(id));
     },
+    dashboardActivity() { return request("/api/dashboard/activity"); },
     financialSummary(screen, type) {
       return request(routes[screen] + "/summary?type=" + encodeURIComponent(type));
     },

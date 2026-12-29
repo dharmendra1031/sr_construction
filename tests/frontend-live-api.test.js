@@ -169,7 +169,13 @@ test("existing financial dashboard cards use one summary request per balance",as
   assert.match(calls[0],/\/api\/outstanding-report\/summary\?type=Customer$/);
   assert.match(calls[1],/\/api\/money-accounts\/summary\?type=Bank$/);
   const app=fs.readFileSync(path.join(root,"assets/app.js"),"utf8");
-  assert.match(app,/api\.financialSummary\(page,params\.type\)/);
+  assert.match(app,/api\.financialSummary\(page,type\)/);
+  assert.match(app,/amount\("outstanding","Customer"\)/);
+  assert.match(app,/amount\("outstanding","Supplier"\)/);
+  assert.match(app,/amount\("cash","Cash"\)/);
+  assert.match(app,/amount\("bank","Bank"\)/);
+  await api.dashboardActivity();
+  assert.match(calls[2],/\/api\/dashboard\/activity$/);
 });
 
 test("RA issue fetches only its linked customer using the real API contract",async()=>{

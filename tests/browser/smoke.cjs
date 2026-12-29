@@ -59,6 +59,19 @@ async function run() {
     assert.equal(await page.locator('#primaryNav a[href="#opening"]').locator("xpath=ancestor::details").locator("summary").innerText(),"Setup");
     await page.locator('[data-dashboard-value="projects"]').getByText(/^\d+$/).waitFor();
     await page.locator('[data-dashboard-value="cash"]').getByText(/₹/).waitFor();
+    await page.locator('[data-dashboard-value="month-in"]').getByText(/₹/).waitFor();
+    assert.equal(await page.locator(".dashboard-kpis .dashboard-card").count(),6);
+    await page.locator("#dashboardChart .dashboard-chart-row").first().waitFor();
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"Dashboard overflows mobile viewport");
+    await page.setViewportSize({width:1366,height:900});
+
+    await page.locator(".dashboard-actions").getByRole("link",{name:"New Project",exact:true}).click();
+    await page.locator("#recordDrawer").waitFor({state:"visible"});
+    await navigate(page,"overview");
+    await page.locator("#recordDrawer").waitFor({state:"hidden"});
+    await page.locator('[data-dashboard-value="projects"]').getByText(/^\d+$/).waitFor();
+
     await page.locator('[data-dashboard-id="projects"]').click();
     await page.locator(".page-title").getByText("Projects",{exact:true}).waitFor();
     assert.equal(await page.locator("#statusFilter").inputValue(),"Active");

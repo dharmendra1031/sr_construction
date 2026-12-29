@@ -67,5 +67,19 @@ public sealed class CustomerCashEntryApiTests : IClassFixture<ConstructionApiFac
         Assert.Equal(2, day.Total);
         Assert.Equal(400m, day.Items.Sum(x => x.Debit));
         Assert.Equal(450m, day.Items.Sum(x => x.Credit));
+        var bank=await MoneyAccountApiTests.Create(client,MoneyAccountApiTests.NewAccount(MoneyAccountType.Bank,100));
+        Assert.Equal(HttpStatusCode.Created,(await client.PostAsJsonAsync("/api/money-transfers",MoneyAccountApiTests.NewTransfer(account.Id,bank.Id,100))).StatusCode);
+        var dashboard=(await client.GetFromJsonAsync<DashboardActivityResponse>("/api/dashboard/activity"))!;
+        Assert.Equal(new DateOnly(2026,11,1),dashboard.From);
+        Assert.Equal(new DateOnly(2026,11,26),dashboard.To);
+        Assert.Equal(400m,dashboard.MoneyIn);
+        Assert.Equal(450m,dashboard.MoneyOut);
+        Assert.Equal(26,dashboard.Days.Count);
+        Assert.Equal(400m,dashboard.Days.Single(d=>d.Date==entry.EntryDate).MoneyIn);
+        Assert.Equal(450m,dashboard.Days.Single(d=>d.Date==entry.EntryDate).MoneyOut);
+        Assert.Empty(dashboard.Projects); // Direct customer entries are not a project allocation.
+        Assert.Equal(2,dashboard.Recent.Count);
+        Assert.Equal(HttpStatusCode.Forbidden,(await viewer.GetAsync("/api/dashboard/activity")).StatusCode);
+
     }
 }

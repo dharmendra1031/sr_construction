@@ -560,6 +560,15 @@ public sealed class SqlServerIntegrationTests
         Assert.Equal(6, dayBook.Total);
         Assert.Equal(610m, dayBook.Items.Sum(x => x.Debit));
         Assert.Equal(510m, dayBook.Items.Sum(x => x.Credit));
+        var dashboard=(await client.GetFromJsonAsync<DashboardActivityResponse>("/api/dashboard/activity"))!;
+        var dashboardDay=dashboard.Days.Single(d=>d.Date==new DateOnly(2026,11,14));
+        var external=dayBook.Items.Where(x=>x.Type is not ("Transfer In" or "Transfer Out")).ToList();
+        Assert.Equal(external.Sum(x=>x.Debit),dashboardDay.MoneyIn);
+        Assert.Equal(external.Sum(x=>x.Credit),dashboardDay.MoneyOut);
+        Assert.Equal(dashboard.Days.Sum(x=>x.MoneyIn),dashboard.MoneyIn);
+        Assert.Equal(dashboard.Days.Sum(x=>x.MoneyOut),dashboard.MoneyOut);
+        Assert.DoesNotContain(dashboard.Recent,x=>x.Kind.Contains("transfer",StringComparison.OrdinalIgnoreCase));
+
 
         var reversalRequest = new CustomerReceiptReversalRequest
         {
