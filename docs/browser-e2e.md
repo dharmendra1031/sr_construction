@@ -11,7 +11,7 @@ Coverage:
 
 The workflow creates an isolated test database and a one-time CI administrator. It does not use production data. It runs separately from Backend CI. A screenshot and backend logs are uploaded on failure.
 
-To run manually, provide a disposable SQL Server connection in `ConnectionStrings__DefaultConnection`, set `Auth__SigningKey` and `SR_ADMIN_*` values, apply EF migrations, initialize the administrator, publish the API and launch the published DLL on port 5055. The published application serves `/` and `/assets/*` as well as `/api/*`. Then:
+To run manually, provide a disposable SQL Server connection in `ConnectionStrings__DefaultConnection`, set `SR_ADMIN_*` values, apply EF migrations, initialize the administrator, publish the API and launch the published DLL on port 5055. The published application serves `/` and `/assets/*` as well as `/api/*`. Then:
 
 ```sh
 npm install --no-save --no-package-lock playwright@1.65.1

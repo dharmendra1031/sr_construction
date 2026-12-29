@@ -37,7 +37,6 @@ public sealed class SqlServerIntegrationTests
             builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["Auth:SigningKey"] = "SRConstructionSQLIntegrationSecretKeyForTestingOnly2026",
                     ["ConnectionStrings:DefaultConnection"] = connection
                 }));
         });
@@ -134,11 +133,6 @@ public sealed class SqlServerIntegrationTests
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");
-            builder.ConfigureAppConfiguration((_, configuration) =>
-                configuration.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["Auth:SigningKey"] = "SRConstructionSQLIntegrationSecretKeyForTestingOnly2026"
-                }));
             builder.ConfigureServices(services =>
             {
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(new FixedTimeProvider(
@@ -1175,7 +1169,6 @@ public sealed class SqlServerIntegrationTests
                 builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
                     new Dictionary<string, string?>
                     {
-                        ["Auth:SigningKey"] = "SRRestoreIsolatedTestSigningKeyOnly2026",
                         ["ConnectionStrings:DefaultConnection"] = restored.ConnectionString
                     }));
                 builder.ConfigureServices(services => services.Replace(ServiceDescriptor.Singleton<TimeProvider>(

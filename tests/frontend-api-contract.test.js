@@ -119,7 +119,7 @@ test("all frontend navigation entries resolve to screen definitions", () => {
   const reachable = new Set(ids);
   for (const [parent, tabs] of Object.entries(context.window.SR_DATA.tabs)) {
     assert.ok(ids.includes(parent), "Missing tab parent " + parent);
-    assert.equal(tabs[0][0], parent);
+    assert.ok(tabs.some(([id])=>id===parent), "Missing parent view " + parent);
     for (const [id] of tabs) {
       assert.ok(screens[id], "Unregistered tab " + id);
       assert.ok(id === parent || !ids.includes(id), "Duplicate sidebar tab " + id);

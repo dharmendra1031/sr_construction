@@ -65,6 +65,21 @@ public sealed class AuthenticationApiTests : IClassFixture<ConstructionApiFactor
     }
 
     [Fact]
+    public async Task AutomaticSigningKey_IsPrivateToEachServerProcess()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/me")).StatusCode);
+
+        // A second host has its own random key, so a session from an old host
+        // cannot be accepted after restart. New logins still work without configuration.
+        using var restarted = new ConstructionApiFactory();
+        using var restartedClient = restarted.CreateAuthenticatedClient();
+        Assert.Equal(HttpStatusCode.OK, (await restartedClient.GetAsync("/api/auth/me")).StatusCode);
+        restartedClient.DefaultRequestHeaders.Authorization = client.DefaultRequestHeaders.Authorization;
+        Assert.Equal(HttpStatusCode.Unauthorized, (await restartedClient.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [Fact]
     public async Task Login_AtLicenceExpiry_ReturnsForbidden()
     {
         using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>

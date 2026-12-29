@@ -36,7 +36,6 @@ jobs:
     env:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__DefaultConnection: 'Server=localhost,1433;Database=SRConstructionBrowserCi;User Id=sa;Password=SRConstructionCiOnly#2026;Encrypt=True;TrustServerCertificate=True'
-      Auth__SigningKey: 'SRConstructionBrowserCiSigningKeyForTestsOnly2026'
       SR_ADMIN_EMAIL: 'browser-admin@srconstruction.test'
       SR_ADMIN_NAME: 'Browser Test Admin'
       SR_ADMIN_PASSWORD: 'StrongBrowserPassword#42'

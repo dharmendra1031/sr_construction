@@ -91,6 +91,7 @@ function table() {
     result.querySelector("#retryButton").addEventListener("click",loadMaster);
     return;
   }
+  const columns=s.columns.filter(c=>!s.detailOnly?.includes(c.key));
   const start=(state.current-1)*20;
   const scopedProject=projectScopedScreens.has(state.page);
   const filtersActive=Boolean(state.query.trim()||(state.page!=="materialTransfers"&&state.status)||state.historyFrom||state.historyTo||
@@ -114,7 +115,7 @@ function table() {
       '<span class="d-block mt-2" id="stockFullTotal" role="status" aria-live="polite"></span></div>' : "";
   const issueSummary=state.page==="siteIssues"?'<div class="border-bottom p-3 small">Posted material cost is recorded at issue time. Historical issues without a recorded cost are not estimated. <button type="button" class="btn btn-sm btn-outline-secondary ms-2" id="calculateIssueCost">Total posted issue cost</button><span class="d-block mt-2" id="issueCostTotal" role="status" aria-live="polite"></span></div>':"";
   const pendingReceipts=state.page==="materialTransfers" && state.status==="Pending" && canEdit("materialTransfers");
-  result.innerHTML=`${stockPageSummary}${issueSummary}<div class="table-responsive" role="region" tabindex="0" aria-label="${e(s.title)} table; scroll horizontally for more columns"><table class="data-table${state.page==="items"?" material-table":""}" aria-label="${e(s.title)}"><thead><tr>${s.columns.map(c=>`<th scope="col" class="${["money","number","percent"].includes(c.type)?"text-end":""}">${e(c.label)}</th>`).join("")}<th scope="col" class="details-cell">Details</th></tr></thead><tbody>${rows.length?rows.map((row,index)=>`<tr>${s.columns.map((c,i)=>`<td class="${i===0?"primary-cell ":""}${["money","number","percent"].includes(c.type)?"numeric-cell":""}">${format(row[c.key],c)}</td>`).join("")}<td class="details-cell"><button type="button" class="row-action" data-record="${index}">View <i class="bi bi-arrow-up-right"></i></button>${pendingReceipts&&row.pendingLineCount>0?` <button type="button" class="btn btn-sm btn-primary" data-receive-record="${index}">Receive</button>`:""}</td></tr>`).join(""):`<tr><td colspan="${s.columns.length+1}"><div class="empty-state">${e(emptyMessage)}${clearAction}</div></td></tr>`}</tbody></table></div><div class="table-bottom"><span>${state.total?`${start+1}–${start+rows.length}`:"0"} of ${state.total} records</span><div class="table-pages"><button type="button" class="page-number" id="previousPage" ${state.current===1?"disabled":""} aria-label="Previous page">‹</button><span class="mx-2">Page ${state.current} / ${count}</span><button type="button" class="page-number" id="nextPage" ${state.current===count?"disabled":""} aria-label="Next page">›</button></div></div>`;
+  result.innerHTML=`${stockPageSummary}${issueSummary}<div class="table-responsive" role="region" tabindex="0" aria-label="${e(s.title)} table; scroll horizontally for more columns"><table class="data-table${state.page==="items"?" material-table":""}" aria-label="${e(s.title)}"><thead><tr>${columns.map(c=>`<th scope="col" class="${["money","number","percent"].includes(c.type)?"text-end":""}">${e(c.label)}</th>`).join("")}<th scope="col" class="details-cell">Details</th></tr></thead><tbody>${rows.length?rows.map((row,index)=>`<tr>${columns.map((c,i)=>`<td class="${i===0?"primary-cell ":""}${["money","number","percent"].includes(c.type)?"numeric-cell":""}">${format(row[c.key],c)}</td>`).join("")}<td class="details-cell"><button type="button" class="row-action" data-record="${index}">View <i class="bi bi-arrow-up-right"></i></button>${pendingReceipts&&row.pendingLineCount>0?` <button type="button" class="btn btn-sm btn-primary" data-receive-record="${index}">Receive</button>`:""}</td></tr>`).join(""):`<tr><td colspan="${columns.length+1}"><div class="empty-state">${e(emptyMessage)}${clearAction}</div></td></tr>`}</tbody></table></div><div class="table-bottom"><span>${state.total?`${start+1}–${start+rows.length}`:"0"} of ${state.total} records</span><div class="table-pages"><button type="button" class="page-number" id="previousPage" ${state.current===1?"disabled":""} aria-label="Previous page">‹</button><span class="mx-2">Page ${state.current} / ${count}</span><button type="button" class="page-number" id="nextPage" ${state.current===count?"disabled":""} aria-label="Next page">›</button></div></div>`;
   result.querySelector("#calculateStockTotal")?.addEventListener("click",calculateFilteredStockTotal);
   result.querySelector("#calculateIssueCost")?.addEventListener("click",calculateIssueCostTotal);
   result.querySelector("#clearListFilters")?.addEventListener("click",clearListFilters);
@@ -1186,7 +1187,6 @@ function showForm(s,row=null) {
       saveButton.disabled=true;
     });
   }
-  document.getElementById("recordDrawer").addEventListener("shown.bs.offcanvas",()=>form.querySelector("input,select")?.focus(),{once:true});
 }
 async function fetchEveryFilteredRow(page, params, stillCurrent, mapRows=true) {
   const rows=[], seen=new Set();
@@ -1666,7 +1666,7 @@ async function showMaterialTransferForm(row=null,mode="dispatch"){
     fields.innerHTML=hidden+
       '<div class="col-12"><label for="transferFrom" class="form-label">From location</label><select class="form-select" id="transferFrom" name="fromLocation" required>'+locationOptions+'</select></div>'+
       '<div class="col-12"><label for="transferTo" class="form-label">To location</label><select class="form-select" id="transferTo" name="toLocation" required>'+locationOptions+'</select></div>'+
-      '<div class="col-12" id="transferLines"></div><div class="col-12"><button type="button" class="btn btn-sm btn-outline-primary" id="addTransferLine">Add material</button></div>'+remarks;
+      '<div class="col-12" id="transferLines"></div><div class="col-12"><button type="button" class="btn btn-sm btn-outline-primary" id="addTransferLine" data-add-row>Add material</button></div>'+remarks;
     form.reset();
     foldOptionalFields(form,["remarks"],"Remarks (optional)");
     const from=form.elements.namedItem("fromLocation"),to=form.elements.namedItem("toLocation"),lines=document.getElementById("transferLines");
@@ -1716,7 +1716,7 @@ async function showMaterialTransferForm(row=null,mode="dispatch"){
       validate();
     }
     from.addEventListener("change",()=>{for(const x of states.values())lookup(x);});
-    to.addEventListener("change",validate);add.addEventListener("click",addLine);
+    to.addEventListener("change",validate);add.addEventListener("click",()=>{addLine();formDirty=true;lines.lastElementChild?.querySelector(".transfer-material")?.focus();});
     addLine();
     validate();
   }catch(error){
@@ -1742,7 +1742,7 @@ async function showOpeningForm() {
     const locOptions=locations.map(x=>'<option value="'+(x.locationType==="Warehouse"?"warehouse:":"")+e(x.id)+'">'+e((x.locationType==="Warehouse"?"Warehouse":x.projectName)+" / "+x.name)+'</option>').join("");
     const materialOptions=materials.map(x=>'<option value="'+e(x.id)+'">'+e(x.code+" · "+x.name+" ("+x.unit+")")+'</option>').join("");
     fields.innerHTML='<input type="hidden" name="requestId" value="'+e(newTransferRequestId())+'"><div class="col-12"><label for="field_siteId" class="form-label">Stock location</label><select class="form-select" id="field_siteId" name="siteId" required><option value="">Select site or warehouse</option>'+locOptions+'</select></div>'+
-      '<div class="col-12" id="openingLines"></div><div class="col-12"><button type="button" class="btn btn-outline-primary btn-sm" id="addOpeningLine">Add material</button></div><p class="col-12 small fw-semibold mb-0" id="openingStockPreview" role="status" aria-live="polite">Enter material quantities and costs.</p>';
+      '<div class="col-12" id="openingLines"></div><div class="col-12"><button type="button" class="btn btn-outline-primary btn-sm" id="addOpeningLine" data-add-row>Add material</button></div><p class="col-12 small fw-semibold mb-0" id="openingStockPreview" role="status" aria-live="polite">Enter material quantities and costs.</p>';
     if(state.project)fields.querySelector("#field_siteId").insertAdjacentHTML("afterend",'<p class="form-text mb-0">Only sites in the selected project are shown. To post warehouse opening stock, close this form and select All projects.</p>');
     const container=fields.querySelector("#openingLines"),add=fields.querySelector("#addOpeningLine"),preview=fields.querySelector("#openingStockPreview");
     const rows=()=>[...container.querySelectorAll(".opening-line")];
@@ -1809,7 +1809,7 @@ async function showSiteIssueVoucherForm(){
       '<div class="col-12"><label class="form-label" for="field_siteId">Construction site</label><select class="form-select" id="field_siteId" name="siteId" required><option value="">Select site</option>'+siteOptions+'</select></div>'+
       '<div class="col-sm-6"><label class="form-label" for="field_workFront">Work / location (optional)</label><input class="form-control" id="field_workFront" name="workFront" maxlength="150"></div>'+
       '<div class="col-sm-6"><label class="form-label" for="field_issuedTo">Issued to</label><input class="form-control" id="field_issuedTo" name="issuedTo" maxlength="120" required></div>'+
-      '<div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Materials</strong><button type="button" class="btn btn-sm btn-outline-primary" id="addIssueLine">Add material</button></div><div id="issueLines" class="d-grid gap-2"></div><p class="small text-secondary mt-2 mb-0" id="issueLineMessage" role="status"></p></div>';
+      '<div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Materials</strong></div><div id="issueLines" class="d-grid gap-2"></div><button type="button" class="btn btn-sm btn-outline-primary" id="addIssueLine" data-add-row>Add material</button><p class="small text-secondary mt-2 mb-0" id="issueLineMessage" role="status"></p></div>';
     form.reset();
     foldOptionalFields(form,["workFront"],"Additional details (optional)");
     const site=form.elements.namedItem("siteId"),container=fields.querySelector("#issueLines"),add=fields.querySelector("#addIssueLine");
@@ -1871,7 +1871,7 @@ async function showSiteIssueVoucherForm(){
       validate();
     }
     site.addEventListener("change",()=>rows().forEach(check));
-    add.addEventListener("click",()=>{addLine();formDirty=true;});
+    add.addEventListener("click",()=>{addLine();formDirty=true;container.lastElementChild?.querySelector(".issue-material")?.focus();});
     fields.onissuevoucherrevalidate=validate;
     addLine();
     if(!sites.length||!materials.length)message.textContent="Create active sites and materials first.";
@@ -1895,7 +1895,7 @@ async function showStockForm() {
     const options=locations.map(x=>'<option value="'+(x.locationType==="Warehouse"?"warehouse:":"")+e(x.id)+'">'+e((x.locationType==="Warehouse"?"Warehouse":x.projectName)+" / "+x.name)+'</option>').join("");
     const materialOptions=materials.map(x=>'<option value="'+e(x.id)+'">'+e(x.code+" · "+x.name+" ("+x.unit+")")+'</option>').join("");
     fields.innerHTML='<input type="hidden" name="requestId" value="'+e(newTransferRequestId())+'"><div class="col-12"><label for="field_siteId" class="form-label">Stock location</label><select class="form-select" id="field_siteId" name="siteId" required><option value="">Select site or warehouse</option>'+options+'</select></div>'+
-      '<div class="col-12" id="adjustmentLines"></div><div class="col-12 d-flex gap-2"><button type="button" class="btn btn-outline-primary btn-sm" id="addAdjustmentLine">Add material</button><button type="button" class="btn btn-outline-secondary btn-sm" id="refreshAdjustmentStock">Refresh book stock</button></div>'+
+      '<div class="col-12" id="adjustmentLines"></div><div class="col-12 d-flex gap-2"><button type="button" class="btn btn-outline-primary btn-sm" id="addAdjustmentLine" data-add-row>Add material</button><button type="button" class="btn btn-outline-secondary btn-sm" id="refreshAdjustmentStock">Refresh book stock</button></div>'+
       '<div class="col-12"><label for="field_reason" class="form-label">Adjustment reason</label><input class="form-control" id="field_reason" name="reason" maxlength="200" required></div><p id="adjustmentMessage" class="col-12 small fw-semibold mb-0" role="status" aria-live="polite"></p>';
     const location=fields.querySelector("#field_siteId"),container=fields.querySelector("#adjustmentLines"),add=fields.querySelector("#addAdjustmentLine"),message=fields.querySelector("#adjustmentMessage");
     const rows=()=>[...container.querySelectorAll(".adjustment-line")];
@@ -1955,7 +1955,7 @@ async function showStockForm() {
       if(id>1)row.querySelector(".adjustment-material").focus();
     }
     location.addEventListener("change",()=>rows().forEach(row=>checkBalance(row)));
-    add.addEventListener("click",addLine);
+    add.addEventListener("click",()=>{addLine();formDirty=true;});
     fields.querySelector("#refreshAdjustmentStock").addEventListener("click",()=>rows().forEach(row=>checkBalance(row,false)));
     fields.onadjustmentvoucherrevalidate=previewStock;
     form.reset();addLine();
@@ -2006,7 +2006,7 @@ async function showPurchaseDraftForm(invoice=null) {
     if(state.page!=="purchase"||formRequestVersion!==formVersion)return;
     const options=(items, label)=>`<option value="">Select ${e(label)}</option>${items.map(item=>`<option value="${item.id}">${e(item.code)} · ${e(item.name)}</option>`).join("")}`;
     const materialOptions='<option value="">Select material</option>'+materials.map(item=>`<option value="${item.id}">${e(item.code)} · ${e(item.name)} (${e(item.unit)})</option>`).join("");
-    fields.innerHTML=`<div class="col-12 col-md-6"><label class="form-label" for="purchaseSupplier">Supplier</label><select class="form-select" name="supplierId" id="purchaseSupplier" required>${options(suppliers,"supplier")}</select></div><div class="col-12 col-md-6"><label class="form-label" for="purchaseSite">Receive material at</label><select class="form-select" name="siteId" id="purchaseSite" required><option value="">Select site or warehouse</option>${sites.map(site=>`<option value="${site.locationType==="Warehouse"?"warehouse:":""}${site.id}">${e(site.locationType==="Warehouse"?"Warehouse":site.projectName)} / ${e(site.name)}</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="purchaseNumber">Supplier invoice no.</label><input class="form-control" id="purchaseNumber" name="invoiceNumber" maxlength="60" required></div><div class="col-sm-6"><label class="form-label" for="purchaseDate">Invoice date</label><input class="form-control" id="purchaseDate" name="invoiceDate" type="date" required></div><div class="col-12"><label class="form-label" for="purchaseNotes">Notes (optional)</label><textarea class="form-control" id="purchaseNotes" name="notes" maxlength="500" rows="2"></textarea></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Materials</strong><button type="button" class="btn btn-sm btn-outline-primary" id="addPurchaseLine">Add material</button></div><div id="purchaseLines"></div><div id="purchaseDraftTotals" class="text-end fw-semibold mt-2" role="status" aria-live="polite">Invoice total: ₹0.00</div><p class="small text-danger mb-0" id="purchaseDuplicateNote" role="alert" hidden>Each material can appear only once on an invoice.</p></div>`;
+    fields.innerHTML=`<div class="col-12 col-md-6"><label class="form-label" for="purchaseSupplier">Supplier</label><select class="form-select" name="supplierId" id="purchaseSupplier" required>${options(suppliers,"supplier")}</select></div><div class="col-12 col-md-6"><label class="form-label" for="purchaseSite">Receive material at</label><select class="form-select" name="siteId" id="purchaseSite" required><option value="">Select site or warehouse</option>${sites.map(site=>`<option value="${site.locationType==="Warehouse"?"warehouse:":""}${site.id}">${e(site.locationType==="Warehouse"?"Warehouse":site.projectName)} / ${e(site.name)}</option>`).join("")}</select></div><div class="col-sm-6"><label class="form-label" for="purchaseNumber">Supplier invoice no.</label><input class="form-control" id="purchaseNumber" name="invoiceNumber" maxlength="60" required></div><div class="col-sm-6"><label class="form-label" for="purchaseDate">Invoice date</label><input class="form-control" id="purchaseDate" name="invoiceDate" type="date" required></div><div class="col-12"><label class="form-label" for="purchaseNotes">Notes (optional)</label><textarea class="form-control" id="purchaseNotes" name="notes" maxlength="500" rows="2"></textarea></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Materials</strong></div><div id="purchaseLines"></div><button type="button" class="btn btn-sm btn-outline-primary" id="addPurchaseLine" data-add-row>Add material</button><div id="purchaseDraftTotals" class="text-end fw-semibold mt-2" role="status" aria-live="polite">Invoice total: ₹0.00</div><p class="small text-danger mb-0" id="purchaseDuplicateNote" role="alert" hidden>Each material can appear only once on an invoice.</p></div>`;
     const form=document.getElementById("recordForm");
     form.reset();
     const today=new Date();
@@ -2053,7 +2053,7 @@ async function showPurchaseDraftForm(invoice=null) {
       updateDraftTotal();
       lines.querySelectorAll(".remove-purchase-line").forEach(button=>{button.disabled=lines.children.length===1;});
     }
-    fields.querySelector("#addPurchaseLine").addEventListener("click",()=>{addLine();formDirty=true;});
+    fields.querySelector("#addPurchaseLine").addEventListener("click",()=>{addLine();formDirty=true;lines.lastElementChild?.querySelector("select")?.focus();});
     lines.addEventListener("click",event=>{
       if(!event.target.closest(".remove-purchase-line")||lines.children.length<=1)return;
       event.target.closest(".purchase-line").remove();formDirty=true;
@@ -2651,7 +2651,7 @@ function showRaDraftForm() {
   document.querySelector(".form-preview-message").textContent=
     "Draft only — receivable updates when issued.";
   const fields=document.getElementById("recordFormFields");
-  fields.innerHTML=`<div class="col-12 col-md-6"><label class="form-label" for="raProject">Project</label><select class="form-select" name="projectId" id="raProject" required><option value="">Select project</option>${projects.map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div><div class="col-12 col-md-6"><label class="form-label" for="raBillNo">RA bill reference</label><input class="form-control" id="raBillNo" name="billNumber" maxlength="50" required></div><div class="col-sm-6 col-md-4"><label class="form-label" for="raBillDate">Bill date</label><input class="form-control" id="raBillDate" name="billDate" type="date" required></div><details class="col-12 optional-fields" id="raPeriodDetails"><summary>Billing period (optional)</summary><div class="row g-2 optional-field-grid"><p class="col-12 form-text mb-0">Defaults to bill date. Change only if needed.</p><div class="col-sm-6"><label class="form-label" for="raPeriodStart">Period start</label><input class="form-control" id="raPeriodStart" name="periodStart" type="date" required></div><div class="col-sm-6"><label class="form-label" for="raPeriodEnd">Period end</label><input class="form-control" id="raPeriodEnd" name="periodEnd" type="date" required></div></div></details><div class="col-12"><label class="form-label" for="raNotes">Measurement notes (optional)</label><textarea class="form-control" id="raNotes" name="notes" maxlength="500" rows="2"></textarea></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Work measurements</strong><button type="button" class="btn btn-sm btn-outline-primary" id="addRaLine">Add work line</button></div><div id="raLines"></div><div id="raDraftTotals" class="text-end fw-semibold mt-2" role="status" aria-live="polite">Invoice total: ₹0.00</div></div>`;
+  fields.innerHTML=`<div class="col-12 col-md-6"><label class="form-label" for="raProject">Project</label><select class="form-select" name="projectId" id="raProject" required><option value="">Select project</option>${projects.map(p=>`<option value="${p.id}">${e(p.name)}</option>`).join("")}</select></div><div class="col-12 col-md-6"><label class="form-label" for="raBillNo">RA bill reference</label><input class="form-control" id="raBillNo" name="billNumber" maxlength="50" required></div><div class="col-sm-6 col-md-4"><label class="form-label" for="raBillDate">Bill date</label><input class="form-control" id="raBillDate" name="billDate" type="date" required></div><details class="col-12 optional-fields" id="raPeriodDetails"><summary>Billing period (optional)</summary><div class="row g-2 optional-field-grid"><p class="col-12 form-text mb-0">Defaults to bill date. Change only if needed.</p><div class="col-sm-6"><label class="form-label" for="raPeriodStart">Period start</label><input class="form-control" id="raPeriodStart" name="periodStart" type="date" required></div><div class="col-sm-6"><label class="form-label" for="raPeriodEnd">Period end</label><input class="form-control" id="raPeriodEnd" name="periodEnd" type="date" required></div></div></details><div class="col-12"><label class="form-label" for="raNotes">Measurement notes (optional)</label><textarea class="form-control" id="raNotes" name="notes" maxlength="500" rows="2"></textarea></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Work measurements</strong></div><div id="raLines"></div><button type="button" class="btn btn-sm btn-outline-primary" id="addRaLine" data-add-row>Add work line</button><div id="raDraftTotals" class="text-end fw-semibold mt-2" role="status" aria-live="polite">Invoice total: ₹0.00</div></div>`;
   if(state.user?.role==="Admin")fields.insertAdjacentHTML("beforeend",
     '<div class="col-12"><label class="form-check"><input type="checkbox" class="form-check-input" name="issueNow" id="raIssueNow"><span class="form-check-label">Issue invoice now — I verify the measured work and the project client.</span></label><input type="hidden" name="expectedCustomerId" id="raExpectedCustomer"></div>');
   const form=document.getElementById("recordForm");
@@ -2716,7 +2716,7 @@ function showRaDraftForm() {
     updateDraftTotal();
     lines.querySelectorAll(".remove-ra-line").forEach(button=>{button.disabled=lines.children.length===1;});
   }
-  fields.querySelector("#addRaLine").addEventListener("click",addLine);
+  fields.querySelector("#addRaLine").addEventListener("click",()=>{addLine();formDirty=true;lines.lastElementChild?.querySelector("input")?.focus();});
   lines.addEventListener("click",event=>{
     if(!event.target.closest(".remove-ra-line")||lines.children.length<=1)return;
     event.target.closest(".ra-line").remove();
@@ -3119,35 +3119,48 @@ document.addEventListener("wheel",event=>{
   if(event.deltaY!==0 && !event.ctrlKey && field?.matches('input[type="number"]') &&
       event.target===field)field.blur();
 },{capture:true,passive:true});
-document.addEventListener("keydown",event=>{
-  if(!["Enter","ArrowUp"].includes(event.key) || event.defaultPrevented || event.isComposing ||
-      event.shiftKey || event.ctrlKey || event.altKey || event.metaKey)return;
-  const field=event.target;
-  const form=field.form;
-  if(!form || !field.matches("input, select, textarea"))return;
-  const submit=[...form.elements].find(control=>
-    control.matches('button[type="submit"], input[type="submit"]'));
-  if(!submit)return;
-  const fields=[...form.elements].filter(control=>
-    control.matches("input, select, textarea") &&
-    !control.matches(':disabled, [readonly], [type="hidden"], [type="button"], [type="reset"], [type="submit"], [type="image"]') &&
+// A single keyboard flow for login, master, transaction and catalog forms.
+function visibleFormControl(control){
+  return !control.matches(':disabled, [readonly], [type="hidden"]') &&
     control.tabIndex>=0 && !control.closest("details:not([open]), [hidden]") &&
-    control.getClientRects().length>0 && getComputedStyle(control).visibility==="visible");
+    control.getClientRects().length>0 && getComputedStyle(control).visibility==="visible";
+}
+function keyboardFields(form){
+  return [...form.elements].filter(control=>
+    (control.matches("input, select, textarea") &&
+      !control.matches('[type="button"], [type="reset"], [type="submit"], [type="image"]') ||
+      control.matches("button[data-add-row]")) && visibleFormControl(control));
+}
+document.addEventListener("keydown",event=>{
+  if(!["Enter","ArrowUp","ArrowDown"].includes(event.key) || event.defaultPrevented || event.isComposing ||
+      event.shiftKey || event.ctrlKey || event.altKey || event.metaKey)return;
+  const field=event.target, form=field.form;
+  if(!form || !field.matches("input, select, textarea, button"))return;
+  const submit=[...form.elements].find(control=>
+    control.matches('button[type="submit"], input[type="submit"]') && visibleFormControl(control));
+  if(![...form.elements].some(control=>control.matches('[type="submit"]')))return;
+  const fields=keyboardFields(form);
+  if(submit)fields.push(submit);
   const index=fields.indexOf(field);
   if(index<0)return;
-  // Up moves backwards without requiring a valid current field. Preserve native
-  // cursor/date/radio navigation; Alt+Down can open a single-select dropdown.
-  if(event.key==="ArrowUp"){
+  // Buttons keep their native explicit activation. Never post on held Enter.
+  if(event.key==="Enter" && field.matches("button, input[type=submit]")){
+    if(event.repeat)event.preventDefault();
+    return;
+  }
+  if(event.key!=="Enter"){
+    // Native controls retain their essential internal keyboard interaction.
+    // For a single select, use Alt+Down (or Space) to open the option list.
     if(field.matches("textarea, select[multiple], select[size]:not([size=\"1\"]), input[type=date], input[type=time], input[type=datetime-local], input[type=month], input[type=week], input[type=radio], input[type=checkbox], input[type=range], input[type=color], input[type=file]"))return;
     event.preventDefault();
-    if(index>0)fields[index-1].focus();
+    fields[index+(event.key==="ArrowUp"?-1:1)]?.focus();
     return;
   }
   if(field.type==="file" && !field.files.length)return;
   event.preventDefault();
   if(event.repeat || !validateRequiredText(field) || !field.reportValidity())return;
-  if(index+1<fields.length)fields[index+1].focus();
-  else if(!submit.disabled && submit.getClientRects().length)form.requestSubmit(submit);
+  // A final Enter focuses Save. Only a deliberate second key press submits.
+  fields[index+1]?.focus();
 });
 document.addEventListener("keydown",event=>{
   const sidebar=document.getElementById("sidebar");
@@ -3169,6 +3182,14 @@ window.matchMedia("(max-width: 991px)").addEventListener("change",closeMenu);
 const recordForm=document.getElementById("recordForm");
 const drawerBody=recordDrawer.querySelector(".drawer-body");
 const drawerActions=recordForm.querySelector(".drawer-actions");
+function focusFirstRecordField(){
+  if(!recordDrawer.classList.contains("show") || recordDrawer.classList.contains("hiding"))return;
+  if(recordForm.contains(document.activeElement) && document.activeElement!==recordForm)return;
+  keyboardFields(recordForm).find(field=>!field.matches("button"))?.focus();
+}
+recordDrawer.addEventListener("shown.bs.offcanvas",focusFirstRecordField);
+const recordFields=document.getElementById("recordFormFields");
+new MutationObserver(focusFirstRecordField).observe(recordFields,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled"]});
 recordForm.addEventListener("focusin",event=>{
   const field=event.target;
   if(!field.matches("input, select, textarea"))return;

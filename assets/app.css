@@ -276,3 +276,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .dashboard-table tbody tr:last-child td{border-bottom:0}
 @media(max-width:767px){.dashboard-kpis,.dashboard-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-panel{padding:12px}.dashboard-kpi{padding:12px}.dashboard-kpi-label{align-items:flex-start;font-size:12px}.dashboard-kpi-label i{width:28px;height:28px;font-size:14px}.dashboard-action{padding:9px;font-size:12px;gap:6px}}
 @media(max-width:359px){.dashboard-kpis,.dashboard-actions{grid-template-columns:1fr}}
+
+@media (pointer:coarse){.keyboard-hint{display:none}}
+[data-add-row]{margin-top:6px}

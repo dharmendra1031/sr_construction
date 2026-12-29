@@ -1,5 +1,5 @@
 using System.Security.Claims;
-using System.Text;
+using System.Security.Cryptography;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -33,6 +33,9 @@ builder.Services.AddIdentityCore<AppUser>(options =>
 .AddEntityFrameworkStores<ConstructionDbContext>()
 .AddSignInManager();
 
+// Generate one private signing key for this server process. No manual secret or default password.
+var signingKey = new SymmetricSecurityKey(RandomNumberGenerator.GetBytes(64));
+builder.Services.AddSingleton(signingKey);
 builder.Services.AddScoped<AccessTokenService>();
 builder.Services.AddScoped<StockPostingService>();
 
@@ -49,7 +52,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromSeconds(30),
             ValidateIssuerSigningKey = true,
-            IssuerSigningKey = AccessTokenService.GetSigningKey(builder.Configuration),
+            IssuerSigningKey = signingKey,
             NameClaimType = ClaimTypes.Name,
             RoleClaimType = ClaimTypes.Role
         };
@@ -128,9 +131,6 @@ if (args.Contains("--init-admin", StringComparer.Ordinal))
     await InitialAdminSetup.RunAsync(app.Services);
     return;
 }
-
-// Fail closed if the signing secret is not configured.
-AccessTokenService.GetSigningKey(app.Configuration);
 
 if (app.Environment.IsDevelopment())
 {

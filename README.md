@@ -114,12 +114,7 @@ dotnet run --project backend/SRConstruction.Api -- --init-admin
 Remove-Item Env:SR_ADMIN_PASSWORD
 ```
 
-Use a unique 32+ byte signing secret in your local environment and keep it outside version control:
-
-```powershell
-$env:Auth__SigningKey="<random-secret-at-least-32-bytes>"
-dotnet run --project backend/SRConstruction.Api
-```
+The API creates a cryptographically random signing key at startup. No signing-key setup is required. Restarting a single-server deployment invalidates existing access tokens; staff sign in again.
 
 POST `/api/auth/login` with `email` and `password` to receive `accessToken`. Use `Authorization: Bearer <token>` for other API requests. `GET /api/auth/me` shows the active user, and `POST /api/auth/logout` revokes their sessions. Admin-only `/api/users` creates and manages staff.
 
@@ -173,7 +168,6 @@ On the development PC, replace `192.168.1.25` with the machine's actual LAN IPv4
 $env:ASPNETCORE_ENVIRONMENT = "Development"
 $env:AllowedHosts = "localhost;127.0.0.1;192.168.1.25"
 $env:LocalFrontendOrigin = "http://192.168.1.25:5500"
-$env:Auth__SigningKey = "<local-secret-at-least-32-bytes>"
 dotnet run --no-launch-profile --project backend/SRConstruction.Api -- --urls http://0.0.0.0:5055
 ```
 

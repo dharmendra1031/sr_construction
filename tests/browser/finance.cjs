@@ -361,9 +361,22 @@ async function main() {
     // Closed optional notes must not swallow Enter on the final visible field.
     assert.equal(await page.locator("#recordFormFields details.optional-fields").getAttribute("open"),null);
     assert.equal(await page.locator("#recordForm").evaluate(form=>form.checkValidity()),true);
+    // Enter traverses the grid; adding a line focuses its material, without posting.
+    const rateField=page.locator('#purchaseLines [name="lineUnitPrice"]');
+    await rateField.press("Enter");
+    assert.equal(await page.locator("#addPurchaseLine").evaluate(el=>el===document.activeElement),true);
+    await page.locator("#addPurchaseLine").press("Enter");
+    assert.equal(await page.locator('#purchaseLines [name="lineMaterialId"]').last().evaluate(el=>el===document.activeElement),true);
+    await page.locator(".remove-purchase-line").last().click();
+    assert.equal(await rateField.count(),1);
+    await rateField.press("Enter");
+    await page.locator("#addPurchaseLine").press("ArrowDown");
+    const draftButton=page.locator('#recordForm button[type="submit"]').first();
+    assert.equal(await draftButton.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await page.locator("#recordDrawer").isVisible(),true);
     const draftPost=page.waitForResponse(response=>response.request().method()==="POST"&&
       new URL(response.url()).pathname==="/api/purchase-invoices");
-    await page.locator('#purchaseLines [name="lineUnitPrice"]').press("Enter");
+    await draftButton.press("Enter");
     const draftResponse=await draftPost;
     assert.equal(draftResponse.status(),201);
     assert.equal(draftResponse.request().postDataJSON().receiveNow??false,false);

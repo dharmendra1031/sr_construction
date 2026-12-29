@@ -21,7 +21,7 @@ Deploy the **publish output**, not the source repository. Never publish a local 
 1. Install the supported .NET 10 ASP.NET Core Hosting Bundle and IIS. Restart IIS after installing the bundle.
 2. Create an IIS site at the publish directory with an Application Pool set to **No Managed Code**. Give the app pool identity only the file and SQL permissions needed.
 3. Bind the intended hostname with a valid HTTPS certificate. Configure HTTP-to-HTTPS redirection at the IIS edge; check that HTTPS requests remain HTTPS to ASP.NET Core.
-4. Set `ASPNETCORE_ENVIRONMENT=Production`, `AllowedHosts=<your-hostname>`, `ConnectionStrings__DefaultConnection`, and a unique 32+ byte `Auth__SigningKey` in secure server/app-pool configuration. Do not commit or log credentials.
+4. Set `ASPNETCORE_ENVIRONMENT=Production`, `AllowedHosts=<your-hostname>`, `ConnectionStrings__DefaultConnection` in secure server/app-pool configuration. Do not commit or log credentials. Keep the app pool at one worker process; the API generates a private signing key in memory on startup, so staff must sign in again after recycling.
 5. Back up the intended SQL Server database and apply EF migrations to **that database only** before the site begins processing new transactions. Never assume the local `appsettings.json` LocalDB value points to production.
 
 If deployed in a virtual directory rather than the site root, test frontend asset URLs and API routing separately; the current shell is intended to be hosted at the site root.

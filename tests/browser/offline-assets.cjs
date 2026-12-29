@@ -33,6 +33,12 @@ async function run() {
       "Arrow Up must move back even from an empty required field");
     await email.press("ArrowUp");
     assert.equal(await email.evaluate(node => node === document.activeElement), true);
+    await email.press("ArrowDown");
+    assert.equal(await password.evaluate(node => node === document.activeElement), true);
+    await password.fill("keyboard-test-password");
+    await password.press("Enter");
+    assert.equal(await page.locator("#loginButton").evaluate(node=>node===document.activeElement),true);
+    await password.fill("");
     await page.evaluate(() => {
       const form = document.createElement("form");
       form.id = "keyboardFixture";
@@ -48,12 +54,32 @@ async function run() {
     assert.equal(await page.locator("#kbPrevious").evaluate(node => node === document.activeElement), true,
       "Hidden, readonly and disabled fields must be skipped");
     assert.equal(await material.inputValue(), "2", "Arrow Up must not change selected material");
+    await material.press("ArrowDown");
+    assert.equal(await qty.evaluate(node=>node===document.activeElement),true);
+    assert.equal(await material.inputValue(),"2","Arrow Down must not change selected material");
+    await qty.press("ArrowDown");
+    assert.equal(await page.locator("#kbNotes").evaluate(node=>node===document.activeElement),true);
+    assert.equal(await qty.inputValue(),"5","Arrow Down must not decrement quantity");
     await page.locator("#kbNotes").press("ArrowUp");
     assert.equal(await page.locator("#kbNotes").evaluate(node => node === document.activeElement), true,
       "Multiline text retains native cursor navigation");
+    await page.evaluate(() => {
+      const form=document.querySelector("#keyboardFixture");
+      form.dataset.submissions="0";
+      form.addEventListener("submit",event=>{event.preventDefault();form.dataset.submissions=String(Number(form.dataset.submissions)+1);});
+    });
+    await page.locator("#kbNotes").press("Enter");
+    const save=page.locator("#keyboardFixture button[type=submit]");
+    assert.equal(await save.evaluate(node=>node===document.activeElement),true);
+    assert.equal(await page.locator("#keyboardFixture").getAttribute("data-submissions"),"0","Final field must not submit");
+    await save.press("ArrowUp");
+    assert.equal(await page.locator("#kbNotes").evaluate(node=>node===document.activeElement),true);
+    await page.locator("#kbNotes").press("Enter");
+    await save.press("Enter");
+    assert.equal(await page.locator("#keyboardFixture").getAttribute("data-submissions"),"1");
     await page.locator("#keyboardFixture").evaluate(node => node.remove());
     await email.fill("");
-    console.log("Common Enter and Arrow Up navigation: PASS");
+    console.log("Common Enter and Arrow Up/Down, deliberate Save: PASS");
     const assets = await page.evaluate(async () => {
       await document.fonts.load("16px bootstrap-icons");
       return {

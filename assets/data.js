@@ -5,11 +5,11 @@
   const bankReconciliationEnabled = false;
   const columns=(...defs)=>defs.map(([key,label,type])=>({key,label,type:type||"text"}));
   const screens={
-    projects:{title:"Projects",subtitle:"Building contracts, active sites and execution status.",action:"New project",
+    projects:{detailOnly:["location", "manager", "progress", "budget"],title:"Projects",subtitle:"Building contracts, active sites and execution status.",action:"New project",
       columns:columns(["code","Project no."],["name","Project name"],["client","Client"],["location","Location"],["manager","Project manager"],["progress","Progress","percent"],["budget","Contract value","money"],["status","Status","status"]),rows:[]},
-    sites:{title:"Construction Sites",subtitle:"Site registers, project allocation and on-site supervision.",action:"Add site",
+    sites:{detailOnly:["location", "supervisor", "stage"],title:"Construction Sites",subtitle:"Site registers, project allocation and on-site supervision.",action:"Add site",
       columns:columns(["code","Site no."],["site","Site / block"],["project","Project"],["location","Address"],["supervisor","Site in-charge"],["stage","Current stage"],["status","Status","status"]),rows:[]},
-    warehouses:{title:"Warehouse Master",subtitle:"Manage independent storage locations.",action:"Add warehouse",
+    warehouses:{detailOnly:["location", "supervisor"],title:"Warehouse Master",subtitle:"Manage independent storage locations.",action:"Add warehouse",
       columns:columns(["code","Warehouse no."],["name","Warehouse name"],["location","Location"],["supervisor","Store in-charge"],["status","Status","status"]),rows:[]},
     items:{title:"Material / Item Master",subtitle:"Material records, units and standard rates.",action:"Add material",
       columns:columns(["code","Material no."],["name","Description"],["category","Category"],["unit","Unit"],["rate","Standard rate","money"],["min","Minimum stock","number"],["status","Status","status"]),rows:[]},
@@ -23,7 +23,7 @@
       columns:columns(["number","Voucher no."],["date","Date"],["project","Stock location"],["lineCount","Materials","number"],["reason","Reason"],["status","Status","status"]),rows:[]},
     valuation:{title:"Location Stock",subtitle:"Site and warehouse stock after posted receipts, returns, issues and adjustments.",action:null,
       columns:columns(["code","Material no."],["name","Material"],["project","Stock location"],["qty","Available quantity","number"],["unit","Unit"],["minimum","Minimum stock","number"],["stockState","Stock level","status"],["rate","Average cost","money"],["value","Stock value","money"]),rows:[]},
-    suppliers:{title:"Supplier Management",subtitle:"Material vendors, contact details and account balances.",action:"Add supplier",
+    suppliers:{detailOnly:["contact", "city"],title:"Supplier Management",subtitle:"Material vendors, contact details and account balances.",action:"Add supplier",
       columns:columns(["code","Supplier no."],["name","Supplier name"],["contact","Contact person"],["phone","Phone"],["city","City"],["balance","Outstanding","money"],["status","Status","status"]),rows:[]},
     purchase:{title:"Purchase Invoices",subtitle:"Supplier invoice drafts, received materials, returns and outstanding.",action:"New purchase invoice",
       columns:columns(["number","Invoice no."],["date","Date"],["supplier","Supplier"],["project","Project / site"],["material","Material"],["amount","Invoice value","money"],["balance","Balance","money"],["status","Status","status"]),rows:[]},
@@ -37,7 +37,7 @@
       invoiceColumns:columns(["number","Invoice no."],["date","Date"],["supplier","Supplier"],["project","Stock location"],["lineCount","Materials","number"],["gross","Gross value","money"],["returnedAmount","Returns","money"],["amount","Net value","money"],["status","Status","status"]),
       materialColumns:columns(["number","Invoice no."],["date","Date"],["supplier","Supplier"],["material","Material"],["project","Project / site"],["qty","Net qty","number"],["returned","Returned","number"],["amount","Net value","money"],["status","Status","status"]),
       columns:columns(["number","Invoice no."],["date","Date"],["supplier","Supplier"],["material","Material"],["project","Project / site"],["qty","Net qty","number"],["returned","Returned","number"],["amount","Net value","money"],["status","Status","status"]),rows:[]},
-    customers:{title:"Customer Management",subtitle:"Client companies and billing contacts. Receivable balances follow certified billing.",action:"Add customer",
+    customers:{detailOnly:["contact", "city"],title:"Customer Management",subtitle:"Client companies and billing contacts. Receivable balances follow certified billing.",action:"Add customer",
       columns:columns(["code","Customer no."],["name","Customer / client"],["contact","Contact person"],["phone","Phone"],["city","City"],["balance","Amount to receive","money"],["status","Status","status"]),rows:[]},
     sales:{title:"Sales Invoices / RA Bills",subtitle:"Project measurement drafts, issued bills and allocated customer receipts.",action:"New RA draft",
       columns:columns(["number","RA bill / Invoice"],["date","Date"],["customer","Client"],["project","Project"],["description","Work description"],["amount","Bill value","money"],["balance","Amount to receive","money"],["status","Status","status"]),rows:[]},
@@ -80,7 +80,7 @@
     {label:"Setup",items:[["warehouses","Warehouse Master","bi-house-door"],["opening","Opening Stock","bi-box-arrow-in-down"],["materialGroups","Material Settings","bi-gear"]]}
   ];
   const tabs={
-    materialGroups:[["materialGroups","Groups"],["materialSubgroups","Subgroups"],["materialCategories","Categories"],["materialUnits","Units"]],
+    materialGroups:[["materialCategories","Categories"],["materialUnits","Units"],["materialGroups","Groups"],["materialSubgroups","Subgroups"]],
     purchase:[["purchase","Invoices"],["purchaseHistory","History"]],
     cash:[["cash","Cash Accounts"],["bank","Bank Accounts"],["moneyTransfers","Internal Transfers"]],
     sales:[["sales","Invoices"],["salesHistory","History"]],

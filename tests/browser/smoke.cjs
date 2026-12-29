@@ -208,6 +208,8 @@ async function run() {
     assert.equal(await page.locator("#field_location").evaluate(el=>el===document.activeElement),true);
     await page.locator("#field_location").press("ArrowUp");
     assert.equal(await page.locator("#field_site").evaluate(el=>el===document.activeElement),true);
+    await page.locator("#field_site").press("ArrowDown");
+    assert.equal(await page.locator("#field_location").evaluate(el=>el===document.activeElement),true);
     await page.locator('#recordForm [name="site"]').fill("Browser Site");
     await page.locator('#recordForm [name="location"]').fill("Kanpur");
     await page.locator('#recordForm [name="supervisor"]').fill("Site Lead");
