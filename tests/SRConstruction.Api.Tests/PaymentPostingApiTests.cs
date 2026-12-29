@@ -755,7 +755,7 @@ public sealed class PaymentPostingApiTests : IClassFixture<ConstructionApiFactor
         var projectResponse = await client.PostAsJsonAsync("/api/projects",
             new ProjectRequest
             {
-                Code = $"REC-PROJ-{n}", Name = "Receipt Project",
+                Code = $"REC-PROJ-{n}", Name = $"Receipt Project {n}",
                 CustomerId = customerId, Location = "Kanpur",
                 ManagerName = "Engineer", ContractValue = 100000
             });

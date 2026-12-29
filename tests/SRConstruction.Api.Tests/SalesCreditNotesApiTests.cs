@@ -195,7 +195,7 @@ public sealed class SalesCreditNotesApiTests : IClassFixture<ConstructionApiFact
         var id = Interlocked.Increment(ref _sequence);
         var response = await client.PostAsJsonAsync("/api/projects", new ProjectRequest
         {
-            Code = $"CR-PROJ-{id}", Name = "New Apartment",
+            Code = $"CR-PROJ-{id}", Name = $"New Apartment {id}",
             CustomerId = customerId, Location = "Kanpur",
             ManagerName = "Engineer", ContractValue = 200000
         });

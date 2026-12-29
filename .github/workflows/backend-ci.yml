@@ -37,7 +37,12 @@ jobs:
       - name: Frontend API contract tests
         run: node --test tests/*.test.js
       - name: Test
-        run: dotnet test SRConstruction.slnx --configuration Release --no-build --verbosity normal
+        run: |
+          dotnet test SRConstruction.slnx --configuration Release --no-build --verbosity quiet --logger "console;verbosity=minimal" > "$RUNNER_TEMP/api-test.log" 2>&1 || {
+            grep -E 'Failed |Failed!|Error Message:|Expected:|Actual:|Assert\.|error [A-Z]+[0-9]+|at SRConstruction\.Api\.Tests' "$RUNNER_TEMP/api-test.log" | tail -n 100 || true
+            exit 1
+          }
+          tail -n 15 "$RUNNER_TEMP/api-test.log"
 
   sqlserver-integration:
     runs-on: ubuntu-latest

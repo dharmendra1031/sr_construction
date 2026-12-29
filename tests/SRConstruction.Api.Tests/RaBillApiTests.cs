@@ -415,7 +415,7 @@ public sealed class RaBillApiTests : IClassFixture<ConstructionApiFactory>
         var response = await client.PostAsJsonAsync("/api/projects",
             new ProjectRequest
             {
-                Code = $"RA-PRJ-{sequence}", Name = "Residential Building",
+                Code = $"RA-PRJ-{sequence}", Name = $"Residential Building {sequence}",
                 CustomerId = customerId ?? await CreateCustomer(client),
                 Location = "Kanpur", ManagerName = "Site Manager",
                 ContractValue = 5000000, ProgressPercentage = 0
