@@ -164,3 +164,16 @@ test("direct customer cash shows net credit without inventing an invoice; suppli
   assert.equal(result.items[1].directCashIn,null);
   assert.equal(result.items[1].directCashOut,null);
 });
+
+test("supplier ledger is read-only and only customer has direct cash controls", () => {
+  assert.ok(!screens.supplierLedger.action);
+  assert.ok(!screens.supplierLedger.columns.some(x => ["cashIn","cashOut"].includes(x.key)));
+  assert.ok(screens.customerLedger.columns.some(x => x.key === "cashIn"));
+  assert.ok(screens.customerLedger.columns.some(x => x.key === "cashOut"));
+  const historical = contract.mapList("supplierOutstanding", {
+    items: [{supplierId: 1, invoiced: 1000, paid: 200, directCashIn: 100, directCashOut: 300, outstanding: 600}],
+    total: 1, page: 1, pageSize: 20
+  }).items[0];
+  assert.equal(historical.priorAdjustment, -200);
+  assert.equal(historical.balance, 600);
+});

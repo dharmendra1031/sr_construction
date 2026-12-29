@@ -1810,34 +1810,20 @@ async function main() {
     assert.equal(directReport.items[0].outstanding,-50);
 
     // Revoked session during an open draft must dismiss modal backdrops and explain the loss.
-    // Supplier Cash In / Out uses the same compact form and a separate standalone entry.
+    // Supplier Ledger is read-only; suppliers are paid only against purchase invoices.
     const directSupplier=await createMaster(page,"suppliers","Supplier Management","/api/suppliers",{
-      name:"Direct supplier cash "+runId
+      name:"Supplier invoice only "+runId
     });
     await open(page,"supplierLedger","Supplier Ledger");
     await page.locator('#ledgerParty option[value="'+directSupplier.id+'"]').waitFor({state:"attached"});
     await page.locator("#ledgerParty").selectOption(String(directSupplier.id));
-    for(const [direction,amount] of [["Out",70],["In",20]]){
-      await page.locator('[data-supplier-cash="'+direction+'"]').click();
-      await page.locator("#supplierCashAccount").selectOption(String(directAccount.id));
-      await fill(page,{entryDate:date,amount});
-      await submit(page,"/api/supplier-ledger");
+    assert.equal(await page.locator('[data-supplier-cash]').count(),0);
+    for(const direction of ["In","Out"]){
+      assert.equal((await post("/api/supplier-ledger",{supplierId:directSupplier.id,
+        moneyAccountId:directAccount.id,direction,entryDate:date,amount:20})).status(),410);
     }
-    const supplierCashLedger=await request("/api/supplier-ledger",{supplierId:directSupplier.id});
-    assert.equal(supplierCashLedger.total,2);
-    assert.equal(supplierCashLedger.items.at(-1).balance,-50);
-    assert.ok(supplierCashLedger.items.every(row=>row.purchaseInvoiceId===null));
-    assert.equal((await request("/api/money-accounts/"+directAccount.id)).balance,100);
-    const supplierCashReport=(await request("/api/outstanding-report",{type:"Supplier",search:directSupplier.name})).items.find(x=>x.partyId===directSupplier.id);
-    assert.equal(supplierCashReport.outstanding,-50);
-    assert.equal(supplierCashReport.directCashIn,20);
-    assert.equal(supplierCashReport.directCashOut,70);
-    assert.equal(supplierCashReport.openDocuments,0);
-    const supplierCashSummary=(await request("/api/supplier-outstanding",{search:directSupplier.name})).items.find(x=>x.supplierId===directSupplier.id);
-    assert.equal(supplierCashSummary.outstanding,-50);
-    const supplierCashDay=await request("/api/day-book",{moneyAccountId:directAccount.id});
-    assert.equal(supplierCashDay.items.filter(x=>x.type==="Supplier Cash In").reduce((n,x)=>n+x.debit,0),20);
-    assert.equal(supplierCashDay.items.filter(x=>x.type==="Supplier Cash Out").reduce((n,x)=>n+x.credit,0),70);
+    assert.equal((await request("/api/supplier-ledger",{supplierId:directSupplier.id})).total,0);
+    assert.equal((await request("/api/money-accounts/"+directAccount.id)).balance,150);
     await open(page, "projects", "Projects");
     await page.locator("#createButton").click();
     await page.locator('#recordForm [name="name"]').fill("UNSAVED-" + runId);

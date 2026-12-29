@@ -388,8 +388,7 @@
       name: item.supplierName,
       invoiced: item.invoiced,
       paid: item.paid,
-      directCashIn: item.directCashIn ?? 0,
-      directCashOut: item.directCashOut ?? 0,
+      priorAdjustment: (item.directCashIn ?? 0) - (item.directCashOut ?? 0),
       tds: item.withheldTds ?? 0,
       balance: item.outstanding
     }),

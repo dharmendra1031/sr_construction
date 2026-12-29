@@ -12,7 +12,7 @@ namespace SRConstruction.Api.Tests;
 public sealed class SupplierCashEntryApiTests
 {
     [Fact]
-    public async Task DirectSupplierCashReconcilesAllViewsWithoutCreatingAnInvoice()
+    public async Task RetiredSupplierCashRejectsNewEntriesAndPreservesHistoricalBalances()
     {
         using var factory = new ConstructionApiFactory();
         using var client = factory.CreateAuthenticatedClient(UserRoles.Accountant);
@@ -23,26 +23,26 @@ public sealed class SupplierCashEntryApiTests
             MoneyAccountApiTests.NewAccount(MoneyAccountType.Bank, 1000));
         var date = new DateOnly(2026, 11, 14);
         const string path = "/api/supplier-ledger";
-        var entry = new SupplierCashEntryRequest
+        var entry = new
         {
             SupplierId = supplier.Id, MoneyAccountId = account.Id, Direction = "Out",
             EntryDate = date, Amount = 400, RequestId = Guid.NewGuid()
         };
         using var viewer = factory.CreateAuthenticatedClient(UserRoles.Viewer);
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync(path, entry)).StatusCode);
-        var saved = await client.PostAsJsonAsync(path, entry);
-        Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
-        var first = (await saved.Content.ReadFromJsonAsync<SupplierCashEntryResponse>())!;
-        var replay = await client.PostAsJsonAsync(path, entry);
-        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
-        Assert.Equal(first.Id, (await replay.Content.ReadFromJsonAsync<SupplierCashEntryResponse>())!.Id);
-        entry.Amount = 401;
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(path, entry)).StatusCode);
-        entry.RequestId = Guid.NewGuid(); entry.Amount = 601;
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(path, entry)).StatusCode);
-
-        entry.Direction = "In"; entry.Amount = 100; entry.RequestId = Guid.NewGuid();
-        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(path, entry)).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await client.PostAsJsonAsync(path, entry)).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await client.PostAsJsonAsync(path, entry with { Direction = "In" })).StatusCode);
+        Assert.Equal(1000m, (await client.GetFromJsonAsync<MoneyAccountResponse>($"/api/money-accounts/{account.Id}"))!.Balance);
+        // Seed entries that were posted by older releases, not via the retired API.
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ConstructionDbContext>();
+        var userId = db.Users.First(x => x.Role == UserRoles.Accountant).Id;
+        db.SupplierCashEntries.AddRange(
+            new SupplierCashEntry { SupplierId = supplier.Id, MoneyAccountId = account.Id, Direction = "Out",
+                Amount = 400, EntryDate = date, RequestId = Guid.NewGuid(), PostedByUserId = userId, PostedUtc = new DateTime(2026, 11, 14, 8, 0, 0, DateTimeKind.Utc) },
+            new SupplierCashEntry { SupplierId = supplier.Id, MoneyAccountId = account.Id, Direction = "In",
+                Amount = 100, EntryDate = date, RequestId = Guid.NewGuid(), PostedByUserId = userId, PostedUtc = new DateTime(2026, 11, 14, 9, 0, 0, DateTimeKind.Utc) });
+        await db.SaveChangesAsync();
         var ledger = (await client.GetFromJsonAsync<PagedResult<SupplierLedgerEntryResponse>>($"{path}?supplierId={supplier.Id}"))!;
         Assert.Equal(2, ledger.Total);
         Assert.All(ledger.Items, x => Assert.Null(x.PurchaseInvoiceId));
@@ -67,8 +67,6 @@ public sealed class SupplierCashEntryApiTests
         var dashboard = (await client.GetFromJsonAsync<DashboardActivityResponse>("/api/dashboard/activity"))!;
         Assert.Equal(100m, dashboard.MoneyIn);
         Assert.Equal(400m, dashboard.MoneyOut);
-        using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ConstructionDbContext>();
         var bank = await BankBookEntries.ReadAsync(db, account.Id, date, CancellationToken.None);
         Assert.Equal(2, bank.Count);
         Assert.All(bank, x => Assert.Equal("SupplierCash", x.Kind));

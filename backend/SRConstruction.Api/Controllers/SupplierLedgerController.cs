@@ -2,9 +2,7 @@ using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Data.SqlClient;
 using SRConstruction.Api.Entities;
-using SRConstruction.Api.Services;
 using SRConstruction.Api.Contracts;
 using SRConstruction.Api.Data;
 
@@ -13,73 +11,13 @@ namespace SRConstruction.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/supplier-ledger")]
-public sealed class SupplierLedgerController(ConstructionDbContext db, StockPostingService posting) : ControllerBase
+public sealed class SupplierLedgerController(ConstructionDbContext db) : ControllerBase
 {
-    // A direct entry changes the supplier's net balance and the selected money
-    // account once. It never creates or allocates a purchase invoice.
+    // Keep historical records readable and reject stale clients attempting new entries.
     [Authorize(Roles = UserRoles.SupplierEditors)]
     [HttpPost]
-    public async Task<ActionResult<SupplierCashEntryResponse>> Post(
-        SupplierCashEntryRequest request, CancellationToken cancellationToken)
-    {
-        if (request.RequestId == Guid.Empty || request.EntryDate == default ||
-            request.Direction is not ("In" or "Out") || request.Amount != decimal.Round(request.Amount, 2))
-            return BadRequest("Choose Cash In or Cash Out, date and a valid two-decimal amount.");
-        var userId = StockPostingService.GetUserId(User);
-        if (userId is null) return Unauthorized();
-        var reference = request.Reference?.Trim() ?? "";
-        var notes = request.Notes?.Trim() ?? "";
-
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        await posting.LockAsync($"SRSupplierCashRequest:{request.RequestId}", cancellationToken);
-        var prior = await db.SupplierCashEntries.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.RequestId == request.RequestId, cancellationToken);
-        if (prior is not null)
-        {
-            if (prior.SupplierId != request.SupplierId || prior.MoneyAccountId != request.MoneyAccountId ||
-                prior.Direction != request.Direction || prior.Amount != request.Amount ||
-                prior.EntryDate != request.EntryDate || prior.Reference != reference || prior.Notes != notes)
-                return Conflict("Cash entry request was already used with different details.");
-            await transaction.CommitAsync(cancellationToken);
-            return Ok(Map(prior));
-        }
-        await posting.LockAsync($"SRMoney:{request.MoneyAccountId}", cancellationToken);
-        if (!await db.Suppliers.AnyAsync(x => x.Id == request.SupplierId, cancellationToken))
-            return BadRequest("Supplier does not exist.");
-        var account = await db.MoneyAccounts.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == request.MoneyAccountId, cancellationToken);
-        if (account is null) return BadRequest("Select a Cash/Bank account.");
-        if (!account.IsActive || request.EntryDate < account.OpeningDate)
-            return Conflict("Account is inactive or entry date precedes account opening.");
-        if (request.Direction == "Out")
-        {
-            var balance = await MoneyAccountBalance.ReadAsync(db, [account], cancellationToken);
-            if (request.Amount > balance[account.Id])
-                return Conflict("Insufficient available cash/bank balance.");
-        }
-        var entry = new SupplierCashEntry
-        {
-            SupplierId = request.SupplierId, MoneyAccountId = account.Id,
-            Direction = request.Direction, Amount = request.Amount, EntryDate = request.EntryDate,
-            Reference = reference, Notes = notes, RequestId = request.RequestId,
-            PostedByUserId = userId.Value
-        };
-        db.SupplierCashEntries.Add(entry);
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
-        {
-            return Conflict("Cash entry request was already posted.");
-        }
-        return CreatedAtAction(nameof(List), new { supplierId = entry.SupplierId }, Map(entry));
-    }
-
-    private static SupplierCashEntryResponse Map(SupplierCashEntry entry) =>
-        new(entry.Id, entry.SupplierId, entry.MoneyAccountId, entry.Direction, entry.Amount,
-            entry.EntryDate, entry.Reference, entry.Notes);
+    public IActionResult Post() =>
+        StatusCode(StatusCodes.Status410Gone, "Supplier payments must be recorded against purchase invoices.");
 
     [HttpGet]
     public async Task<ActionResult<PagedResult<SupplierLedgerEntryResponse>>> List(
@@ -158,8 +96,8 @@ public sealed class SupplierLedgerController(ConstructionDbContext db, StockPost
         {
             var incoming = entry.Direction == "In";
             entries.Add(new Entry($"SupplierCash-{entry.Id}", null, null,
-                incoming ? "Cash In" : "Cash Out", $"SC-{entry.Id:D6}", entry.EntryDate, entry.PostedUtc,
-                "Direct supplier cash · " + entry.Account.Name +
+                incoming ? "Previous cash receipt" : "Previous cash payment", $"SC-{entry.Id:D6}", entry.EntryDate, entry.PostedUtc,
+                "Historical supplier entry · " + entry.Account.Name +
                 (string.IsNullOrWhiteSpace(entry.Reference) ? "" : " · " + entry.Reference) +
                 (string.IsNullOrWhiteSpace(entry.Notes) ? "" : " · " + entry.Notes),
                 incoming ? 0m : entry.Amount, incoming ? entry.Amount : 0m,

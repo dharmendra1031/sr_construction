@@ -653,16 +653,14 @@ ACCOUNTS • Open: Accounts → Customer Ledger
 
 ACCOUNTS • Open: Accounts → Supplier Ledger
 
-**Purpose:** Supplier ke received purchases, returns, invoice payments aur direct Cash In / Cash Out ka running balance.
+**Purpose:** Supplier ke received purchases, returns aur invoice payments ka running balance.
 
 1. Supplier select karein.
-2. Invoice-specific payment ke liye Purchase Payments use karein. Bina invoice advance ya money movement ke liye Cash Out / Cash In click karein.
-3. Actual Cash/Bank account, date, amount fill karein; reference aur notes optional hain.
-4. Save. Supplier Ledger, Cash/Bank, Day Book aur Outstanding Report ek hi movement reflect karenge.
+2. Payment ke liye Purchase Payments mein supplier invoice aur actual Cash/Bank account select karein.
+3. Save karein. Supplier Ledger, Cash/Bank aur Day Book ek hi payment reflect karenge.
+4. Purani direct cash entries, agar maujood hain, history aur balance mein safe rahengi. Nayi direct supplier cash entry allowed nahi hai.
 
-**Example:** ₹1,000 supplier advance Cash Out aur ₹300 Cash In (refund of advance) = ₹700 net advance. Negative supplier balance advance/credit hai. Direct cash existing invoice ke against allocate nahi hota; same amount dobara Purchase Payment mein post na karein.
-
-**Access:** View: signed-in staff | Cash entry: Admin, Accountant.
+**Access:** View: signed-in staff | Supplier payment: Admin, Accountant.
 
 ## SCREEN 28 Day Book
 
